@@ -25,6 +25,7 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
         "source_registry",
         "nfl_players",
         "league_profiles",
+        "oauth_states",
     }.issubset(tables)
     evidence_indexes = {index["name"]: index for index in inspector.get_indexes("evidence_records")}
     assert evidence_indexes["uq_evidence_provider_record_scope"]["unique"] is True
@@ -36,6 +37,7 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
     remaining = set(inspect(engine).get_table_names())
     assert "evidence_records" not in remaining
     assert "league_profiles" not in remaining
+    assert "oauth_states" not in remaining
     engine.dispose()
     get_settings.cache_clear()
 

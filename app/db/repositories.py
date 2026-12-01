@@ -128,8 +128,15 @@ def store_nfl_player(
 ) -> NFLPlayerRow:
     if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
         raise ValueError("player source timestamp must include a timezone")
-    if not all((canonical_player_id.strip(), full_name.strip(), position.strip(),
-                source_provider.strip(), source_record_id.strip())):
+    if not all(
+        (
+            canonical_player_id.strip(),
+            full_name.strip(),
+            position.strip(),
+            source_provider.strip(),
+            source_record_id.strip(),
+        )
+    ):
         raise ValueError("canonical ID, name, position and source provenance are required")
     row = session.get(NFLPlayerRow, canonical_player_id.strip())
     values = {

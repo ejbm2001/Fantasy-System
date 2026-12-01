@@ -194,7 +194,7 @@ def test_league_configuration_hash_is_order_independent(session):
         "provider_league_id": "league",
         "provider_team_id": "team",
         "season": 2026,
-        "verification_state": "verified",
+        "verification_state": "imported_unverified",
         "retrieved_at": datetime(2026, 12, 1, 12, tzinfo=UTC),
     }
     first = store_league_profile(session, configuration={"a": 1, "b": 2}, **common)

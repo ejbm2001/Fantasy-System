@@ -1,4 +1,5 @@
 """Fail-closed gate for recommendations that depend on critical evidence."""
+
 from datetime import UTC, datetime
 from enum import StrEnum
 
@@ -38,7 +39,8 @@ def evaluate_decision_safety(
     for category in sorted(required_categories, key=lambda item: item.value):
         claims = [item for item in evidence if item.category == category]
         verified_current = [
-            item for item in claims
+            item
+            for item in claims
             if item.state == EvidenceState.VERIFIED
             and evidence_is_current(item, now=checked_at, policies=DEFAULT_FRESHNESS)
         ]

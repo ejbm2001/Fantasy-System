@@ -1,10 +1,9 @@
 from fastapi import Depends, FastAPI, HTTPException, Query
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.db.repositories import get_league_profile
 from app.db.session import get_db_session
-
-from app.core.config import get_settings
 from app.schemas.health import HealthResponse
 from app.schemas.identity import AuthenticatedUser
 from app.schemas.league import LeagueProfileResponse

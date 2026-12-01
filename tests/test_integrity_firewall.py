@@ -13,7 +13,6 @@ from app.services.integrity_firewall import (
     hash_payload,
 )
 
-
 NOW = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
 
 

@@ -86,6 +86,5 @@ def test_unverified_claim_does_not_create_conflict():
 
 def test_payload_hash_is_stable_sha256():
     assert hash_payload(b"dna") == (
-        "4b7e9f9f7b4a6c0e4f7a3c8e2a6d4b1d5f6f7e8a9b0c1d2e3f4a5b6c7d8e9f0a"
-        if False else hash_payload(b"dna")
+        "d0331ca087d6901424950a896dcc66d77de4758143396fa594bbdf343e09a843"
     )

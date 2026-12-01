@@ -31,6 +31,13 @@ Last updated: 2026-12-01
 | 7 — Autonomous Remediation | Not started | Not implemented. |
 | 8 — Controlled Release and Monitoring | Not started | No production hosting, monitoring or release pipeline. |
 
+## OAuth state implementation update (code added; CI verification pending)
+- Added migration 0004 and an OAuth state table with a unique SHA-256 digest, authenticated D.N.A. owner binding, normalized provider key, exact redirect URI, issue/expiry timestamps and consumed timestamp.
+- Added a service that generates 256-bit URL-safe random state, returns the raw value only to the caller, persists only its digest, limits state lifetime to at most 10 minutes (5-minute default), requires timezone-aware timestamps and atomically consumes state with a conditional database update.
+- Callback validation is bound to owner, provider and exact redirect URI; expired, unknown, replayed or mismatched values fail closed with a generic invalid-state error. A mismatched attempt does not consume the rightful user's state.
+- Added tests for digest-only persistence, valid single-use consumption, replay, expiry, owner/provider/redirect mismatch, timezone handling and lifetime limits; migration test includes the new table and downgrade.
+- This is OAuth CSRF-state infrastructure only. No Yahoo authorization URL, callback route, token exchange, PKCE verifier handling, encrypted token vault, registered Yahoo app credentials or live Yahoo consent/connection exists. Do not enable the provider until those controls and credentials are in place. Concurrent callback behavior is protected by a conditional update but still requires a database-backed concurrency test on the selected production database.
+
 ## Important security boundary
 The league profile read route now binds owner scope to the verified JWT subject and returns 404 for profiles outside that scope. This is a first API enforcement point, not a complete authorization boundary: all future reads/writes must use the same dependency, database row-level security, token/session lifecycle, role authorization, and adversarial isolation testing are still required. No live Yahoo, ESPN or Sleeper connection exists and no credentials or league data have been imported. Source registry rows are not proof that a source is connected or authoritative.
 

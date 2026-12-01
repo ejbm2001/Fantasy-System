@@ -125,3 +125,19 @@ def test_verified_cross_provider_disagreement_is_persisted(session):
     conflicts = session.query(ConflictRow).all()
     assert len(conflicts) == 1
     assert conflicts[0].values == ["out", "questionable"]
+
+
+def test_exact_provider_record_replay_is_idempotent(session):
+    add_source(session, enabled=True)
+    first = ingest_nfl_claim(session, source_key="trusted-feed", claim(), now=NOW)
+    replay = ingest_nfl_claim(session, source_key="trusted-feed", claim(), now=NOW)
+    assert replay.id == first.id
+    assert session.query(__import__("app.db.models", fromlist=["EvidenceRow"]).EvidenceRow).count() == 1
+
+
+def test_provider_record_id_reuse_with_changed_content_is_rejected(session):
+    add_source(session, enabled=True)
+    ingest_nfl_claim(session, source_key="trusted-feed", claim(), now=NOW)
+    changed = claim(value="out")
+    with pytest.raises(ValueError, match="reused with different"):
+        ingest_nfl_claim(session, source_key="trusted-feed", claim=changed, now=NOW)

@@ -2,44 +2,44 @@
 
 Last updated: 2026-12-01
 
-## Verified repository baseline
-- Repository: ejbm2001/Fantasy-System (currently public; privacy decision remains open).
+## Repository controls
+- Repository: ejbm2001/Fantasy-System (public; privacy decision remains open).
 - Default branch: main.
-- Development branch: foundation/phase-0-1.
-- Pull request: #1 (open; not merged).
-- Development changes remain isolated from main.
+- Active development branch: foundation/phase-0-1.
+- Pull request #1 remains open and unmerged.
+- No changes have been merged to main and no production deployment is claimed.
 
-## Verification evidence
-- GitHub Actions run 46694452589 completed successfully on commit 4e526634656534d8f47358f006a86ede33c2c742.
-- Python 3.11 and 3.12 test, lint and formatting jobs passed; dependency audit passed.
-- That successful run predates the newest Phase 1 persistence and decision-gate commits.
-- The latest commits are awaiting a fresh complete CI run; do not infer their success from the earlier run.
-- No production deployment, live provider connection, or live league import is claimed.
+## Latest verification
+- Earlier baseline run 46694452589 passed Python 3.11/3.12 tests, lint, formatting and dependency audit before the new persistence schema.
+- Run 46698405780 passed tests, Alembic migration and lint on both Python versions and passed dependency audit; formatting failed.
+- Formatting failures were corrected in models, decision gate, integrity firewall and tests.
+- Subsequent commits add canonical player/source/league models, repositories, migration 0002 and tenant-isolation tests. Their CI is pending at the time of this update.
+- The CI workflow executes pytest, Alembic upgrade/current against SQLite, Ruff lint, Ruff formatting and pip-audit.
+- CI passing on SQLite does not constitute production database verification.
 
-## Phase tracking
-| Phase | Status | Evidence |
+## Phase status
+| Phase | Status | Current evidence / remaining boundary |
 |---|---|---|
-| 0 — Access and baseline audit | Baseline inspected | Repository, default branch, development branch, PR and CI inspected. Main remains untouched. |
-| 1 — Data Integrity Firewall | Substantial first implementation; not production complete | Typed evidence envelope; category freshness; provider-ID crosswalk; collision rejection; conflict ledger; SHA-256 payload helper; SQLAlchemy evidence/crosswalk/conflict tables; Alembic initial migration; persistence tests. In-memory conflict/crosswalk primitives remain and provider ingestion/source authority are absent. Migration and latest CI still need execution/verification. |
-| 2 — League Truth Lock | Not started | No live Yahoo/ESPN/Sleeper adapters, league-scoped tables or provider imports. |
-| 3 — Decision Safety Gate | Initial category-level gate implemented | Blocks missing, stale, unverified and conflicting critical evidence. Does not yet validate league truth, game lock, roster eligibility or model confidence. |
-| 4 — Continuous Regression Lab | CI configured; latest changes pending verification | Python 3.11/3.12 tests, Ruff lint/format and pip-audit are configured. Run 46694452589 passed before the latest persistence changes. |
-| 5 — Integration Resilience | Not started | No live external provider integrations or retry/circuit-breaker layer. |
-| 6 — Prediction Proof and Calibration | Not started | No prediction ledger or calibration data. |
+| 0 — Access and baseline audit | Baseline inspected | Repository, branches, PR and CI inspected; main untouched. |
+| 1 — Data Integrity Firewall | Core persistence foundation implemented; not production complete | Evidence records, source provenance, category freshness, provider-ID crosswalk, collision rejection, in-memory conflict detection, durable conflict table/repository, canonical player master, source registry, two Alembic revisions, and tests. Live authoritative source ingestion, source reliability governance, complete historical reconciliation and production database verification remain. |
+| 2 — League Truth Lock | Domain schema and scoped repository implemented; provider integration not started | League profiles carry owner/provider/user/league/team/season, config JSON/hash, verification state and retrieval timestamp. Every repository lookup requires owner_id. Yahoo OAuth/import, authoritative config reconciliation, roster/player data, provider credential security and authorization enforcement remain. |
+| 3 — Decision Safety Gate | Initial evidence-category gate implemented | Blocks missing, stale, inferred and conflicting critical evidence. League scoring/eligibility, game lock, inactive status and confidence integration remain. |
+| 4 — Continuous Regression Lab | CI configured; latest run pending | Tests, migration execution/current, Ruff lint/format and dependency audit run in GitHub Actions for Python 3.11 and 3.12. Latest schema commits require green CI. |
+| 5 — Integration Resilience | Not started | No live provider API clients, retries, backoff, idempotency, circuit breaker or outage recovery. |
+| 6 — Prediction Proof and Calibration | Not started | No immutable prediction ledger, outcome ingestion or calibration. |
 | 7 — Autonomous Remediation | Not started | Not implemented. |
-| 8 — Controlled Release and Monitoring | Not started | No production deployment or monitoring. |
+| 8 — Controlled Release and Monitoring | Not started | No production hosting, monitoring or release pipeline. |
 
-## Security and operations gaps
-Authentication, authorization, provider credential management, production secret storage, encryption, rate limiting, audit logging, backup/restore, operational monitoring and production deployment controls are not implemented. Alembic configuration and an initial migration are authored but have not yet been verified against a deployment database. Dependency auditing is configured.
+## Important security boundary
+The current owner_id predicates are a domain-level isolation primitive, not a complete authorization boundary. Authentication, trusted owner identity binding, authorization middleware, database row-level security and adversarial isolation tests are required before production. No live Yahoo, ESPN or Sleeper connection exists and no credentials or league data have been imported. Source registry rows are not proof that a source is connected or authoritative.
 
-## Required next work, in order
-1. Run and fix CI for the latest persistence and decision-gate commits.
-2. Execute and test Alembic migrations on SQLite and a production-grade database.
-3. Add persistent conflict recording and repository-level transactional tests.
-4. Add canonical NFL player master data and source registry; provider adapters must cite source IDs and retrieval timestamps.
-5. Implement League Truth data model with strict owner/provider/league isolation, then Yahoo adapter and import verification.
-6. Expand the decision gate to league scoring, roster eligibility, game lock, player availability and model confidence.
-7. Add secrets/authentication/security controls before real provider credentials or user data.
-8. Add integration resilience, prediction proof, calibration, monitoring and controlled deployment.
+## Next build order
+1. Obtain a fully green CI run for the latest commits and fix any remaining defects.
+2. Add transaction-safe persistence and migration upgrade/downgrade tests; verify target production database choice before claiming deployment readiness.
+3. Complete Data Integrity Firewall ingestion, source authority, NFL transaction and availability validation.
+4. Add authenticated tenant boundary and complete Yahoo OAuth/league import; validate Return of the Masters only after explicit provider authorization.
+5. Expand Decision Safety Gate to scoring, roster, player eligibility, game locks, inactives and confidence.
+6. Build projections/usage/matchup intelligence only after the preceding truth and safety layers pass.
+7. Add prediction proof, calibration, security operations, integration resilience and controlled release.
 
-A committed test is not a passing test. A passing CI run is not a production deployment. A database migration file is not proof that it has been executed successfully.
+A committed test is not a passing test. A passing CI run is not a production deployment. A schema migration file is not proof of production database execution.

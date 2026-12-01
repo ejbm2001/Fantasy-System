@@ -187,7 +187,8 @@ def store_league_profile(
         raise ValueError("owner, provider, provider user and league identifiers are required")
     if verification_state not in {"unknown", "partial", "imported_unverified"}:
         raise ValueError(
-            "unsupported league verification state; authenticated provider verification is not implemented"
+            "unsupported league verification state; authenticated provider verification "
+            "is not implemented"
         )
     if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
         raise ValueError("league retrieval timestamp must include a timezone")

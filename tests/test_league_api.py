@@ -1,0 +1,96 @@
+from datetime import UTC, datetime, timedelta
+
+import jwt
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from app.db.base import Base
+from app.db.repositories import store_league_profile
+from app.db.session import get_db_session
+from app.main import app
+from app.services import auth
+from app.core.config import Settings
+
+SECRET = "test-only-secret-that-is-at-least-32-characters-long"
+
+
+@pytest.fixture
+def database_session():
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        yield session
+    engine.dispose()
+
+
+@pytest.fixture
+def client(database_session, monkeypatch):
+    monkeypatch.setattr(
+        auth,
+        "get_settings",
+        lambda: Settings(jwt_secret=SECRET, jwt_issuer="dna-auth", jwt_audience="dna-api"),
+    )
+
+    def override_session():
+        yield database_session
+
+    app.dependency_overrides[get_db_session] = override_session
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+def make_token(subject: str) -> str:
+    now = datetime.now(UTC)
+    return jwt.encode(
+        {"sub": subject, "iss": "dna-auth", "aud": "dna-api", "iat": now,
+         "exp": now + timedelta(minutes=5)},
+        SECRET,
+        algorithm="HS256",
+    )
+
+
+def seed_profile(session: Session, owner: str, team: str) -> None:
+    store_league_profile(
+        session, owner_id=owner, provider="yahoo", provider_user_id=f"user-{owner}",
+        provider_league_id="131831", provider_team_id=team, season=2026,
+        configuration={"roster": {"QB": 1}, "scoring": {"pass_td": 6}},
+        verification_state="imported_unverified",
+        retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
+    )
+    session.commit()
+
+
+def test_league_endpoint_uses_authenticated_tenant_not_query_owner(client, database_session):
+    seed_profile(database_session, "alice", "8")
+    seed_profile(database_session, "bob", "2")
+    response = client.get(
+        "/v1/leagues/yahoo/131831?season=2026&owner_id=bob",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+    assert response.status_code == 200
+    assert response.json()["provider_team_id"] == "8"
+
+
+def test_league_endpoint_does_not_disclose_another_tenant(client, database_session):
+    seed_profile(database_session, "bob", "2")
+    response = client.get(
+        "/v1/leagues/yahoo/131831?season=2026",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+    assert response.status_code == 404
+
+
+def test_league_endpoint_requires_authentication(client, database_session):
+    seed_profile(database_session, "alice", "8")
+    response = client.get("/v1/leagues/yahoo/131831?season=2026")
+    assert response.status_code == 401
+
+
+def test_league_endpoint_validates_season(client):
+    response = client.get(
+        "/v1/leagues/yahoo/131831?season=1800",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+    assert response.status_code == 422

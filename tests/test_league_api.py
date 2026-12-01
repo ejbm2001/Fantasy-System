@@ -4,15 +4,15 @@ import jwt
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
-from sqlalchemy.pool import StaticPool
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
 
+from app.core.config import Settings
 from app.db.base import Base
 from app.db.repositories import store_league_profile
 from app.db.session import get_db_session
 from app.main import app
 from app.services import auth
-from app.core.config import Settings
 
 SECRET = "test-only-secret-that-is-at-least-32-characters-long"
 

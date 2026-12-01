@@ -6,8 +6,13 @@ from sqlalchemy.orm import Session
 
 from app.db.base import Base
 from app.db.models import ConflictRow, EvidenceRow, PlayerCrosswalkRow
-from app.db.repositories import store_crosswalk, store_evidence
-from app.services.integrity_firewall import EvidenceCategory, EvidenceRecord, EvidenceState
+from app.db.repositories import store_conflict, store_crosswalk, store_evidence
+from app.services.integrity_firewall import (
+    ConflictLedger,
+    EvidenceCategory,
+    EvidenceRecord,
+    EvidenceState,
+)
 
 
 @pytest.fixture
@@ -53,5 +58,24 @@ def test_crosswalk_is_idempotent_and_rejects_collision(session):
     assert session.scalar(select(func.count()).select_from(PlayerCrosswalkRow)) == 1
 
 
-def test_conflict_table_is_available_for_auditable_records(session):
-    assert session.scalar(select(func.count()).select_from(ConflictRow)) == 0
+def test_conflict_is_persisted_for_audit(session):
+    ledger = ConflictLedger()
+    first = EvidenceRecord(
+        entity_type="player",
+        entity_id="nfl:123",
+        category=EvidenceCategory.TEAM_ASSIGNMENT,
+        value="KC",
+        provider="feed-a",
+        provider_record_id="a-1",
+        state=EvidenceState.VERIFIED,
+        retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
+    )
+    second = first.model_copy(update={"value": "DEN", "provider": "feed-b"})
+    ledger.add(first)
+    conflict = ledger.add(second)
+    assert conflict is not None
+    row = store_conflict(session, conflict)
+    stored = session.scalar(select(ConflictRow).where(ConflictRow.id == row.id))
+    assert stored is not None
+    assert stored.values == ["DEN", "KC"]
+    assert stored.providers == ["feed-a", "feed-b"]

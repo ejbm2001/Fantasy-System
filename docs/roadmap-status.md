@@ -15,14 +15,14 @@ Last updated: 2026-12-01
 - Formatting failures were corrected in models, decision gate, integrity firewall and tests.
 - Latest verified branch commit: e94d1d38bb424dd3a598e341eb2aad023cc40a00. CI run 46702185115 passed on Python 3.11 and 3.12, including all 36 tests per runtime, Alembic upgrade/current, Ruff lint, Ruff formatting and dependency audit.
 - Latest CI run 46703503834 passed both Python 3.11/3.12 test-and-lint jobs and dependency audit after entity-scoped Decision Safety Gate changes.
-- The CI workflow executes pytest, Alembic upgrade/current against SQLite, Ruff lint, Ruff formatting and pip-audit. Authenticated league API endpoint and adversarial tenant-isolation tests have since been committed and are awaiting CI verification.
+- The CI workflow executes pytest, Alembic upgrade/current against SQLite, Ruff lint, Ruff formatting and pip-audit. The league API tests passed (46 tests total) and migrations passed on both Python versions in run 46704444512; that run failed only Ruff import ordering, which has been corrected in subsequent commits. The latest ingestion commits still require a completed CI run.
 - CI passing on SQLite does not constitute production database verification.
 
 ## Phase status
 | Phase | Status | Current evidence / remaining boundary |
 |---|---|---|
 | 0 — Access and baseline audit | Baseline inspected | Repository, branches, PR and CI inspected; main untouched. Latest CI run 46702185115 is green. |
-| 1 — Data Integrity Firewall | Core persistence foundation implemented; not production complete | Evidence records, source provenance, category freshness, provider-ID crosswalk, collision rejection, in-memory conflict detection, durable conflict table/repository, canonical player master, source registry, two Alembic revisions, and tests. Live authoritative source ingestion, source reliability governance, complete historical reconciliation and production database verification remain. |
+| 1 — Data Integrity Firewall | Guarded ingestion foundation implemented; not production complete | Evidence records, provenance, category freshness, provider-ID crosswalk, collision rejection, durable conflicts, canonical player master, source registry and migrations. Provider-neutral NFL injury/transaction ingestion now requires an enabled category-authorized source, canonical player ID and fresh timestamp; it normalizes status and persists verified cross-provider conflicts without selecting a winner. Unit tests added; latest CI pending. No live NFL provider client, source authenticity validation, automated retry/idempotency, practice participation or inactive feed yet. |
 | 2 — League Truth Lock | Domain schema, scoped repository and authenticated read endpoint implemented; provider integration not started | League profiles carry owner/provider/user/league/team/season, config JSON/hash, verification state and retrieval timestamp. API read derives owner scope from a validated JWT subject; caller-supplied owner IDs are ignored. New adversarial API tests are awaiting CI. Yahoo OAuth/import, authoritative config reconciliation, roster/player data, provider credential security and write authorization remain. |
 | 3 — Decision Safety Gate | Initial evidence-category gate implemented | Blocks missing, stale, inferred and conflicting critical evidence. League scoring/eligibility, game lock, inactive status and confidence integration remain. |
 | 4 — Continuous Regression Lab | CI configured; latest run pending | Tests, migration execution/current, Ruff lint/format and dependency audit run in GitHub Actions for Python 3.11 and 3.12. Latest schema commits require green CI. |
@@ -36,8 +36,8 @@ The league profile read route now binds owner scope to the verified JWT subject 
 
 ## Next build order
 1. Obtain a fully green CI run for the latest commits and fix any remaining defects.
-2. Add transaction-safe persistence and migration upgrade/downgrade tests; verify target production database choice before claiming deployment readiness.
-3. Complete Data Integrity Firewall ingestion, source authority, NFL transaction and availability validation.
+2. Add idempotent ingestion, provider authenticity/authority governance, source health, retries and durable raw-payload provenance.
+3. Complete Data Integrity Firewall with practice reports, inactive feed, depth chart, offensive-line and defensive availability coverage; verify target production database choice.
 4. Add authenticated tenant boundary and complete Yahoo OAuth/league import; validate Return of the Masters only after explicit provider authorization.
 5. Expand Decision Safety Gate to scoring, roster, player eligibility, game locks, inactives and confidence.
 6. Build projections/usage/matchup intelligence only after the preceding truth and safety layers pass.

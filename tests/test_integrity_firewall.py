@@ -40,9 +40,7 @@ def test_evidence_requires_timezone_and_rejects_extra_fields():
 
 def test_category_freshness_and_missing_policy_fail_closed():
     assert evidence_is_current(record(), now=NOW)
-    assert not evidence_is_current(
-        record(retrieved_at=NOW - timedelta(hours=13)), now=NOW
-    )
+    assert not evidence_is_current(record(retrieved_at=NOW - timedelta(hours=13)), now=NOW)
     assert not evidence_is_current(record(), now=NOW, policies={})
 
 

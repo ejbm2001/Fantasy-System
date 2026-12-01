@@ -247,13 +247,9 @@ def test_league_profile_cannot_be_rebound_to_different_provider_account(session)
         "verification_state": "imported_unverified",
         "retrieved_at": retrieved_at,
     }
-    original = store_league_profile(
-        session, provider_user_id="yahoo-account-a", **common
-    )
+    original = store_league_profile(session, provider_user_id="yahoo-account-a", **common)
     with pytest.raises(ValueError, match="provider account identity mismatch"):
-        store_league_profile(
-            session, provider_user_id="yahoo-account-b", **common
-        )
+        store_league_profile(session, provider_user_id="yahoo-account-b", **common)
     session.flush()
     stored = get_league_profile(
         session,

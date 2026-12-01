@@ -233,3 +233,34 @@ def test_repository_rejects_blank_provider_user_identity(session):
             verification_state="partial",
             retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
         )
+
+
+def test_league_profile_cannot_be_rebound_to_different_provider_account(session):
+    retrieved_at = datetime(2026, 12, 1, 12, tzinfo=UTC)
+    common = {
+        "owner_id": "owner-a",
+        "provider": "yahoo",
+        "provider_league_id": "131831",
+        "provider_team_id": "8",
+        "season": 2026,
+        "configuration": {"roster": {"QB": 1}},
+        "verification_state": "imported_unverified",
+        "retrieved_at": retrieved_at,
+    }
+    original = store_league_profile(
+        session, provider_user_id="yahoo-account-a", **common
+    )
+    with pytest.raises(ValueError, match="provider account identity mismatch"):
+        store_league_profile(
+            session, provider_user_id="yahoo-account-b", **common
+        )
+    session.flush()
+    stored = get_league_profile(
+        session,
+        owner_id="owner-a",
+        provider="yahoo",
+        provider_league_id="131831",
+        season=2026,
+    )
+    assert stored.id == original.id
+    assert stored.provider_user_id == "yahoo-account-a"

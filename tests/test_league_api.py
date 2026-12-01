@@ -49,8 +49,13 @@ def client(database_session, monkeypatch):
 def make_token(subject: str) -> str:
     now = datetime.now(UTC)
     return jwt.encode(
-        {"sub": subject, "iss": "dna-auth", "aud": "dna-api", "iat": now,
-         "exp": now + timedelta(minutes=5)},
+        {
+            "sub": subject,
+            "iss": "dna-auth",
+            "aud": "dna-api",
+            "iat": now,
+            "exp": now + timedelta(minutes=5),
+        },
         SECRET,
         algorithm="HS256",
     )
@@ -58,8 +63,13 @@ def make_token(subject: str) -> str:
 
 def seed_profile(session: Session, owner: str, team: str) -> None:
     store_league_profile(
-        session, owner_id=owner, provider="yahoo", provider_user_id=f"user-{owner}",
-        provider_league_id="131831", provider_team_id=team, season=2026,
+        session,
+        owner_id=owner,
+        provider="yahoo",
+        provider_user_id=f"user-{owner}",
+        provider_league_id="131831",
+        provider_team_id=team,
+        season=2026,
         configuration={"roster": {"QB": 1}, "scoring": {"pass_td": 6}},
         verification_state="imported_unverified",
         retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),

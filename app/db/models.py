@@ -58,3 +58,61 @@ class ConflictRow(Base):
     detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     resolution_note: Mapped[str | None] = mapped_column(Text)
+
+
+class SourceRegistryRow(Base):
+    __tablename__ = "source_registry"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    provider_key: Mapped[str] = mapped_column(String(80), unique=True, nullable=False)
+    display_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    source_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    supported_categories: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    authority_notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    enabled: Mapped[bool] = mapped_column(default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+
+
+class NFLPlayerRow(Base):
+    __tablename__ = "nfl_players"
+
+    canonical_player_id: Mapped[str] = mapped_column(String(160), primary_key=True)
+    full_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    position: Mapped[str] = mapped_column(String(8), nullable=False)
+    current_team: Mapped[str | None] = mapped_column(String(8))
+    roster_status: Mapped[str] = mapped_column(String(32), nullable=False, default="unknown")
+    source_provider: Mapped[str] = mapped_column(String(80), nullable=False)
+    source_record_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC),
+        nullable=False,
+    )
+
+
+class LeagueProfileRow(Base):
+    __tablename__ = "league_profiles"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_id", "provider", "provider_league_id", "season", name="uq_owner_provider_league"
+        ),
+        Index("ix_league_owner_provider", "owner_id", "provider"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    provider: Mapped[str] = mapped_column(String(40), nullable=False)
+    provider_user_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    provider_league_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    provider_team_id: Mapped[str | None] = mapped_column(String(160))
+    season: Mapped[int] = mapped_column(nullable=False)
+    configuration: Mapped[dict] = mapped_column(JSON, nullable=False)
+    configuration_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    verification_state: Mapped[str] = mapped_column(String(20), nullable=False, default="unknown")
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC),
+        nullable=False,
+    )

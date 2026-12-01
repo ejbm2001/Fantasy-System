@@ -28,6 +28,8 @@ On Windows PowerShell, activate with `.venv\Scripts\Activate.ps1`.
 ```bash
 pytest
 ruff check .
+ruff format --check .
+pip-audit
 ```
 
 ## Design principles

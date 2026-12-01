@@ -45,6 +45,22 @@ def _league_node(payload: dict[str, Any]) -> dict[str, Any]:
     raise ValueError("Yahoo payload does not contain a recognizable league object")
 
 
+def _find_nested(value: Any, key: str) -> Any:
+    if isinstance(value, dict):
+        if key in value:
+            return value[key]
+        for child in value.values():
+            found = _find_nested(child, key)
+            if found is not None:
+                return found
+    elif isinstance(value, list):
+        for child in value:
+            found = _find_nested(child, key)
+            if found is not None:
+                return found
+    return None
+
+
 def _flatten_settings(value: Any) -> dict[str, Any]:
     """Yahoo's JSON format may wrap settings in arrays of one-key objects."""
     merged: dict[str, Any] = {}
@@ -116,8 +132,14 @@ def parse_yahoo_league(
     if league_id is None or not str(league_id).strip():
         raise ValueError("Yahoo league identifier is missing")
 
-    roster = _normalize_roster_positions(settings.get("roster_positions"))
-    scoring = _normalize_scoring(settings.get("scoring_categories"))
+    roster_raw = _find_nested(league.get("settings", {}), "roster_position")
+    if roster_raw is None:
+        roster_raw = _find_nested(league.get("settings", {}), "roster_positions")
+    scoring_raw = _find_nested(league.get("settings", {}), "stat")
+    if scoring_raw is None:
+        scoring_raw = _find_nested(league.get("settings", {}), "scoring_categories")
+    roster = _normalize_roster_positions(roster_raw)
+    scoring = _normalize_scoring(scoring_raw)
     field_values = {
         "roster_positions": roster if roster else None,
         "scoring_type": settings.get("scoring_type"),

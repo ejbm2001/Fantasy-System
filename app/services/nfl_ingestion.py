@@ -107,6 +107,31 @@ def ingest_nfl_claim(
         payload_sha256=claim.payload_sha256,
     )
 
+    # Provider record IDs are idempotency keys within a canonical entity/category.
+    # Replays are safe; a changed payload under the same key is rejected for review.
+    existing = session.scalar(
+        select(EvidenceRow).where(
+            EvidenceRow.provider == record.provider,
+            EvidenceRow.provider_record_id == record.provider_record_id,
+            EvidenceRow.entity_type == record.entity_type,
+            EvidenceRow.entity_id == record.entity_id,
+            EvidenceRow.category == record.category.value,
+        )
+    )
+    if existing is not None:
+        same_payload = (
+            existing.value == record.value
+            and existing.state == record.state.value
+            and existing.retrieved_at == record.retrieved_at
+            and existing.source_url == record.source_url
+            and existing.payload_sha256 == record.payload_sha256
+        )
+        if not same_payload:
+            raise ValueError(
+                "provider record ID was reused with different claim content; manual review required"
+            )
+        return existing
+
     cutoff = current - _CATEGORY_MAX_AGE[claim.category]
     prior = session.scalars(
         select(EvidenceRow).where(

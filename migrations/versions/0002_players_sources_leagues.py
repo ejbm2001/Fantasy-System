@@ -49,7 +49,10 @@ def upgrade() -> None:
         sa.Column("retrieved_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.UniqueConstraint(
-            "owner_id", "provider", "provider_league_id", "season",
+            "owner_id",
+            "provider",
+            "provider_league_id",
+            "season",
             name="uq_owner_provider_league",
         ),
     )

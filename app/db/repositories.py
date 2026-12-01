@@ -200,6 +200,10 @@ def store_league_profile(
             LeagueProfileRow.season == season,
         )
     )
+    if row is not None and row.provider_user_id != provider_user_id.strip():
+        raise ValueError(
+            "provider account identity mismatch: existing league belongs to another provider user"
+        )
     values = {
         "provider_user_id": provider_user_id.strip(),
         "provider_team_id": provider_team_id.strip() if provider_team_id else None,

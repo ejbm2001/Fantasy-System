@@ -54,6 +54,8 @@ def evaluate_decision_safety(
         if item.entity_type == normalized_type and item.entity_id == normalized_id
     ]
     reasons: list[str] = []
+    if not required_categories:
+        reasons.append("no required evidence categories configured")
     for category in sorted(required_categories, key=lambda item: item.value):
         claims = [item for item in target_evidence if item.category == category]
         verified_current = [

@@ -125,7 +125,10 @@ def parse_yahoo_league(
         raise ValueError("Yahoo retrieval timestamp must include a timezone")
 
     league = _league_node(payload)
-    settings_payload = league.get("settings")\n    if settings_payload is None:\n        settings_payload = _find_nested(payload, "settings")\n    settings = _flatten_settings(settings_payload or {})
+    settings_payload = league.get("settings")
+    if settings_payload is None:
+        settings_payload = _find_nested(payload, "settings")
+    settings = _flatten_settings(settings_payload or {})
     league_id = league.get("league_id")
     if league_id is None and league.get("league_key") is not None:
         league_id = str(league["league_key"]).rsplit(".", 1)[-1]

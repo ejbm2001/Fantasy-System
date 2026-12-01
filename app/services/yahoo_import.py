@@ -20,6 +20,7 @@ class YahooLeagueSnapshot(BaseModel):
     configuration_version: int = 1
     configuration: dict[str, Any]
     field_states: dict[str, str]
+    observed_fields: list[str]
     retrieved_at: datetime
 
 
@@ -118,7 +119,7 @@ def _normalize_scoring(raw: Any) -> list[dict[str, Any]]:
 
 
 def parse_yahoo_league(
-    payload: dict[str, Any], *, retrieved_at: datetime
+    payload: dict[str, Any], *, retrieved_at: datetime, source_authenticated: bool = False
 ) -> YahooLeagueSnapshot:
     """Normalize a decoded Yahoo league response without inventing absent settings."""
     if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
@@ -152,8 +153,11 @@ def parse_yahoo_league(
         "num_playoff_teams": settings.get("num_playoff_teams"),
         "uses_playoff_reseeding": settings.get("uses_playoff_reseeding"),
     }
+    observed_fields = [key for key, value in field_values.items() if value is not None]
+    # A decoded payload alone is not proof of source authenticity. The caller may
+    # mark fields verified only after an authenticated, tenant-bound provider fetch.
     field_states = {
-        key: "verified" if value is not None else "unknown"
+        key: "verified" if source_authenticated and value is not None else "unknown"
         for key, value in field_values.items()
     }
     configuration = {
@@ -173,5 +177,6 @@ def parse_yahoo_league(
         season=season_number,
         configuration=configuration,
         field_states=field_states,
+        observed_fields=observed_fields,
         retrieved_at=retrieved_at.astimezone(UTC),
     )

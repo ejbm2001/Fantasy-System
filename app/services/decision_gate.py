@@ -25,19 +25,37 @@ class GateResult(BaseModel):
     status: GateStatus
     reasons: list[str]
     checked_at: datetime
+    entity_type: str
+    entity_id: str
 
 
 def evaluate_decision_safety(
     evidence: list[EvidenceRecord],
     *,
+    entity_type: str,
+    entity_id: str,
     required_categories: set[EvidenceCategory],
     now: datetime | None = None,
 ) -> GateResult:
-    """Allow only when each required category has one current, verified, conflict-free claim."""
+    """Evaluate one entity only; evidence about another player can never satisfy this gate."""
+    normalized_type = entity_type.strip()
+    normalized_id = entity_id.strip()
+    if not normalized_type or not normalized_id:
+        raise ValueError("target entity type and ID must not be blank")
+
     checked_at = now or datetime.now(UTC)
+    if checked_at.tzinfo is None or checked_at.utcoffset() is None:
+        raise ValueError("now must include a timezone")
+    checked_at = checked_at.astimezone(UTC)
+
+    target_evidence = [
+        item
+        for item in evidence
+        if item.entity_type == normalized_type and item.entity_id == normalized_id
+    ]
     reasons: list[str] = []
     for category in sorted(required_categories, key=lambda item: item.value):
-        claims = [item for item in evidence if item.category == category]
+        claims = [item for item in target_evidence if item.category == category]
         verified_current = [
             item
             for item in claims
@@ -50,8 +68,11 @@ def evaluate_decision_safety(
         values = {item.value for item in verified_current}
         if len(values) > 1:
             reasons.append(f"{category.value}: conflicting verified evidence")
+
     return GateResult(
         status=GateStatus.BLOCK if reasons else GateStatus.ALLOW,
         reasons=reasons,
         checked_at=checked_at,
+        entity_type=normalized_type,
+        entity_id=normalized_id,
     )

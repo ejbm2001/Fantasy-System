@@ -1,8 +1,13 @@
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException, Query
+from sqlalchemy.orm import Session
+
+from app.db.repositories import get_league_profile
+from app.db.session import get_db_session
 
 from app.core.config import get_settings
 from app.schemas.health import HealthResponse
 from app.schemas.identity import AuthenticatedUser
+from app.schemas.league import LeagueProfileResponse
 from app.services.auth import get_authenticated_user
 from app.services.data_integrity import INTEGRITY_POLICY_VERSION
 
@@ -36,3 +41,37 @@ def get_current_user(
 ) -> AuthenticatedUser:
     """Return identity from a verified token; callers cannot choose their owner ID."""
     return user
+
+
+@app.get(
+    "/v1/leagues/{provider}/{league_id}",
+    response_model=LeagueProfileResponse,
+    tags=["leagues"],
+)
+def read_league_profile(
+    provider: str,
+    league_id: str,
+    season: int = Query(ge=2000, le=2100),
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> LeagueProfileResponse:
+    """Read only the authenticated user's league profile; caller-supplied owner IDs are ignored."""
+    profile = get_league_profile(
+        session,
+        owner_id=user.user_id,
+        provider=provider,
+        provider_league_id=league_id,
+        season=season,
+    )
+    if profile is None:
+        raise HTTPException(status_code=404, detail="League profile not found")
+    return LeagueProfileResponse(
+        provider=profile.provider,
+        provider_league_id=profile.provider_league_id,
+        provider_team_id=profile.provider_team_id,
+        season=profile.season,
+        configuration=profile.configuration,
+        configuration_hash=profile.configuration_hash,
+        verification_state=profile.verification_state,
+        retrieved_at=profile.retrieved_at,
+    )

@@ -123,3 +123,14 @@ def test_gate_rejects_naive_evaluation_time():
             required_categories={EvidenceCategory.TEAM_ASSIGNMENT},
             now=datetime(2026, 12, 1, 12, 0),
         )
+
+
+def test_gate_blocks_when_no_required_categories_are_configured():
+    result = evaluate_decision_safety(
+        [],
+        **TARGET,
+        required_categories=set(),
+        now=NOW,
+    )
+    assert result.status == GateStatus.BLOCK
+    assert result.reasons == ["no required evidence categories configured"]

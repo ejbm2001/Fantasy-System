@@ -3,7 +3,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-INTEGRITY_POLICY_VERSION = "0.1.0"
+INTEGRITY_POLICY_VERSION = "0.1.1"
 
 
 class EvidenceStatus(StrEnum):
@@ -33,6 +33,14 @@ class PlayerIdentityEvidence(BaseModel):
             raise ValueError("Value must contain non-whitespace characters")
         return cleaned
 
+    @field_validator("team_abbreviation")
+    @classmethod
+    def normalize_team_abbreviation(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip().upper()
+        return cleaned or None
+
     @field_validator("retrieved_at")
     @classmethod
     def require_timezone(cls, value: datetime) -> datetime:
@@ -48,6 +56,9 @@ def evidence_is_fresh(
     max_age: timedelta = timedelta(hours=24),
 ) -> bool:
     """Evaluate evidence against an explicit, caller-selected freshness window."""
+    if max_age < timedelta(0):
+        raise ValueError("max_age must not be negative")
+
     current = now or datetime.now(UTC)
     if current.tzinfo is None or current.utcoffset() is None:
         raise ValueError("now must include a timezone")

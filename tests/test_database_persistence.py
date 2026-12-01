@@ -149,7 +149,7 @@ def test_league_profile_reads_are_owner_scoped(session):
         provider_team_id="8",
         season=2026,
         configuration=config,
-        verification_state="verified",
+        verification_state="imported_unverified",
         retrieved_at=fetched,
     )
     second = store_league_profile(
@@ -161,7 +161,7 @@ def test_league_profile_reads_are_owner_scoped(session):
         provider_team_id="2",
         season=2026,
         configuration=config,
-        verification_state="verified",
+        verification_state="imported_unverified",
         retrieved_at=fetched,
     )
     assert first.id != second.id
@@ -200,3 +200,36 @@ def test_league_configuration_hash_is_order_independent(session):
     first = store_league_profile(session, configuration={"a": 1, "b": 2}, **common)
     second = store_league_profile(session, configuration={"b": 2, "a": 1}, **common)
     assert first.configuration_hash == second.configuration_hash
+
+
+
+def test_repository_rejects_unearned_verified_league_state(session):
+    with pytest.raises(ValueError, match="authenticated provider verification is not implemented"):
+        store_league_profile(
+            session,
+            owner_id="owner-a",
+            provider="yahoo",
+            provider_user_id="yahoo-user",
+            provider_league_id="131831",
+            provider_team_id="8",
+            season=2026,
+            configuration={"roster": {"QB": 1}},
+            verification_state="verified",
+            retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
+        )
+
+
+def test_repository_rejects_blank_provider_user_identity(session):
+    with pytest.raises(ValueError, match="provider user"):
+        store_league_profile(
+            session,
+            owner_id="owner-a",
+            provider="yahoo",
+            provider_user_id=" ",
+            provider_league_id="131831",
+            provider_team_id="8",
+            season=2026,
+            configuration={"roster": {"QB": 1}},
+            verification_state="partial",
+            retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
+        )

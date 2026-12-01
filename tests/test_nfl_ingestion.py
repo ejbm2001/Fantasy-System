@@ -93,9 +93,7 @@ def test_ingestion_rejects_unknown_player_and_invalid_status(session):
             now=NOW,
         )
     with pytest.raises(ValueError):
-        ingest_nfl_claim(
-            session, source_key="trusted-feed", claim=claim(value="maybe"), now=NOW
-        )
+        ingest_nfl_claim(session, source_key="trusted-feed", claim=claim(value="maybe"), now=NOW)
 
 
 def test_stale_and_future_claims_are_rejected(session):

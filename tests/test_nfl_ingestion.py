@@ -87,7 +87,10 @@ def test_ingestion_rejects_unknown_player_and_invalid_status(session):
     add_source(session, enabled=True)
     with pytest.raises(ValueError, match="unknown canonical"):
         ingest_nfl_claim(
-            session, source_key="trusted-feed", claim=claim(canonical_player_id="nfl:missing"), now=NOW
+            session,
+            source_key="trusted-feed",
+            claim=claim(canonical_player_id="nfl:missing"),
+            now=NOW,
         )
     with pytest.raises(ValueError):
         ingest_nfl_claim(
@@ -99,11 +102,17 @@ def test_stale_and_future_claims_are_rejected(session):
     add_source(session, enabled=True)
     with pytest.raises(ValueError, match="stale"):
         ingest_nfl_claim(
-            session, source_key="trusted-feed", claim=claim(retrieved_at=NOW - timedelta(hours=5)), now=NOW
+            session,
+            source_key="trusted-feed",
+            claim=claim(retrieved_at=NOW - timedelta(hours=5)),
+            now=NOW,
         )
     with pytest.raises(ValueError, match="future"):
         ingest_nfl_claim(
-            session, source_key="trusted-feed", claim=claim(retrieved_at=NOW + timedelta(minutes=1)), now=NOW
+            session,
+            source_key="trusted-feed",
+            claim=claim(retrieved_at=NOW + timedelta(minutes=1)),
+            now=NOW,
         )
 
 
@@ -111,13 +120,18 @@ def test_verified_cross_provider_disagreement_is_persisted(session):
     add_source(session, enabled=True)
     ingest_nfl_claim(session, source_key="trusted-feed", claim=claim(), now=NOW)
     register_source(
-        session, provider_key="second-feed", display_name="Second feed",
-        source_type="test", supported_categories=["injury"], enabled=True,
+        session,
+        provider_key="second-feed",
+        display_name="Second feed",
+        source_type="test",
+        supported_categories=["injury"],
+        enabled=True,
     )
     second = claim(value="out", provider_record_id="second-record")
     row = ingest_nfl_claim(session, source_key="second-feed", claim=second, now=NOW)
     assert row.value == "out"
     from app.db.models import ConflictRow
+
     conflicts = session.query(ConflictRow).all()
     assert len(conflicts) == 1
     assert conflicts[0].values == ["out", "questionable"]

@@ -31,6 +31,8 @@ def root() -> dict[str, str]:
 
 
 @app.get("/v1/me", response_model=AuthenticatedUser, tags=["identity"])
-def get_current_user(user: AuthenticatedUser = Depends(get_authenticated_user)) -> AuthenticatedUser:
+def get_current_user(
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+) -> AuthenticatedUser:
     """Return identity from a verified token; callers cannot choose their owner ID."""
     return user

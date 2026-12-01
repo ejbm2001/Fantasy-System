@@ -1,7 +1,6 @@
-import pytest
-
 from datetime import UTC, datetime
 
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
@@ -49,7 +48,13 @@ def yahoo_payload():
                         "scoring_type": "head",
                         "stat_categories": {
                             "stats": [
-                                {"stat": {"stat_id": "4", "name": "Passing Yards"}, "value": "0.04"}
+                                {
+                                    "stat": {
+                                        "stat_id": "4",
+                                        "name": "Passing Yards",
+                                    },
+                                    "value": "0.04",
+                                }
                             ]
                         },
                         "num_teams": "12",

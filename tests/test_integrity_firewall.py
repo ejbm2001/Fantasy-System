@@ -85,3 +85,27 @@ def test_payload_hash_is_stable_sha256():
     assert hash_payload(b"dna") == (
         "d0331ca087d6901424950a896dcc66d77de4758143396fa594bbdf343e09a843"
     )
+
+
+def test_future_dated_evidence_is_not_current():
+    assert not evidence_is_current(
+        record(retrieved_at=NOW + timedelta(seconds=1)),
+        now=NOW,
+    )
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["entity_type", "entity_id", "value", "provider", "provider_record_id"],
+)
+def test_whitespace_only_evidence_identity_fields_are_rejected(field):
+    with pytest.raises(ValidationError):
+        record(**{field: "   "})
+
+
+def test_conflict_ledger_does_not_mix_entities_or_categories():
+    ledger = ConflictLedger()
+    ledger.add(record())
+    assert ledger.add(record(value="DEN", entity_id="nfl:player:456")) is None
+    assert ledger.add(record(value="DEN", category=EvidenceCategory.INJURY)) is None
+    assert ledger.conflicts == ()

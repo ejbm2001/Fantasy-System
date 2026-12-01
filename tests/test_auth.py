@@ -91,3 +91,41 @@ def test_auth_fails_closed_without_configured_secret(monkeypatch):
     monkeypatch.setattr(auth, "get_settings", lambda: Settings(jwt_secret=None))
     response = client.get("/v1/me", headers={"Authorization": f"Bearer {make_token()}"})
     assert response.status_code == 503
+
+
+def test_whitespace_only_subject_is_rejected():
+    response = client.get(
+        "/v1/me",
+        headers={"Authorization": f"Bearer {make_token(sub='   ')}"},
+    )
+    assert response.status_code == 401
+
+
+def test_token_signed_with_unapproved_algorithm_is_rejected():
+    token = jwt.encode(
+        {
+            "sub": "trusted-user-123",
+            "iss": "dna-auth",
+            "aud": "dna-api",
+            "exp": datetime.now(UTC) + timedelta(minutes=5),
+        },
+        SECRET,
+        algorithm="HS384",
+    )
+    response = client.get("/v1/me", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 401
+
+
+def test_token_not_yet_valid_is_rejected():
+    token = make_token(nbf=datetime.now(UTC) + timedelta(minutes=5))
+    response = client.get("/v1/me", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 401
+
+
+def test_short_authentication_secret_fails_closed(monkeypatch):
+    monkeypatch.setattr(auth, "get_settings", lambda: Settings(jwt_secret="too-short"))
+    response = client.get(
+        "/v1/me",
+        headers={"Authorization": f"Bearer {make_token()}"},
+    )
+    assert response.status_code == 503

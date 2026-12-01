@@ -27,9 +27,7 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
         "league_profiles",
         "oauth_states",
     }.issubset(tables)
-    evidence_indexes = {
-        index["name"]: index for index in inspector.get_indexes("evidence_records")
-    }
+    evidence_indexes = {index["name"]: index for index in inspector.get_indexes("evidence_records")}
     assert bool(evidence_indexes["uq_evidence_provider_record_scope"]["unique"])
     assert evidence_indexes["uq_evidence_provider_record_scope"]["column_names"] == [
         "provider",

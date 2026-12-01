@@ -69,7 +69,12 @@ def test_parse_yahoo_league_envelope_and_nested_settings(yahoo_payload):
     ]
     assert result.configuration["scoring_categories"][0]["value"] == "6"
     assert result.configuration["playoff_start_week"] == "15"
-    assert result.field_states["roster_positions"] == "verified"
+    assert result.field_states["roster_positions"] == "unknown"
+    assert "roster_positions" in result.observed_fields
+    authenticated = parse_yahoo_league(
+        yahoo_payload, retrieved_at=NOW, source_authenticated=True
+    )
+    assert authenticated.field_states["roster_positions"] == "verified"
     assert result.retrieved_at == NOW
 
 

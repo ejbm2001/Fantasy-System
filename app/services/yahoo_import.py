@@ -125,19 +125,19 @@ def parse_yahoo_league(
         raise ValueError("Yahoo retrieval timestamp must include a timezone")
 
     league = _league_node(payload)
-    settings = _flatten_settings(league.get("settings", {}))
+    settings_payload = league.get("settings")\n    if settings_payload is None:\n        settings_payload = _find_nested(payload, "settings")\n    settings = _flatten_settings(settings_payload or {})
     league_id = league.get("league_id")
     if league_id is None and league.get("league_key") is not None:
         league_id = str(league["league_key"]).rsplit(".", 1)[-1]
     if league_id is None or not str(league_id).strip():
         raise ValueError("Yahoo league identifier is missing")
 
-    roster_raw = _find_nested(league.get("settings", {}), "roster_position")
+    roster_raw = _find_nested(settings_payload or {}, "roster_position")
     if roster_raw is None:
-        roster_raw = _find_nested(league.get("settings", {}), "roster_positions")
-    scoring_raw = _find_nested(league.get("settings", {}), "stat")
+        roster_raw = _find_nested(settings_payload or {}, "roster_positions")
+    scoring_raw = _find_nested(settings_payload or {}, "stat")
     if scoring_raw is None:
-        scoring_raw = _find_nested(league.get("settings", {}), "scoring_categories")
+        scoring_raw = _find_nested(settings_payload or {}, "scoring_categories")
     roster = _normalize_roster_positions(roster_raw)
     scoring = _normalize_scoring(scoring_raw)
     field_values = {

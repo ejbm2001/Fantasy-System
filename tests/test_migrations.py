@@ -27,10 +27,16 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
         "league_profiles",
         "oauth_states",
     }.issubset(tables)
-    evidence_indexes = {index["name"]: index for index in inspector.get_indexes("evidence_records")}
+    evidence_indexes = {
+        index["name"]: index for index in inspector.get_indexes("evidence_records")
+    }
     assert bool(evidence_indexes["uq_evidence_provider_record_scope"]["unique"])
     assert evidence_indexes["uq_evidence_provider_record_scope"]["column_names"] == [
-        "provider", "provider_record_id", "entity_type", "entity_id", "category"
+        "provider",
+        "provider_record_id",
+        "entity_type",
+        "entity_id",
+        "category",
     ]
 
     command.downgrade(config, "base")
@@ -40,7 +46,6 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
     assert "oauth_states" not in remaining
     engine.dispose()
     get_settings.cache_clear()
-
 
 
 def test_idempotency_migration_refuses_preexisting_duplicate_keys(tmp_path, monkeypatch):

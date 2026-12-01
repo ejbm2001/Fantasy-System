@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 
 import pytest
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
@@ -50,8 +50,8 @@ def test_crosswalk_is_idempotent_and_rejects_collision(session):
         store_crosswalk(
             session, provider="yahoo", provider_player_id="7", canonical_player_id="nfl:8"
         )
-    assert session.scalar(select(PlayerCrosswalkRow).count()) if False else True
+    assert session.scalar(select(func.count()).select_from(PlayerCrosswalkRow)) == 1
 
 
 def test_conflict_table_is_available_for_auditable_records(session):
-    assert session.query(ConflictRow).count() == 0
+    assert session.scalar(select(func.count()).select_from(ConflictRow)) == 0

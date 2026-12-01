@@ -180,8 +180,15 @@ def store_league_profile(
     retrieved_at: datetime,
 ) -> LeagueProfileRow:
     """Create/update a league only inside the caller-supplied owner scope."""
-    if not owner_id.strip() or not provider.strip() or not provider_league_id.strip():
-        raise ValueError("owner, provider and league identifiers are required")
+    if not all(
+        value.strip()
+        for value in (owner_id, provider, provider_user_id, provider_league_id)
+    ):
+        raise ValueError("owner, provider, provider user and league identifiers are required")
+    if verification_state not in {"unknown", "partial", "imported_unverified"}:
+        raise ValueError(
+            "unsupported league verification state; authenticated provider verification is not implemented"
+        )
     if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
         raise ValueError("league retrieval timestamp must include a timezone")
     normalized_provider = provider.strip().lower()

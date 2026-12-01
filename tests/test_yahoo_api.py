@@ -1,0 +1,77 @@
+import httpx
+import pytest
+
+from app.services.yahoo_api import YahooAPIError, fetch_yahoo_league
+
+
+def test_fetch_yahoo_league_uses_fixed_host_and_bearer_auth():
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(200, json={"fantasy_content": {"league": []}})
+
+    payload = fetch_yahoo_league(
+        "opaque-token",
+        "470.l.131831",
+        transport=httpx.MockTransport(handler),
+    )
+    assert "fantasy_content" in payload
+    assert requests[0].url.host == "fantasysports.yahooapis.com"
+    assert requests[0].method == "GET"
+    assert requests[0].headers["Authorization"] == "Bearer opaque-token"
+    assert requests[0].url.path.endswith("/league/470.l.131831;out=settings")
+
+
+@pytest.mark.parametrize("league_key", ["", "470.l.x", "evil.com/path", "470.t.123", "https://x"])
+def test_rejects_invalid_league_keys_before_network(league_key):
+    with pytest.raises(ValueError, match="Yahoo"):
+        fetch_yahoo_league("token", league_key)
+
+
+def test_retries_rate_limit_then_succeeds():
+    calls = []
+    delays = []
+
+    def handler(request):
+        calls.append(request)
+        if len(calls) == 1:
+            return httpx.Response(429, headers={"Retry-After": "0"})
+        return httpx.Response(200, json={"ok": True})
+
+    result = fetch_yahoo_league(
+        "token",
+        "470.l.131831",
+        transport=httpx.MockTransport(handler),
+        sleep=delays.append,
+    )
+    assert result == {"ok": True}
+    assert len(calls) == 2
+    assert delays == [0.0]
+
+
+def test_normalizes_provider_http_errors_without_exposing_body():
+    def handler(request):
+        return httpx.Response(403, text="private diagnostic data")
+
+    with pytest.raises(YahooAPIError, match="HTTP 403") as error:
+        fetch_yahoo_league(
+            "token",
+            "470.l.131831",
+            transport=httpx.MockTransport(handler),
+        )
+    assert "private diagnostic data" not in str(error.value)
+
+
+def test_rejects_redirects_and_invalid_request_limits():
+    def handler(request):
+        return httpx.Response(302, headers={"Location": "https://attacker.example"})
+
+    with pytest.raises(YahooAPIError, match="HTTP 302"):
+        fetch_yahoo_league(
+            "token",
+            "470.l.131831",
+            transport=httpx.MockTransport(handler),
+        )
+    with pytest.raises(ValueError, match="timeout"):
+        fetch_yahoo_league("token", "470.l.131831", timeout_seconds=30)

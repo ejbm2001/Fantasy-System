@@ -34,7 +34,7 @@ Last updated: 2026-12-01
 ## Yahoo read-only importer foundation (fixture-driven; CI verification pending)
 - Added a provider-specific, read-only parser for decoded Yahoo Fantasy league API payloads. It handles the league response envelope and nested/list-wrapped settings structures used by Yahoo's JSON representation.
 - Normalizes league ID, name, season, roster positions, scoring type/categories, team count and playoff configuration into a versioned snapshot.
-- Every supported field is explicitly marked verified when present in the returned payload or unknown when absent. Missing values are omitted rather than guessed; no historical settings are silently injected.
+- Every supported field is marked unknown by default because a decoded fixture alone does not authenticate its source; present values are separately listed as observed. The parser can mark fields verified only when its caller explicitly confirms an authenticated, tenant-bound provider fetch. Missing values are omitted rather than guessed; no historical settings are silently injected.
 - Retrieval timestamp is mandatory and timezone-aware. This parser makes no HTTP requests, does not authenticate, and does not persist profiles or tokens.
 - Added fixture tests for nested Yahoo payload parsing, roster/scoring/playoff extraction, unknown fields and invalid/missing inputs. The parser is not yet validated against a live Yahoo account response.
 

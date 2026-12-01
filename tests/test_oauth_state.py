@@ -56,7 +56,7 @@ def test_valid_state_is_consumed_exactly_once(session):
         redirect_uri="https://dna.example.com/oauth/yahoo/callback",
         now=now + timedelta(minutes=1),
     )
-    assert row.consumed_at == now + timedelta(minutes=1)
+    assert row.consumed_at.replace(tzinfo=UTC) == now + timedelta(minutes=1)
     with pytest.raises(InvalidOAuthState):
         consume_oauth_state(
             session,

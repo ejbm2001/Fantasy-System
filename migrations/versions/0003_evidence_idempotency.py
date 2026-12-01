@@ -4,8 +4,8 @@ Existing duplicate identities are not silently removed. The migration aborts wit
 a clear error so operators can review and reconcile data before retrying.
 """
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0003_evidence_idempotency"
 down_revision = "0002_players_sources_leagues"

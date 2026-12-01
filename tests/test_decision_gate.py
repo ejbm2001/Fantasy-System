@@ -3,7 +3,6 @@ from datetime import UTC, datetime, timedelta
 from app.services.decision_gate import GateStatus, evaluate_decision_safety
 from app.services.integrity_firewall import EvidenceCategory, EvidenceRecord, EvidenceState
 
-
 NOW = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
 
 

@@ -131,3 +131,21 @@ class LeagueProfileRow(Base):
         onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
+
+
+class OAuthStateRow(Base):
+    """Single-use OAuth CSRF state; only a digest of the browser-visible value is stored."""
+
+    __tablename__ = "oauth_states"
+    __table_args__ = (
+        Index("ix_oauth_state_owner_provider", "owner_id", "provider"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    state_sha256: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    owner_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    provider: Mapped[str] = mapped_column(String(40), nullable=False)
+    redirect_uri: Mapped[str] = mapped_column(String(500), nullable=False)
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

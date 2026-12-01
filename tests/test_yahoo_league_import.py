@@ -68,9 +68,7 @@ def yahoo_payload():
     }
 
 
-def test_import_persists_verified_snapshot_inside_authenticated_tenant(
-    session, yahoo_payload
-):
+def test_import_persists_verified_snapshot_inside_authenticated_tenant(session, yahoo_payload):
     row = import_yahoo_league_snapshot(
         session,
         owner_id="dna-user-1",

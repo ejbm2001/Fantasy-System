@@ -10,6 +10,10 @@ class Settings(BaseSettings):
     jwt_secret: str | None = None
     jwt_issuer: str = "dna-auth"
     jwt_audience: str = "dna-api"
+    yahoo_client_id: str | None = None
+    yahoo_client_secret: str | None = None
+    yahoo_redirect_uri: str | None = None
+    oauth_token_encryption_key: str | None = None
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 

@@ -13,9 +13,7 @@ def new_id() -> str:
 
 class EvidenceRow(Base):
     __tablename__ = "evidence_records"
-    __table_args__ = (
-        Index("ix_evidence_entity_category", "entity_type", "entity_id", "category"),
-    )
+    __table_args__ = (Index("ix_evidence_entity_category", "entity_type", "entity_id", "category"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     entity_type: Mapped[str] = mapped_column(String(40), nullable=False)

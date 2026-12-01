@@ -64,9 +64,12 @@ def test_token_lookup_is_tenant_scoped(session):
         access_token="tenant-one-token",
         refresh_token=None,
     )
-    assert load_oauth_tokens(
-        session, owner_id="dna-user-2", provider="yahoo", provider_user_id="same-provider-user"
-    ) is None
+    assert (
+        load_oauth_tokens(
+            session, owner_id="dna-user-2", provider="yahoo", provider_user_id="same-provider-user"
+        )
+        is None
+    )
 
 
 def test_token_upsert_and_tenant_scoped_revocation(session):

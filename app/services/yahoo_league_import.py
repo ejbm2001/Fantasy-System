@@ -34,9 +34,7 @@ def import_yahoo_league_snapshot(
     required_fields = {"roster_positions", "scoring_type", "scoring_categories"}
     required_present = required_fields.issubset(snapshot.observed_fields)
     all_fields_verified = all(state == "verified" for state in snapshot.field_states.values())
-    verification_state = (
-        "verified" if required_present and all_fields_verified else "partial"
-    )
+    verification_state = "verified" if required_present and all_fields_verified else "partial"
     configuration = {
         **snapshot.configuration,
         "_dna": {

@@ -13,14 +13,14 @@ Last updated: 2026-12-01
 - Earlier baseline run 46694452589 passed Python 3.11/3.12 tests, lint, formatting and dependency audit before the new persistence schema.
 - Run 46698405780 passed tests, Alembic migration and lint on both Python versions and passed dependency audit; formatting failed.
 - Formatting failures were corrected in models, decision gate, integrity firewall and tests.
-- Subsequent commits add canonical player/source/league models, repositories, migration 0002 and tenant-isolation tests. Their CI is pending at the time of this update.
+- Latest verified branch commit: e94d1d38bb424dd3a598e341eb2aad023cc40a00. CI run 46702185115 passed on Python 3.11 and 3.12, including all 36 tests per runtime, Alembic upgrade/current, Ruff lint, Ruff formatting and dependency audit.
 - The CI workflow executes pytest, Alembic upgrade/current against SQLite, Ruff lint, Ruff formatting and pip-audit.
 - CI passing on SQLite does not constitute production database verification.
 
 ## Phase status
 | Phase | Status | Current evidence / remaining boundary |
 |---|---|---|
-| 0 — Access and baseline audit | Baseline inspected | Repository, branches, PR and CI inspected; main untouched. |
+| 0 — Access and baseline audit | Baseline inspected | Repository, branches, PR and CI inspected; main untouched. Latest CI run 46702185115 is green. |
 | 1 — Data Integrity Firewall | Core persistence foundation implemented; not production complete | Evidence records, source provenance, category freshness, provider-ID crosswalk, collision rejection, in-memory conflict detection, durable conflict table/repository, canonical player master, source registry, two Alembic revisions, and tests. Live authoritative source ingestion, source reliability governance, complete historical reconciliation and production database verification remain. |
 | 2 — League Truth Lock | Domain schema and scoped repository implemented; provider integration not started | League profiles carry owner/provider/user/league/team/season, config JSON/hash, verification state and retrieval timestamp. Every repository lookup requires owner_id. Yahoo OAuth/import, authoritative config reconciliation, roster/player data, provider credential security and authorization enforcement remain. |
 | 3 — Decision Safety Gate | Initial evidence-category gate implemented | Blocks missing, stale, inferred and conflicting critical evidence. League scoring/eligibility, game lock, inactive status and confidence integration remain. |

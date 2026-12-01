@@ -1,4 +1,4 @@
-"""Persist an authenticated Yahoo league snapshot into the correct tenant boundary."""
+"""Persist a fixture/unverified Yahoo snapshot; never assert provider authenticity."""
 
 from datetime import datetime
 
@@ -18,23 +18,18 @@ def import_yahoo_league_snapshot(
     retrieved_at: datetime,
     provider_team_id: str | None = None,
 ) -> LeagueProfileRow:
-    """Normalize a response from the authenticated Yahoo API client and persist it.
+    """Normalize decoded Yahoo-shaped data and persist it as unverified.
 
-    This function must only be called after the API request used a token retrieved
-    from the same authenticated D.N.A. owner's token-vault record. The function
-    preserves unknown field states instead of filling gaps from historical memory.
+    This helper does not prove an authenticated provider fetch. It deliberately
+    preserves unknown field states and marks the profile partial until a future
+    OAuth-backed importer enforces owner/token/provider identity binding.
     """
     if not owner_id.strip() or not provider_user_id.strip():
         raise ValueError("Authenticated D.N.A. owner and Yahoo user identity are required")
-    snapshot = parse_yahoo_league(
-        payload,
-        retrieved_at=retrieved_at,
-        source_authenticated=True,
-    )
-    required_fields = {"roster_positions", "scoring_type", "scoring_categories"}
-    required_present = required_fields.issubset(snapshot.observed_fields)
-    all_fields_verified = all(state == "verified" for state in snapshot.field_states.values())
-    verification_state = "verified" if required_present and all_fields_verified else "partial"
+    # This helper has no authenticated Yahoo response or token-to-tenant proof.
+    # It must never promote decoded input to verified.
+    snapshot = parse_yahoo_league(payload, retrieved_at=retrieved_at)
+    verification_state = "partial"
     configuration = {
         **snapshot.configuration,
         "_dna": {

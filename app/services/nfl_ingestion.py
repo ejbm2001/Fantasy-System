@@ -4,6 +4,7 @@ A source must be explicitly enabled and declare support for the requested catego
 This module normalizes and persists claims; it does not independently authenticate a
 provider's truthfulness or fetch data from an external API.
 """
+
 from datetime import UTC, datetime, timedelta
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -171,8 +172,7 @@ def ingest_nfl_claim(
     ).all()
     if record.state == EvidenceState.VERIFIED:
         disagreements = [
-            row for row in prior
-            if row.value != record.value and row.provider != record.provider
+            row for row in prior if row.value != record.value and row.provider != record.provider
         ]
         if disagreements:
             store_conflict(

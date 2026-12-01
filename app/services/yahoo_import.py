@@ -38,10 +38,9 @@ def _league_node(payload: dict[str, Any]) -> dict[str, Any]:
     """Find the Yahoo league object in either a direct node or API envelope."""
     candidates = list(_walk(payload))
     for candidate in candidates:
-        if (
-            candidate.get("league_key") is not None
-            or candidate.get("league_id") is not None
-        ) and ("settings" in candidate or "name" in candidate):
+        if (candidate.get("league_key") is not None or candidate.get("league_id") is not None) and (
+            "settings" in candidate or "name" in candidate
+        ):
             return candidate
     raise ValueError("Yahoo payload does not contain a recognizable league object")
 
@@ -160,9 +159,7 @@ def parse_yahoo_league(
         key: "verified" if source_authenticated and value is not None else "unknown"
         for key, value in field_values.items()
     }
-    configuration = {
-        key: value for key, value in field_values.items() if value is not None
-    }
+    configuration = {key: value for key, value in field_values.items() if value is not None}
     season = league.get("season")
     if season is None:
         raise ValueError("Yahoo league season is missing")

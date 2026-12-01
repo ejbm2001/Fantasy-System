@@ -5,7 +5,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
-from app.db.models import NFLPlayerRow
+from app.db.models import EvidenceRow, NFLPlayerRow
 from app.db.repositories import register_source
 from app.services.integrity_firewall import EvidenceCategory, EvidenceState
 from app.services.nfl_ingestion import NFLClaim, ingest_nfl_claim
@@ -132,7 +132,7 @@ def test_exact_provider_record_replay_is_idempotent(session):
     first = ingest_nfl_claim(session, source_key="trusted-feed", claim(), now=NOW)
     replay = ingest_nfl_claim(session, source_key="trusted-feed", claim(), now=NOW)
     assert replay.id == first.id
-    assert session.query(__import__("app.db.models", fromlist=["EvidenceRow"]).EvidenceRow).count() == 1
+    assert session.query(EvidenceRow).count() == 1
 
 
 def test_provider_record_id_reuse_with_changed_content_is_rejected(session):

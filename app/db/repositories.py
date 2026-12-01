@@ -1,7 +1,18 @@
+import hashlib
+import json
+from datetime import UTC, datetime
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import ConflictRow, EvidenceRow, PlayerCrosswalkRow
+from app.db.models import (
+    ConflictRow,
+    EvidenceRow,
+    LeagueProfileRow,
+    NFLPlayerRow,
+    PlayerCrosswalkRow,
+    SourceRegistryRow,
+)
 from app.services.integrity_firewall import EvidenceConflict, EvidenceRecord
 
 
@@ -31,20 +42,24 @@ def store_crosswalk(
     canonical_player_id: str,
 ) -> PlayerCrosswalkRow:
     normalized_provider = provider.strip().lower()
+    normalized_player_id = provider_player_id.strip()
+    normalized_canonical_id = canonical_player_id.strip()
+    if not normalized_provider or not normalized_player_id or not normalized_canonical_id:
+        raise ValueError("provider and player IDs must not be blank")
     existing = session.scalar(
         select(PlayerCrosswalkRow).where(
             PlayerCrosswalkRow.provider == normalized_provider,
-            PlayerCrosswalkRow.provider_player_id == provider_player_id.strip(),
+            PlayerCrosswalkRow.provider_player_id == normalized_player_id,
         )
     )
     if existing:
-        if existing.canonical_player_id != canonical_player_id.strip():
+        if existing.canonical_player_id != normalized_canonical_id:
             raise ValueError("identity collision: provider ID already maps elsewhere")
         return existing
     row = PlayerCrosswalkRow(
         provider=normalized_provider,
-        provider_player_id=provider_player_id.strip(),
-        canonical_player_id=canonical_player_id.strip(),
+        provider_player_id=normalized_player_id,
+        canonical_player_id=normalized_canonical_id,
     )
     session.add(row)
     session.flush()
@@ -63,3 +78,147 @@ def store_conflict(session: Session, conflict: EvidenceConflict) -> ConflictRow:
     session.add(row)
     session.flush()
     return row
+
+
+def register_source(
+    session: Session,
+    *,
+    provider_key: str,
+    display_name: str,
+    source_type: str,
+    supported_categories: list[str],
+    authority_notes: str = "",
+    enabled: bool = False,
+) -> SourceRegistryRow:
+    key = provider_key.strip().lower()
+    if not key or not display_name.strip() or not source_type.strip():
+        raise ValueError("source key, name and type are required")
+    row = session.scalar(select(SourceRegistryRow).where(SourceRegistryRow.provider_key == key))
+    if row is None:
+        row = SourceRegistryRow(
+            provider_key=key,
+            display_name=display_name.strip(),
+            source_type=source_type.strip(),
+            supported_categories=sorted(set(supported_categories)),
+            authority_notes=authority_notes,
+            enabled=enabled,
+        )
+        session.add(row)
+    else:
+        row.display_name = display_name.strip()
+        row.source_type = source_type.strip()
+        row.supported_categories = sorted(set(supported_categories))
+        row.authority_notes = authority_notes
+        row.enabled = enabled
+    session.flush()
+    return row
+
+
+def store_nfl_player(
+    session: Session,
+    *,
+    canonical_player_id: str,
+    full_name: str,
+    position: str,
+    current_team: str | None,
+    roster_status: str,
+    source_provider: str,
+    source_record_id: str,
+    retrieved_at: datetime,
+) -> NFLPlayerRow:
+    if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
+        raise ValueError("player source timestamp must include a timezone")
+    if not all((canonical_player_id.strip(), full_name.strip(), position.strip(),
+                source_provider.strip(), source_record_id.strip())):
+        raise ValueError("canonical ID, name, position and source provenance are required")
+    row = session.get(NFLPlayerRow, canonical_player_id.strip())
+    values = {
+        "full_name": full_name.strip(),
+        "position": position.strip().upper(),
+        "current_team": current_team.strip().upper() if current_team else None,
+        "roster_status": roster_status.strip().lower(),
+        "source_provider": source_provider.strip().lower(),
+        "source_record_id": source_record_id.strip(),
+        "retrieved_at": retrieved_at.astimezone(UTC),
+    }
+    if row is None:
+        row = NFLPlayerRow(canonical_player_id=canonical_player_id.strip(), **values)
+        session.add(row)
+    else:
+        row_values = values
+        if retrieved_at.astimezone(UTC) < row.retrieved_at:
+            raise ValueError("stale player source cannot overwrite newer canonical data")
+        for key, value in row_values.items():
+            setattr(row, key, value)
+    session.flush()
+    return row
+
+
+def _configuration_digest(configuration: dict) -> str:
+    canonical = json.dumps(configuration, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def store_league_profile(
+    session: Session,
+    *,
+    owner_id: str,
+    provider: str,
+    provider_user_id: str,
+    provider_league_id: str,
+    provider_team_id: str | None,
+    season: int,
+    configuration: dict,
+    verification_state: str,
+    retrieved_at: datetime,
+) -> LeagueProfileRow:
+    """Create/update a league only inside the caller-supplied owner scope."""
+    if not owner_id.strip() or not provider.strip() or not provider_league_id.strip():
+        raise ValueError("owner, provider and league identifiers are required")
+    if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
+        raise ValueError("league retrieval timestamp must include a timezone")
+    normalized_provider = provider.strip().lower()
+    row = session.scalar(
+        select(LeagueProfileRow).where(
+            LeagueProfileRow.owner_id == owner_id.strip(),
+            LeagueProfileRow.provider == normalized_provider,
+            LeagueProfileRow.provider_league_id == provider_league_id.strip(),
+            LeagueProfileRow.season == season,
+        )
+    )
+    values = {
+        "provider_user_id": provider_user_id.strip(),
+        "provider_team_id": provider_team_id.strip() if provider_team_id else None,
+        "configuration": configuration,
+        "configuration_hash": _configuration_digest(configuration),
+        "verification_state": verification_state,
+        "retrieved_at": retrieved_at.astimezone(UTC),
+    }
+    if row is None:
+        row = LeagueProfileRow(
+            owner_id=owner_id.strip(),
+            provider=normalized_provider,
+            provider_league_id=provider_league_id.strip(),
+            season=season,
+            **values,
+        )
+        session.add(row)
+    else:
+        for key, value in values.items():
+            setattr(row, key, value)
+    session.flush()
+    return row
+
+
+def get_league_profile(
+    session: Session, *, owner_id: str, provider: str, provider_league_id: str, season: int
+) -> LeagueProfileRow | None:
+    """Tenant-safe lookup: owner_id is mandatory and always part of the predicate."""
+    return session.scalar(
+        select(LeagueProfileRow).where(
+            LeagueProfileRow.owner_id == owner_id.strip(),
+            LeagueProfileRow.provider == provider.strip().lower(),
+            LeagueProfileRow.provider_league_id == provider_league_id.strip(),
+            LeagueProfileRow.season == season,
+        )
+    )

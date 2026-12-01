@@ -68,7 +68,7 @@ def yahoo_payload():
     }
 
 
-def test_import_persists_verified_snapshot_inside_authenticated_tenant(session, yahoo_payload):
+def test_import_persists_unverified_snapshot_as_partial(session, yahoo_payload):
     row = import_yahoo_league_snapshot(
         session,
         owner_id="dna-user-1",
@@ -81,8 +81,8 @@ def test_import_persists_verified_snapshot_inside_authenticated_tenant(session, 
     assert row.owner_id == "dna-user-1"
     assert row.provider_league_id == "131831"
     assert row.provider_team_id == "8"
-    assert row.verification_state == "verified"
-    assert row.configuration["_dna"]["field_states"]["roster_positions"] == "verified"
+    assert row.verification_state == "partial"
+    assert row.configuration["_dna"]["field_states"]["roster_positions"] == "unknown"
 
 
 def test_import_never_crosses_tenant_boundaries(session, yahoo_payload):

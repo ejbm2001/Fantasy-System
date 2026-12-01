@@ -1,7 +1,9 @@
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 
 from app.core.config import get_settings
 from app.schemas.health import HealthResponse
+from app.schemas.identity import AuthenticatedUser
+from app.services.auth import get_authenticated_user
 from app.services.data_integrity import INTEGRITY_POLICY_VERSION
 
 settings = get_settings()
@@ -26,3 +28,9 @@ def health_check() -> HealthResponse:
 @app.get("/", tags=["operations"])
 def root() -> dict[str, str]:
     return {"service": settings.app_name, "health": "/health"}
+
+
+@app.get("/v1/me", response_model=AuthenticatedUser, tags=["identity"])
+def get_current_user(user: AuthenticatedUser = Depends(get_authenticated_user)) -> AuthenticatedUser:
+    """Return identity from a verified token; callers cannot choose their owner ID."""
+    return user

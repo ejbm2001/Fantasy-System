@@ -181,8 +181,7 @@ def store_league_profile(
 ) -> LeagueProfileRow:
     """Create/update a league only inside the caller-supplied owner scope."""
     if not all(
-        value.strip()
-        for value in (owner_id, provider, provider_user_id, provider_league_id)
+        value.strip() for value in (owner_id, provider, provider_user_id, provider_league_id)
     ):
         raise ValueError("owner, provider, provider user and league identifiers are required")
     if verification_state not in {"unknown", "partial", "imported_unverified"}:

@@ -31,3 +31,21 @@ jobs:
         run: pytest
       - name: Run lint checks
         run: ruff check .
+      - name: Verify formatting
+        run: ruff format --check .
+
+  dependency-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install project and development dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: Audit installed dependencies
+        run: pip-audit

@@ -117,9 +117,7 @@ def _normalize_scoring(raw: Any) -> list[dict[str, Any]]:
     return categories
 
 
-def parse_yahoo_league(
-    payload: dict[str, Any], *, retrieved_at: datetime, source_authenticated: bool = False
-) -> YahooLeagueSnapshot:
+def parse_yahoo_league(payload: dict[str, Any], *, retrieved_at: datetime) -> YahooLeagueSnapshot:
     """Normalize a decoded Yahoo league response without inventing absent settings."""
     if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
         raise ValueError("Yahoo retrieval timestamp must include a timezone")
@@ -153,12 +151,10 @@ def parse_yahoo_league(
         "uses_playoff_reseeding": settings.get("uses_playoff_reseeding"),
     }
     observed_fields = [key for key, value in field_values.items() if value is not None]
-    # A decoded payload alone is not proof of source authenticity. The caller may
-    # mark fields verified only after an authenticated, tenant-bound provider fetch.
-    field_states = {
-        key: "verified" if source_authenticated and value is not None else "unknown"
-        for key, value in field_values.items()
-    }
+    # A decoded payload or caller-supplied boolean is not proof of source authenticity.
+    # This fixture/parser layer can only report observed values; verified status requires
+    # a future authenticated provider integration that binds the token to the tenant.
+    field_states = {key: "unknown" for key in field_values}
     configuration = {key: value for key, value in field_values.items() if value is not None}
     season = league.get("season")
     if season is None:

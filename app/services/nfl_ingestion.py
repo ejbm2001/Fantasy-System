@@ -119,10 +119,14 @@ def ingest_nfl_claim(
         )
     )
     if existing is not None:
+        existing_retrieved_at = existing.retrieved_at
+        if existing_retrieved_at.tzinfo is None:
+            # SQLite drops timezone metadata for DateTime(timezone=True); values are stored in UTC.
+            existing_retrieved_at = existing_retrieved_at.replace(tzinfo=UTC)
         same_payload = (
             existing.value == record.value
             and existing.state == record.state.value
-            and existing.retrieved_at == record.retrieved_at
+            and existing_retrieved_at.astimezone(UTC) == record.retrieved_at.astimezone(UTC)
             and existing.source_url == record.source_url
             and existing.payload_sha256 == record.payload_sha256
         )

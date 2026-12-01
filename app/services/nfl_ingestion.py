@@ -79,7 +79,9 @@ def ingest_nfl_claim(
         raise ValueError("now must include a timezone")
     current = current.astimezone(UTC)
     source = session.scalar(
-        select(SourceRegistryRow).where(SourceRegistryRow.provider_key == source_key.strip().lower())
+        select(SourceRegistryRow).where(
+            SourceRegistryRow.provider_key == source_key.strip().lower()
+        )
     )
     if source is None or not source.enabled:
         raise PermissionError("evidence source is not enabled")

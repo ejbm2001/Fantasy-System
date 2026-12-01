@@ -165,15 +165,24 @@ def test_league_profile_reads_are_owner_scoped(session):
         retrieved_at=fetched,
     )
     assert first.id != second.id
-    assert get_league_profile(
-        session, owner_id="owner-a", provider="yahoo", provider_league_id="131831", season=2026
-    ).provider_team_id == "8"
-    assert get_league_profile(
-        session, owner_id="owner-b", provider="yahoo", provider_league_id="131831", season=2026
-    ).provider_team_id == "2"
-    assert get_league_profile(
-        session, owner_id="owner-c", provider="yahoo", provider_league_id="131831", season=2026
-    ) is None
+    assert (
+        get_league_profile(
+            session, owner_id="owner-a", provider="yahoo", provider_league_id="131831", season=2026
+        ).provider_team_id
+        == "8"
+    )
+    assert (
+        get_league_profile(
+            session, owner_id="owner-b", provider="yahoo", provider_league_id="131831", season=2026
+        ).provider_team_id
+        == "2"
+    )
+    assert (
+        get_league_profile(
+            session, owner_id="owner-c", provider="yahoo", provider_league_id="131831", season=2026
+        )
+        is None
+    )
     assert session.scalar(select(func.count()).select_from(LeagueProfileRow)) == 2
 
 

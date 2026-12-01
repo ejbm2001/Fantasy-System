@@ -28,7 +28,7 @@ D.N.A. is a fantasy football decision-support system that optimizes league-speci
 - Canonical NFL player master records require source provider, source record ID and retrieval timestamp; older snapshots cannot overwrite newer ones.
 - League profiles are keyed by owner, provider, provider league and season. Repository reads always include owner scope; configuration hashes are deterministic.
 
-## League tenant isolation boundary
+## Authentication boundary\nThe API now has a protected identity endpoint that accepts signed HS256 JWTs and validates signature, issuer, audience, expiry and subject. The owner identifier is derived only from the verified subject claim; no request-supplied owner ID is accepted by this endpoint. Protected routes fail closed when the JWT secret is absent or shorter than 32 characters. This is an authentication integration boundary, not a complete account system: token issuance, refresh/revocation, key rotation, MFA, rate limiting, audit logging, secret-manager integration and production authorization policy remain outstanding. Use a trusted identity provider to issue tokens; do not expose the signing secret to clients.\n\n## League tenant isolation boundary
 The current league repository requires an explicit owner_id for every read and write and includes that owner in all lookup predicates and uniqueness keys. This is a domain-level isolation primitive, not a complete security boundary: authenticated identity binding, authorization middleware, database row-level security and adversarial isolation testing are still required before production or real OAuth tokens.
 
 ## Non-negotiable design rules

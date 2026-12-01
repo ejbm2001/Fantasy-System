@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.models import EvidenceRow, NFLPlayerRow, SourceRegistryRow
@@ -107,8 +108,7 @@ def ingest_nfl_claim(
         payload_sha256=claim.payload_sha256,
     )
 
-    # Provider record IDs are idempotency keys within a canonical entity/category.
-    # Replays are safe; a changed payload under the same key is rejected for review.
+    # The database unique index closes the race left by the fast-path lookup.
     existing = session.scalar(
         select(EvidenceRow).where(
             EvidenceRow.provider == record.provider,
@@ -118,24 +118,45 @@ def ingest_nfl_claim(
             EvidenceRow.category == record.category.value,
         )
     )
-    if existing is not None:
-        existing_retrieved_at = existing.retrieved_at
-        if existing_retrieved_at.tzinfo is None:
-            # SQLite drops timezone metadata for DateTime(timezone=True); values are stored in UTC.
-            existing_retrieved_at = existing_retrieved_at.replace(tzinfo=UTC)
+
+    def verify_replay(row: EvidenceRow) -> EvidenceRow:
+        timestamp = row.retrieved_at
+        if timestamp.tzinfo is None:
+            timestamp = timestamp.replace(tzinfo=UTC)
         same_payload = (
-            existing.value == record.value
-            and existing.state == record.state.value
-            and existing_retrieved_at.astimezone(UTC) == record.retrieved_at.astimezone(UTC)
-            and existing.source_url == record.source_url
-            and existing.payload_sha256 == record.payload_sha256
+            row.value == record.value
+            and row.state == record.state.value
+            and timestamp.astimezone(UTC) == record.retrieved_at.astimezone(UTC)
+            and row.source_url == record.source_url
+            and row.payload_sha256 == record.payload_sha256
         )
         if not same_payload:
             raise ValueError(
                 "provider record ID was reused with different claim content; manual review required"
             )
-        return existing
+        return row
 
+    if existing is not None:
+        return verify_replay(existing)
+
+    # A savepoint lets a concurrent unique-key loser recover without poisoning
+    # the caller's outer transaction.
+    try:
+        with session.begin_nested():
+            stored = store_evidence(session, record)
+    except IntegrityError:
+        winner = session.scalar(
+            select(EvidenceRow).where(
+                EvidenceRow.provider == record.provider,
+                EvidenceRow.provider_record_id == record.provider_record_id,
+                EvidenceRow.entity_type == record.entity_type,
+                EvidenceRow.entity_id == record.entity_id,
+                EvidenceRow.category == record.category.value,
+            )
+        )
+        if winner is None:
+            raise
+        return verify_replay(winner)
     cutoff = current - _CATEGORY_MAX_AGE[claim.category]
     prior = session.scalars(
         select(EvidenceRow).where(
@@ -163,4 +184,4 @@ def ingest_nfl_claim(
                     detected_at=current,
                 ),
             )
-    return store_evidence(session, record)
+    return stored

@@ -3,6 +3,7 @@
 This module is deliberately provider-agnostic. It does not claim that evidence is
 true merely because it is well-formed; adapters must supply trustworthy sources.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -164,7 +165,8 @@ class ConflictLedger:
             self._records.append(record)
             return None
         matching = [
-            item for item in self._records
+            item
+            for item in self._records
             if item.state == EvidenceState.VERIFIED
             and item.entity_type == record.entity_type
             and item.entity_id == record.entity_id

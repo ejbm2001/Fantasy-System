@@ -22,7 +22,7 @@ Last updated: 2026-12-01
 | Phase | Status | Current evidence / remaining boundary |
 |---|---|---|
 | 0 — Access and baseline audit | Baseline inspected | Repository, branches, PR and CI inspected; main untouched. Latest CI run 46702185115 is green. |
-| 1 — Data Integrity Firewall | Guarded ingestion foundation implemented; not production complete | Evidence records, provenance, category freshness, provider-ID crosswalk, collision rejection, durable conflicts, canonical player master, source registry and migrations. Provider-neutral NFL injury/transaction ingestion now requires an enabled category-authorized source, canonical player ID and fresh timestamp; it normalizes status, rejects changed-content reuse of a provider record ID, treats exact replays idempotently and persists verified cross-provider conflicts without selecting a winner. Unit tests added; latest CI pending. Replay protection is application-level and not yet race-safe under concurrent deliveries because no database unique constraint exists. No live NFL provider client, source authenticity validation, automated retry/backoff, practice participation or inactive feed yet. |
+| 1 — Data Integrity Firewall | Guarded ingestion foundation implemented; not production complete | Evidence records, provenance, category freshness, provider-ID crosswalk, collision rejection, durable conflicts, canonical player master, source registry and migrations. Provider-neutral NFL injury/transaction ingestion now requires an enabled category-authorized source, canonical player ID and fresh timestamp; it normalizes status, rejects changed-content reuse of a provider record ID, treats exact replays idempotently and persists verified cross-provider conflicts without selecting a winner. Unit tests added; latest CI pending. Replay protection now has a database unique index scoped to provider record identity; concurrent insert losers re-check the winning row through a savepoint. Migration 0003 refuses to proceed if pre-existing duplicate identities are found. Latest migration and replay tests still require CI verification. No live NFL provider client, source authenticity validation, automated retry/backoff, practice participation or inactive feed yet. |
 | 2 — League Truth Lock | Domain schema, scoped repository and authenticated read endpoint implemented; provider integration not started | League profiles carry owner/provider/user/league/team/season, config JSON/hash, verification state and retrieval timestamp. API read derives owner scope from a validated JWT subject; caller-supplied owner IDs are ignored. New adversarial API tests are awaiting CI. Yahoo OAuth/import, authoritative config reconciliation, roster/player data, provider credential security and write authorization remain. |
 | 3 — Decision Safety Gate | Initial evidence-category gate implemented | Blocks missing, stale, inferred and conflicting critical evidence. League scoring/eligibility, game lock, inactive status and confidence integration remain. |
 | 4 — Continuous Regression Lab | CI configured; latest run pending | Tests, migration execution/current, Ruff lint/format and dependency audit run in GitHub Actions for Python 3.11 and 3.12. Latest schema commits require green CI. |
@@ -36,7 +36,7 @@ The league profile read route now binds owner scope to the verified JWT subject 
 
 ## Next build order
 1. Obtain a fully green CI run for the latest commits and fix any remaining defects.
-2. Harden ingestion replay safety with a database uniqueness constraint and concurrency tests; add provider authenticity/authority governance, source health, retries and durable raw-payload provenance.
+2. Complete CI verification of database-enforced replay safety; add provider authenticity/authority governance, source health, retries and durable raw-payload provenance.
 3. Complete Data Integrity Firewall with practice reports, inactive feed, depth chart, offensive-line and defensive availability coverage; verify target production database choice.
 4. Add authenticated tenant boundary and complete Yahoo OAuth/league import; validate Return of the Masters only after explicit provider authorization.
 5. Expand Decision Safety Gate to scoring, roster, player eligibility, game locks, inactives and confidence.
@@ -44,3 +44,14 @@ The league profile read route now binds owner scope to the verified JWT subject 
 7. Add prediction proof, calibration, security operations, integration resilience and controlled release.
 
 A committed test is not a passing test. A passing CI run is not a production deployment. A schema migration file is not proof of production database execution.
+
+
+## Yahoo integration safety contract (design only)
+- First provider target is Yahoo, but no Yahoo account is connected and no OAuth flow has been run.
+- Authorization must use the official OAuth authorization-code flow with server-generated, single-use, short-lived `state`; PKCE where supported; exact registered redirect URI matching; strict issuer/token endpoint configuration; and CSRF protection.
+- Request only the minimum read scopes needed for league/team/roster/settings import. No lineup or transaction write scopes in the initial milestone.
+- Authorization codes and tokens must never be logged, committed, returned to the browser, or stored in plaintext. Use an encrypted token vault with key management, rotation, revocation and tenant-bound token lookup before any live connection is enabled.
+- OAuth callback must bind the provider identity to the already-authenticated D.N.A. user; never accept a caller-supplied owner ID. Reject replayed/expired state and mismatched redirect/callback context.
+- Import must preserve raw provider identifiers and retrieval timestamps, normalize into a versioned league configuration contract, mark each field verified/inferred/unknown, and retain conflicts rather than silently resolving them.
+- Import Return of the Masters (Yahoo league 131831) only after the user completes Yahoo consent. House of Pain (1308208) must remain a separate tenant-scoped league profile.
+- This section is an implementation contract, not evidence that OAuth, encrypted storage, or live Yahoo import exists.

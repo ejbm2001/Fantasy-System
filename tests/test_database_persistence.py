@@ -1,12 +1,27 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
-from app.db.models import ConflictRow, EvidenceRow, PlayerCrosswalkRow
-from app.db.repositories import store_conflict, store_crosswalk, store_evidence
+from app.db.models import (
+    ConflictRow,
+    EvidenceRow,
+    LeagueProfileRow,
+    NFLPlayerRow,
+    PlayerCrosswalkRow,
+    SourceRegistryRow,
+)
+from app.db.repositories import (
+    get_league_profile,
+    register_source,
+    store_conflict,
+    store_crosswalk,
+    store_evidence,
+    store_league_profile,
+    store_nfl_player,
+)
 from app.services.integrity_firewall import (
     ConflictLedger,
     EvidenceCategory,
@@ -79,3 +94,100 @@ def test_conflict_is_persisted_for_audit(session):
     assert stored is not None
     assert stored.values == ["DEN", "KC"]
     assert stored.providers == ["feed-a", "feed-b"]
+
+
+def test_source_registry_upsert_is_explicitly_disabled_by_default(session):
+    source = register_source(
+        session,
+        provider_key="sample-feed",
+        display_name="Sample Feed",
+        source_type="nfl_data",
+        supported_categories=["team_assignment", "injury"],
+    )
+    assert source.enabled is False
+    assert session.scalar(select(func.count()).select_from(SourceRegistryRow)) == 1
+
+
+def test_canonical_player_rejects_stale_overwrite(session):
+    current = datetime(2026, 12, 1, 12, tzinfo=UTC)
+    player = store_nfl_player(
+        session,
+        canonical_player_id="nfl:123",
+        full_name="Example Player",
+        position="RB",
+        current_team="KC",
+        roster_status="active",
+        source_provider="official",
+        source_record_id="r1",
+        retrieved_at=current,
+    )
+    assert player.current_team == "KC"
+    with pytest.raises(ValueError, match="stale player source"):
+        store_nfl_player(
+            session,
+            canonical_player_id="nfl:123",
+            full_name="Example Player",
+            position="RB",
+            current_team="DEN",
+            roster_status="active",
+            source_provider="old-feed",
+            source_record_id="r0",
+            retrieved_at=current - timedelta(hours=1),
+        )
+    assert session.get(NFLPlayerRow, "nfl:123").current_team == "KC"
+
+
+def test_league_profile_reads_are_owner_scoped(session):
+    fetched = datetime(2026, 12, 1, 12, tzinfo=UTC)
+    config = {"scoring": {"pass_td": 6}, "roster": {"QB": 1}}
+    first = store_league_profile(
+        session,
+        owner_id="owner-a",
+        provider="Yahoo",
+        provider_user_id="yahoo-user",
+        provider_league_id="131831",
+        provider_team_id="8",
+        season=2026,
+        configuration=config,
+        verification_state="verified",
+        retrieved_at=fetched,
+    )
+    second = store_league_profile(
+        session,
+        owner_id="owner-b",
+        provider="Yahoo",
+        provider_user_id="other-user",
+        provider_league_id="131831",
+        provider_team_id="2",
+        season=2026,
+        configuration=config,
+        verification_state="verified",
+        retrieved_at=fetched,
+    )
+    assert first.id != second.id
+    assert get_league_profile(
+        session, owner_id="owner-a", provider="yahoo", provider_league_id="131831", season=2026
+    ).provider_team_id == "8"
+    assert get_league_profile(
+        session, owner_id="owner-b", provider="yahoo", provider_league_id="131831", season=2026
+    ).provider_team_id == "2"
+    assert get_league_profile(
+        session, owner_id="owner-c", provider="yahoo", provider_league_id="131831", season=2026
+    ) is None
+    assert session.scalar(select(func.count()).select_from(LeagueProfileRow)) == 2
+
+
+def test_league_configuration_hash_is_order_independent(session):
+    common = {
+        "owner_id": "owner-a",
+        "provider": "yahoo",
+        "provider_user_id": "user",
+        "provider_league_id": "league",
+        "provider_team_id": "team",
+        "season": 2026,
+        "verification_state": "verified",
+        "retrieved_at": datetime(2026, 12, 1, 12, tzinfo=UTC),
+    }
+    first = store_league_profile(session, configuration={"a": 1, "b": 2}, **common)
+    second = store_league_profile(session, configuration={"b": 2, "a": 1}, **common)
+    assert first.configuration_hash == second.configuration_hash

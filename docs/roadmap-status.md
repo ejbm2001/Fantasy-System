@@ -31,6 +31,13 @@ Last updated: 2026-12-01
 | 7 — Autonomous Remediation | Not started | Not implemented. |
 | 8 — Controlled Release and Monitoring | Not started | No production hosting, monitoring or release pipeline. |
 
+## Yahoo read-only importer foundation (fixture-driven; CI verification pending)
+- Added a provider-specific, read-only parser for decoded Yahoo Fantasy league API payloads. It handles the league response envelope and nested/list-wrapped settings structures used by Yahoo's JSON representation.
+- Normalizes league ID, name, season, roster positions, scoring type/categories, team count and playoff configuration into a versioned snapshot.
+- Every supported field is explicitly marked verified when present in the returned payload or unknown when absent. Missing values are omitted rather than guessed; no historical settings are silently injected.
+- Retrieval timestamp is mandatory and timezone-aware. This parser makes no HTTP requests, does not authenticate, and does not persist profiles or tokens.
+- Added fixture tests for nested Yahoo payload parsing, roster/scoring/playoff extraction, unknown fields and invalid/missing inputs. The parser is not yet validated against a live Yahoo account response.
+
 ## OAuth state implementation update (code added; CI verification pending)
 - Added migration 0004 and an OAuth state table with a unique SHA-256 digest, authenticated D.N.A. owner binding, normalized provider key, exact redirect URI, issue/expiry timestamps and consumed timestamp.
 - Added a service that generates 256-bit URL-safe random state, returns the raw value only to the caller, persists only its digest, limits state lifetime to at most 10 minutes (5-minute default), requires timezone-aware timestamps and atomically consumes state with a conditional database update.

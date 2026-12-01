@@ -134,3 +134,27 @@ def test_gate_blocks_when_no_required_categories_are_configured():
     )
     assert result.status == GateStatus.BLOCK
     assert result.reasons == ["no required evidence categories configured"]
+
+
+def test_gate_blocks_future_dated_verified_evidence():
+    result = evaluate_decision_safety(
+        [
+            evidence(
+                EvidenceCategory.TEAM_ASSIGNMENT,
+                age=-timedelta(minutes=1),
+            )
+        ],
+        **TARGET,
+        required_categories={EvidenceCategory.TEAM_ASSIGNMENT},
+        now=NOW,
+    )
+    assert result.status == GateStatus.BLOCK
+    assert "missing, unverified or stale" in result.reasons[0]
+
+
+def test_gate_blocks_when_required_evidence_is_not_verified():
+    result = evaluate(
+        [evidence(EvidenceCategory.TEAM_ASSIGNMENT, state=EvidenceState.UNKNOWN)],
+        {EvidenceCategory.TEAM_ASSIGNMENT},
+    )
+    assert result.status == GateStatus.BLOCK

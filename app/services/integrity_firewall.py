@@ -8,7 +8,6 @@ from __future__ import annotations
 import hashlib
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
-from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -103,7 +102,7 @@ def evidence_is_current(
     now: datetime | None = None,
     policies: dict[EvidenceCategory, timedelta] | None = None,
 ) -> bool:
-    """Check category-specific freshness; absent policies fail closed."""
+    """Check category-specific freshness; absent policy fails closed."""
     current = now or datetime.now(UTC)
     if current.tzinfo is None or current.utcoffset() is None:
         raise ValueError("now must include a timezone")
@@ -155,7 +154,12 @@ class ConflictLedger:
         self._records: list[EvidenceRecord] = []
         self._conflicts: list[EvidenceConflict] = []
 
-    def add(self, record: EvidenceRecord, *, detected_at: datetime | None = None) -> EvidenceConflict | None:
+    def add(
+        self,
+        record: EvidenceRecord,
+        *,
+        detected_at: datetime | None = None,
+    ) -> EvidenceConflict | None:
         if record.state != EvidenceState.VERIFIED:
             self._records.append(record)
             return None

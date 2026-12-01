@@ -41,7 +41,12 @@ class PlayerIdentityEvidence(BaseModel):
         return value.astimezone(UTC)
 
 
-def evidence_is_fresh(retrieved_at: datetime, *, now: datetime | None = None, max_age: timedelta = timedelta(hours=24)) -> bool:
+def evidence_is_fresh(
+    retrieved_at: datetime,
+    *,
+    now: datetime | None = None,
+    max_age: timedelta = timedelta(hours=24),
+) -> bool:
     """Evaluate evidence against an explicit, caller-selected freshness window."""
     current = now or datetime.now(UTC)
     if current.tzinfo is None or current.utcoffset() is None:

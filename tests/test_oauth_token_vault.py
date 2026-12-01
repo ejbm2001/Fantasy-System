@@ -100,9 +100,12 @@ def test_token_upsert_and_tenant_scoped_revocation(session):
     assert revoke_oauth_tokens(
         session, owner_id="dna-user-1", provider="yahoo", provider_user_id="yahoo-user-9"
     )
-    assert load_oauth_tokens(
-        session, owner_id="dna-user-1", provider="yahoo", provider_user_id="yahoo-user-9"
-    ) is None
+    assert (
+        load_oauth_tokens(
+            session, owner_id="dna-user-1", provider="yahoo", provider_user_id="yahoo-user-9"
+        )
+        is None
+    )
 
 
 def test_missing_or_invalid_encryption_key_fails_closed(session, monkeypatch):

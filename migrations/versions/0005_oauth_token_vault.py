@@ -27,9 +27,7 @@ def upgrade() -> None:
             "owner_id", "provider", "provider_user_id", name="uq_oauth_token_tenant"
         ),
     )
-    op.create_index(
-        "ix_oauth_token_owner_provider", "oauth_tokens", ["owner_id", "provider"]
-    )
+    op.create_index("ix_oauth_token_owner_provider", "oauth_tokens", ["owner_id", "provider"])
 
 
 def downgrade() -> None:

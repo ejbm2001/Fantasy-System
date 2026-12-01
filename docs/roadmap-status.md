@@ -14,7 +14,8 @@ Last updated: 2026-12-01
 - Run 46698405780 passed tests, Alembic migration and lint on both Python versions and passed dependency audit; formatting failed.
 - Formatting failures were corrected in models, decision gate, integrity firewall and tests.
 - Latest verified branch commit: e94d1d38bb424dd3a598e341eb2aad023cc40a00. CI run 46702185115 passed on Python 3.11 and 3.12, including all 36 tests per runtime, Alembic upgrade/current, Ruff lint, Ruff formatting and dependency audit.
-- The CI workflow executes pytest, Alembic upgrade/current against SQLite, Ruff lint, Ruff formatting and pip-audit.
+- Latest CI run 46703503834 passed both Python 3.11/3.12 test-and-lint jobs and dependency audit after entity-scoped Decision Safety Gate changes.
+- The CI workflow executes pytest, Alembic upgrade/current against SQLite, Ruff lint, Ruff formatting and pip-audit. Authenticated league API endpoint and adversarial tenant-isolation tests have since been committed and are awaiting CI verification.
 - CI passing on SQLite does not constitute production database verification.
 
 ## Phase status
@@ -22,7 +23,7 @@ Last updated: 2026-12-01
 |---|---|---|
 | 0 — Access and baseline audit | Baseline inspected | Repository, branches, PR and CI inspected; main untouched. Latest CI run 46702185115 is green. |
 | 1 — Data Integrity Firewall | Core persistence foundation implemented; not production complete | Evidence records, source provenance, category freshness, provider-ID crosswalk, collision rejection, in-memory conflict detection, durable conflict table/repository, canonical player master, source registry, two Alembic revisions, and tests. Live authoritative source ingestion, source reliability governance, complete historical reconciliation and production database verification remain. |
-| 2 — League Truth Lock | Domain schema and scoped repository implemented; provider integration not started | League profiles carry owner/provider/user/league/team/season, config JSON/hash, verification state and retrieval timestamp. Every repository lookup requires owner_id. Yahoo OAuth/import, authoritative config reconciliation, roster/player data, provider credential security and authorization enforcement remain. |
+| 2 — League Truth Lock | Domain schema, scoped repository and authenticated read endpoint implemented; provider integration not started | League profiles carry owner/provider/user/league/team/season, config JSON/hash, verification state and retrieval timestamp. API read derives owner scope from a validated JWT subject; caller-supplied owner IDs are ignored. New adversarial API tests are awaiting CI. Yahoo OAuth/import, authoritative config reconciliation, roster/player data, provider credential security and write authorization remain. |
 | 3 — Decision Safety Gate | Initial evidence-category gate implemented | Blocks missing, stale, inferred and conflicting critical evidence. League scoring/eligibility, game lock, inactive status and confidence integration remain. |
 | 4 — Continuous Regression Lab | CI configured; latest run pending | Tests, migration execution/current, Ruff lint/format and dependency audit run in GitHub Actions for Python 3.11 and 3.12. Latest schema commits require green CI. |
 | 5 — Integration Resilience | Not started | No live provider API clients, retries, backoff, idempotency, circuit breaker or outage recovery. |
@@ -31,7 +32,7 @@ Last updated: 2026-12-01
 | 8 — Controlled Release and Monitoring | Not started | No production hosting, monitoring or release pipeline. |
 
 ## Important security boundary
-The current owner_id predicates are a domain-level isolation primitive, not a complete authorization boundary. Authentication, trusted owner identity binding, authorization middleware, database row-level security and adversarial isolation tests are required before production. No live Yahoo, ESPN or Sleeper connection exists and no credentials or league data have been imported. Source registry rows are not proof that a source is connected or authoritative.
+The league profile read route now binds owner scope to the verified JWT subject and returns 404 for profiles outside that scope. This is a first API enforcement point, not a complete authorization boundary: all future reads/writes must use the same dependency, database row-level security, token/session lifecycle, role authorization, and adversarial isolation testing are still required. No live Yahoo, ESPN or Sleeper connection exists and no credentials or league data have been imported. Source registry rows are not proof that a source is connected or authoritative.
 
 ## Next build order
 1. Obtain a fully green CI run for the latest commits and fix any remaining defects.

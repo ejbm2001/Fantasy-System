@@ -69,13 +69,13 @@ def test_disabled_source_cannot_ingest(session):
 def test_source_must_be_authorized_for_category(session):
     add_source(session, enabled=True, categories=["transaction"])
     with pytest.raises(PermissionError, match="not authorized"):
-        ingest_nfl_claim(session, source_key="trusted-feed", claim(), now=NOW)
+        ingest_nfl_claim(session, source_key="trusted-feed", claim=claim(), now=NOW)
 
 
 def test_ingestion_normalizes_availability_and_persists_provenance(session):
     add_source(session, enabled=True)
     row = ingest_nfl_claim(
-        session, source_key="trusted-feed", claim(value="Questionable"), now=NOW
+        session, source_key="trusted-feed", claim=claim(value="Questionable"), now=NOW
     )
     assert row.entity_id == "nfl:player:1"
     assert row.value == "questionable"
@@ -87,13 +87,11 @@ def test_ingestion_rejects_unknown_player_and_invalid_status(session):
     add_source(session, enabled=True)
     with pytest.raises(ValueError, match="unknown canonical"):
         ingest_nfl_claim(
-            session, source_key="trusted-feed",
-            claim(canonical_player_id="nfl:missing"), now=NOW
+            session, source_key="trusted-feed", claim=claim(canonical_player_id="nfl:missing"), now=NOW
         )
     with pytest.raises(ValueError):
         ingest_nfl_claim(
-            session, source_key="trusted-feed",
-            claim(value="maybe"), now=NOW
+            session, source_key="trusted-feed", claim=claim(value="maybe"), now=NOW
         )
 
 
@@ -101,19 +99,17 @@ def test_stale_and_future_claims_are_rejected(session):
     add_source(session, enabled=True)
     with pytest.raises(ValueError, match="stale"):
         ingest_nfl_claim(
-            session, source_key="trusted-feed",
-            claim(retrieved_at=NOW - timedelta(hours=5)), now=NOW
+            session, source_key="trusted-feed", claim=claim(retrieved_at=NOW - timedelta(hours=5)), now=NOW
         )
     with pytest.raises(ValueError, match="future"):
         ingest_nfl_claim(
-            session, source_key="trusted-feed",
-            claim(retrieved_at=NOW + timedelta(minutes=1)), now=NOW
+            session, source_key="trusted-feed", claim=claim(retrieved_at=NOW + timedelta(minutes=1)), now=NOW
         )
 
 
 def test_verified_cross_provider_disagreement_is_persisted(session):
     add_source(session, enabled=True)
-    ingest_nfl_claim(session, source_key="trusted-feed", claim(), now=NOW)
+    ingest_nfl_claim(session, source_key="trusted-feed", claim=claim(), now=NOW)
     register_source(
         session, provider_key="second-feed", display_name="Second feed",
         source_type="test", supported_categories=["injury"], enabled=True,
@@ -129,15 +125,15 @@ def test_verified_cross_provider_disagreement_is_persisted(session):
 
 def test_exact_provider_record_replay_is_idempotent(session):
     add_source(session, enabled=True)
-    first = ingest_nfl_claim(session, source_key="trusted-feed", claim(), now=NOW)
-    replay = ingest_nfl_claim(session, source_key="trusted-feed", claim(), now=NOW)
+    first = ingest_nfl_claim(session, source_key="trusted-feed", claim=claim(), now=NOW)
+    replay = ingest_nfl_claim(session, source_key="trusted-feed", claim=claim(), now=NOW)
     assert replay.id == first.id
     assert session.query(EvidenceRow).count() == 1
 
 
 def test_provider_record_id_reuse_with_changed_content_is_rejected(session):
     add_source(session, enabled=True)
-    ingest_nfl_claim(session, source_key="trusted-feed", claim(), now=NOW)
+    ingest_nfl_claim(session, source_key="trusted-feed", claim=claim(), now=NOW)
     changed = claim(value="out")
     with pytest.raises(ValueError, match="reused with different"):
         ingest_nfl_claim(session, source_key="trusted-feed", claim=changed, now=NOW)

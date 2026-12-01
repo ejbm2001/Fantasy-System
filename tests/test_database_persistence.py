@@ -202,7 +202,6 @@ def test_league_configuration_hash_is_order_independent(session):
     assert first.configuration_hash == second.configuration_hash
 
 
-
 def test_repository_rejects_unearned_verified_league_state(session):
     with pytest.raises(ValueError, match="authenticated provider verification is not implemented"):
         store_league_profile(

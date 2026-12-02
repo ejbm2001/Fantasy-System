@@ -57,9 +57,14 @@ Last updated: 2026-12-02
 - Weekly finalized-results scoring invokes the paired decision scorer. Non-PPR/custom scoring is excluded until a league-specific scoring calculator exists.
 - Tests cover pre-kickoff capture, lock validation, idempotency, missing alternative results, tenant/league isolation and paired point differential. Latest CI verification is pending.
 
-### Waiver decision proof (not implemented)
+### Waiver decision proof (implementation committed; CI pending)
 - Waiver evaluation must preserve the recommended add, suggested drop, roster/league context, claim priority or acquisition result where known, and a pre-decision comparison horizon. It must compare replacement value over the chosen horizon and distinguish temporary from long-term roster value.
-- No waiver success rate may be reported until these counterfactual inputs and outcomes are captured.
+- Immutable decision capture stores the proposed add/drop, league configuration hash, waiver priority when known, temporary/permanent intent, selected short-term horizon, model version, roster/evidence snapshots and digest.
+- Capture is server-timestamped and rejected after the waiver deadline; API requires a verified league profile and matching configuration hash.
+- Acquisition outcomes distinguish acquired, not acquired and unknown. Paired add/drop actual value can be recorded independently at multiple horizons, with source and record provenance.
+- Tenant-scoped endpoints: POST /v1/decisions/waiver, POST /v1/decisions/waiver/{decision_id}/outcomes and GET /v1/accuracy/waivers.
+- Immutable SQLite/PostgreSQL mutation guards and tests have been added. The latest waiver commit has not yet passed CI; live provider acquisition verification and actual fantasy accuracy history do not exist yet.
+- Acquisition success reporting currently derives from the one-week horizon record; callers should record the acquisition status at horizon 1 even when later horizons are also scored.
 
 ## Yahoo integration safety contract (design only)
 - First provider target is Yahoo, but no Yahoo account is connected and no OAuth flow has been run.
@@ -72,11 +77,11 @@ Last updated: 2026-12-02
 - This section is an implementation contract, not evidence that live OAuth or Yahoo import exists.
 
 ## Next build order
-1. Obtain a green CI run for the exact latest feature branch head and fix all failures.
+1. Obtain a green CI run for the exact latest waiver implementation branch head and fix all failures.
 2. Verify migrations and database immutability on the selected production database, including PostgreSQL.
 3. Complete ranking proof capture from the actual ranking publication pipeline, including stable cohort and scoring-format metadata.
-4. Implement start/sit counterfactual capture and outcome evaluation.
-5. Implement waiver add/drop counterfactual capture and horizon-based outcome evaluation.
+4. Complete authoritative eligibility verification and Yahoo truth ingestion for start/sit and waiver capture.
+5. Connect waiver acquisition and player-result providers; verify the horizon reports against independently sourced results.
 6. Add confidence calibration and champion/challenger evaluation only after enough verified observations exist.
 7. Complete live NFL data ingestion, Yahoo OAuth/league import, Decision Safety Gate coverage and operational resilience.
 8. Complete security review, controlled release and monitoring.

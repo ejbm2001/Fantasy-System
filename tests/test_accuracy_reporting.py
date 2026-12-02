@@ -45,8 +45,8 @@ def add_prediction(session, owner, key, scoring_format="ppr"):
     )
 
 
-def test_weekly_scoring_requires_explicit_final_confirmation(session):
-    result = WeeklyPlayerResult(
+def player_result():
+    return WeeklyPlayerResult(
         player_id="nflverse-123",
         season=2026,
         week=14,
@@ -55,11 +55,9 @@ def test_weekly_scoring_requires_explicit_final_confirmation(session):
         source_record_id="nflverse:2026:14:nflverse-123",
         retrieved_at=datetime(2026, 12, 10, 12, tzinfo=UTC),
     )
-    with pytest.raises(ValueError, match="confirmed final"):
-        score_finalized_player_week(session, [result], confirmed_final=False)
 
 
-def test_weekly_scoring_uses_crosswalk_and_only_ppr_predictions(session):
+def add_crosswalk(session):
     session.add(
         PlayerCrosswalkRow(
             provider="nflverse",
@@ -67,22 +65,72 @@ def test_weekly_scoring_uses_crosswalk_and_only_ppr_predictions(session):
             canonical_player_id="canonical-player-1",
         )
     )
+    session.flush()
+
+
+def test_weekly_scoring_requires_explicit_final_confirmation(session):
+    with pytest.raises(ValueError, match="confirmed final"):
+        score_finalized_player_week(
+            session, [player_result()], owner_id="tenant-a", confirmed_final=False
+        )
+
+
+def test_weekly_scoring_uses_crosswalk_and_only_ppr_predictions(session):
+    add_crosswalk(session)
     ppr = add_prediction(session, "tenant-a", "ppr-projection", "ppr")
     custom = add_prediction(session, "tenant-a", "custom-projection", "custom")
-    result = WeeklyPlayerResult(
-        player_id="nflverse-123",
-        season=2026,
-        week=14,
-        fantasy_points_ppr=21.0,
-        source="nflverse:stats_player_week",
-        source_record_id="nflverse:2026:14:nflverse-123",
-        retrieved_at=datetime(2026, 12, 10, 12, tzinfo=UTC),
+    count = score_finalized_player_week(
+        session, [player_result()], owner_id="tenant-a", confirmed_final=True
     )
-    count = score_finalized_player_week(session, [result], confirmed_final=True)
     assert count == 1
     assert ppr.predicted_value == 17.5
     assert custom.id != ppr.id
     assert session.query(PredictionOutcomeRow).count() == 1
+
+
+def test_weekly_scoring_never_crosses_tenant_boundary(session):
+    add_crosswalk(session)
+    tenant_a = add_prediction(session, "tenant-a", "tenant-a-projection")
+    tenant_b = add_prediction(session, "tenant-b", "tenant-b-projection")
+
+    count = score_finalized_player_week(
+        session, [player_result()], owner_id="tenant-a", confirmed_final=True
+    )
+
+    assert count == 1
+    assert (
+        session.query(PredictionOutcomeRow)
+        .filter(PredictionOutcomeRow.prediction_id == tenant_a.id)
+        .count()
+        == 1
+    )
+    assert (
+        session.query(PredictionOutcomeRow)
+        .filter(PredictionOutcomeRow.prediction_id == tenant_b.id)
+        .count()
+        == 0
+    )
+
+
+def test_weekly_scoring_retry_is_idempotent(session):
+    add_crosswalk(session)
+    prediction = add_prediction(session, "tenant-a", "tenant-a-projection")
+
+    first_count = score_finalized_player_week(
+        session, [player_result()], owner_id="tenant-a", confirmed_final=True
+    )
+    retry_count = score_finalized_player_week(
+        session, [player_result()], owner_id="tenant-a", confirmed_final=True
+    )
+
+    assert first_count == 1
+    assert retry_count == 0
+    assert (
+        session.query(PredictionOutcomeRow)
+        .filter(PredictionOutcomeRow.prediction_id == prediction.id)
+        .count()
+        == 1
+    )
 
 
 def test_accuracy_report_is_tenant_scoped(session):

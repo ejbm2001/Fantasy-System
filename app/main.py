@@ -143,11 +143,29 @@ def create_start_sit_decision(
     session: Session = Depends(get_db_session),
 ) -> StartSitDecisionCreated:
     """Capture the recommendation and eligible alternative before lineup lock."""
+    profile = get_league_profile(
+        session,
+        owner_id=user.user_id,
+        provider=payload.provider,
+        provider_league_id=payload.league_id,
+        season=payload.season,
+    )
+    if profile is None or profile.verification_state != "verified":
+        raise HTTPException(
+            status_code=409,
+            detail="A verified league truth profile is required before start/sit capture",
+        )
+    if profile.configuration_hash != payload.league_configuration_hash:
+        raise HTTPException(
+            status_code=409,
+            detail="League configuration changed; refresh league truth before capturing this decision",
+        )
     try:
         decision = record_start_sit_decision(
             session,
             owner_id=user.user_id,
-            **payload.model_dump(),
+            league_truth_verified=True,
+            **payload.model_dump(exclude={"provider"}),
         )
         session.commit()
     except ValueError as exc:

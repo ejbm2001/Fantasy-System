@@ -76,18 +76,19 @@ def _average_ranks(values: list[float], *, descending: bool) -> list[float]:
 
 
 def _spearman(predicted_ranks: list[float], actual_values: list[float]) -> float | None:
-    """Spearman rank correlation; None when fewer than two observations or no variance."""
+    """Spearman rank correlation with average ranks for ties."""
     if len(predicted_ranks) < 2:
         return None
-    actual_ranks = _average_ranks(actual_values, descending=True)
-    predicted_mean = sum(predicted_ranks) / len(predicted_ranks)
-    actual_mean = sum(actual_ranks) / len(actual_ranks)
+    predicted_order = _average_ranks(predicted_ranks, descending=False)
+    actual_order = _average_ranks(actual_values, descending=True)
+    predicted_mean = sum(predicted_order) / len(predicted_order)
+    actual_mean = sum(actual_order) / len(actual_order)
     covariance = sum(
         (predicted - predicted_mean) * (actual - actual_mean)
-        for predicted, actual in zip(predicted_ranks, actual_ranks, strict=True)
+        for predicted, actual in zip(predicted_order, actual_order, strict=True)
     )
-    predicted_ss = sum((rank - predicted_mean) ** 2 for rank in predicted_ranks)
-    actual_ss = sum((rank - actual_mean) ** 2 for rank in actual_ranks)
+    predicted_ss = sum((rank - predicted_mean) ** 2 for rank in predicted_order)
+    actual_ss = sum((rank - actual_mean) ** 2 for rank in actual_order)
     denominator = (predicted_ss * actual_ss) ** 0.5
     if denominator == 0:
         return None
@@ -164,10 +165,16 @@ def ranking_accuracy_report(
 
         limit = min(top_k, len(rows))
         predicted_top = {
-            index for index, _ in sorted(enumerate(predicted), key=lambda item: (item[1], item[0]))[:limit]
+            index
+            for index, _ in sorted(
+                enumerate(predicted), key=lambda item: (item[1], item[0])
+            )[:limit]
         }
         actual_top = {
-            index for index, _ in sorted(enumerate(actual), key=lambda item: (-item[1], item[0]))[:limit]
+            index
+            for index, _ in sorted(
+                enumerate(actual), key=lambda item: (-item[1], item[0])
+            )[:limit]
         }
         top_k_hits += len(predicted_top & actual_top)
         top_k_total += limit

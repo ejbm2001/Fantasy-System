@@ -100,8 +100,12 @@ class StartSitDecisionRow(Base):
     decision_digest: Mapped[str] = mapped_column(String(64), nullable=False)
     issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     lock_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    recommended_kickoff_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    alternative_kickoff_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    recommended_kickoff_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    alternative_kickoff_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
 
 
 class StartSitDecisionOutcomeRow(Base):
@@ -125,6 +129,10 @@ class StartSitDecisionOutcomeRow(Base):
     alternative_actual_source: Mapped[str] = mapped_column(String(120), nullable=False)
     recommended_source_record_id: Mapped[str] = mapped_column(String(200), nullable=False)
     alternative_source_record_id: Mapped[str] = mapped_column(String(200), nullable=False)
-    recommended_retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    alternative_retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    recommended_retrieved_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    alternative_retrieved_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
     scored_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

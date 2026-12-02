@@ -74,20 +74,32 @@ def record_waiver_decision(
     roster = dict(roster_snapshot)
     evidence = dict(evidence_snapshot)
     digest_payload = {
-        "owner_id": owner_id, "decision_key": decision_key, "league_id": league_id,
-        "league_configuration_hash": league_configuration_hash, "season": season,
-        "week": week, "add_player_id": add_player_id, "drop_player_id": drop_player_id,
-        "waiver_priority": waiver_priority, "move_intent": move_intent,
-        "short_term_weeks": short_term_weeks, "model_version": model_version,
-        "add_projected_points": add_points, "drop_projected_points": drop_points,
-        "roster_snapshot": roster, "evidence_snapshot": evidence,
-        "issued_at": issued_at.isoformat(), "waiver_deadline_at": waiver_deadline_at.isoformat(),
+        "owner_id": owner_id,
+        "decision_key": decision_key,
+        "league_id": league_id,
+        "league_configuration_hash": league_configuration_hash,
+        "season": season,
+        "week": week,
+        "add_player_id": add_player_id,
+        "drop_player_id": drop_player_id,
+        "waiver_priority": waiver_priority,
+        "move_intent": move_intent,
+        "short_term_weeks": short_term_weeks,
+        "model_version": model_version,
+        "add_projected_points": add_points,
+        "drop_projected_points": drop_points,
+        "roster_snapshot": roster,
+        "evidence_snapshot": evidence,
+        "issued_at": issued_at.isoformat(),
+        "waiver_deadline_at": waiver_deadline_at.isoformat(),
     }
     digest = prediction_digest(digest_payload)
-    existing = session.scalar(select(WaiverDecisionRow).where(
-        WaiverDecisionRow.owner_id == owner_id,
-        WaiverDecisionRow.decision_key == decision_key,
-    ))
+    existing = session.scalar(
+        select(WaiverDecisionRow).where(
+            WaiverDecisionRow.owner_id == owner_id,
+            WaiverDecisionRow.decision_key == decision_key,
+        )
+    )
     if existing is not None:
         if existing.decision_digest != digest:
             raise ValueError("decision key is already bound to a different immutable snapshot")
@@ -95,14 +107,26 @@ def record_waiver_decision(
     if captured_at >= deadline:
         raise ValueError("waiver decision must be captured before its deadline")
     row = WaiverDecisionRow(
-        id=str(uuid4()), owner_id=owner_id, decision_key=decision_key, league_id=league_id,
-        league_configuration_hash=league_configuration_hash, season=season, week=week,
-        add_player_id=add_player_id, drop_player_id=drop_player_id,
-        waiver_priority=waiver_priority, move_intent=move_intent,
-        short_term_weeks=short_term_weeks, model_version=model_version,
-        add_projected_points=add_points, drop_projected_points=drop_points,
-        roster_snapshot=roster, evidence_snapshot=evidence, decision_digest=digest,
-        issued_at=issued_at, waiver_deadline_at=waiver_deadline_at,
+        id=str(uuid4()),
+        owner_id=owner_id,
+        decision_key=decision_key,
+        league_id=league_id,
+        league_configuration_hash=league_configuration_hash,
+        season=season,
+        week=week,
+        add_player_id=add_player_id,
+        drop_player_id=drop_player_id,
+        waiver_priority=waiver_priority,
+        move_intent=move_intent,
+        short_term_weeks=short_term_weeks,
+        model_version=model_version,
+        add_projected_points=add_points,
+        drop_projected_points=drop_points,
+        roster_snapshot=roster,
+        evidence_snapshot=evidence,
+        decision_digest=digest,
+        issued_at=issued_at,
+        waiver_deadline_at=waiver_deadline_at,
     )
     session.add(row)
     session.flush()
@@ -151,14 +175,19 @@ def record_waiver_outcome(
             raise ValueError("both player result sources and record IDs are required")
     elif has_points:
         raise ValueError("player value can only be scored after a successful acquisition")
-    if session.scalar(select(WaiverDecisionOutcomeRow.id).where(
-        WaiverDecisionOutcomeRow.decision_id == decision_id,
-        WaiverDecisionOutcomeRow.horizon_weeks == horizon_weeks,
-    )):
+    if session.scalar(
+        select(WaiverDecisionOutcomeRow.id).where(
+            WaiverDecisionOutcomeRow.decision_id == decision_id,
+            WaiverDecisionOutcomeRow.horizon_weeks == horizon_weeks,
+        )
+    ):
         raise ValueError("waiver horizon outcome is immutable and already recorded")
     row = WaiverDecisionOutcomeRow(
-        id=str(uuid4()), decision_id=decision_id, acquisition_status=acquisition_status,
-        acquisition_source=acquisition_source, acquisition_record_id=acquisition_record_id,
+        id=str(uuid4()),
+        decision_id=decision_id,
+        acquisition_status=acquisition_status,
+        acquisition_source=acquisition_source,
+        acquisition_record_id=acquisition_record_id,
         horizon_weeks=horizon_weeks,
         add_actual_points=(
             _finite(add_actual_points, "add_actual_points")
@@ -170,9 +199,12 @@ def record_waiver_outcome(
             if drop_actual_points is not None
             else None
         ),
-        add_actual_source=add_actual_source, drop_actual_source=drop_actual_source,
-        add_source_record_id=add_source_record_id, drop_source_record_id=drop_source_record_id,
-        retrieved_at=retrieved_at, scored_at=scored_at,
+        add_actual_source=add_actual_source,
+        drop_actual_source=drop_actual_source,
+        add_source_record_id=add_source_record_id,
+        drop_source_record_id=drop_source_record_id,
+        retrieved_at=retrieved_at,
+        scored_at=scored_at,
     )
     session.add(row)
     session.flush()
@@ -180,8 +212,12 @@ def record_waiver_outcome(
 
 
 def waiver_accuracy_report(
-    session: Session, *, owner_id: str, season: int,
-    week: int | None = None, league_id: str | None = None,
+    session: Session,
+    *,
+    owner_id: str,
+    season: int,
+    week: int | None = None,
+    league_id: str | None = None,
     horizon_weeks: int | None = None,
 ) -> dict:
     """Tenant-scoped acquisition and paired add-versus-drop performance."""
@@ -198,11 +234,22 @@ def waiver_accuracy_report(
     decision_ids = [item.id for item in decisions]
     if not decision_ids:
         return {
-            "owner_id": owner_id, "season": season, "week": week, "league_id": league_id,
-            "horizon_weeks": horizon_weeks, "decisions": 0, "acquired": 0,
-            "not_acquired": 0, "unknown": 0, "acquisition_rate": None,
-            "scored_outcomes": 0, "add_wins": 0, "drop_wins": 0, "ties": 0,
-            "average_points_delta": None, "total_points_delta": None,
+            "owner_id": owner_id,
+            "season": season,
+            "week": week,
+            "league_id": league_id,
+            "horizon_weeks": horizon_weeks,
+            "decisions": 0,
+            "acquired": 0,
+            "not_acquired": 0,
+            "unknown": 0,
+            "acquisition_rate": None,
+            "scored_outcomes": 0,
+            "add_wins": 0,
+            "drop_wins": 0,
+            "ties": 0,
+            "average_points_delta": None,
+            "total_points_delta": None,
         }
     outcomes_query = select(WaiverDecisionOutcomeRow).where(
         WaiverDecisionOutcomeRow.decision_id.in_(decision_ids)
@@ -214,10 +261,12 @@ def waiver_accuracy_report(
     outcomes = session.scalars(outcomes_query).all()
     statuses = {
         item.id: item.acquisition_status
-        for item in session.scalars(select(WaiverDecisionOutcomeRow).where(
-            WaiverDecisionOutcomeRow.decision_id.in_(decision_ids),
-            WaiverDecisionOutcomeRow.horizon_weeks == 1,
-        )).all()
+        for item in session.scalars(
+            select(WaiverDecisionOutcomeRow).where(
+                WaiverDecisionOutcomeRow.decision_id.in_(decision_ids),
+                WaiverDecisionOutcomeRow.horizon_weeks == 1,
+            )
+        ).all()
     }
     acquired = sum(value == "acquired" for value in statuses.values())
     not_acquired = sum(value == "not_acquired" for value in statuses.values())
@@ -228,11 +277,18 @@ def waiver_accuracy_report(
         if row.add_actual_points is not None and row.drop_actual_points is not None
     ]
     return {
-        "owner_id": owner_id, "season": season, "week": week, "league_id": league_id,
-        "horizon_weeks": horizon_weeks, "decisions": len(decisions), "acquired": acquired,
-        "not_acquired": not_acquired, "unknown": unknown,
+        "owner_id": owner_id,
+        "season": season,
+        "week": week,
+        "league_id": league_id,
+        "horizon_weeks": horizon_weeks,
+        "decisions": len(decisions),
+        "acquired": acquired,
+        "not_acquired": not_acquired,
+        "unknown": unknown,
         "acquisition_rate": acquired / len(statuses) if statuses else None,
-        "scored_outcomes": len(deltas), "add_wins": sum(value > 0 for value in deltas),
+        "scored_outcomes": len(deltas),
+        "add_wins": sum(value > 0 for value in deltas),
         "drop_wins": sum(value < 0 for value in deltas),
         "ties": sum(value == 0 for value in deltas),
         "average_points_delta": sum(deltas) / len(deltas) if deltas else None,

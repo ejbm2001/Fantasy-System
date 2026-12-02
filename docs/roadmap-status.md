@@ -5,14 +5,15 @@ Last updated: 2026-12-02
 ## Repository controls
 - Repository: ejbm2001/Fantasy-System (public; privacy decision remains open).
 - Default branch: main.
-- Active development branch: foundation/phase-0-1.
+- Active development branch: feature/prediction-proof-ledger (PR #2 targets foundation/phase-0-1).
 - Prediction-proof work remains isolated on feature/prediction-proof-ledger and is tracked in draft PR #2.
 - No changes have been merged to main and no production deployment is claimed.
 
 ## Latest verification
 - Earlier baseline CI passed Python 3.11/3.12 tests, Alembic migration, Ruff lint/format and dependency audit.
 - Those baseline results predate the prediction-proof branch and do not verify its latest code.
-- The latest prediction-proof branch commits have not yet returned a GitHub Actions run/status in the repository API. Treat all new tests and migrations as unverified until the workflow reports green on the exact branch head.
+- Prediction-proof CI passed on commit 8c680289aa18acff9bc4f4344fe480700c33d3aa: 125 tests on Python 3.11 and 125 on Python 3.12; Alembic upgrade, Ruff lint/format and dependency audit passed.
+- Start/sit counterfactual work was added after that green run. Its new migration, tests, API and scorer integration remain unverified until CI passes on the newer exact head.
 - CI passing on SQLite does not constitute production database verification.
 
 ## Phase status
@@ -22,9 +23,9 @@ Last updated: 2026-12-02
 | 1 — Data Integrity Firewall | Guarded ingestion foundation implemented; not production complete | Evidence records, provenance, category freshness, provider-ID crosswalk, collision rejection, durable conflicts, canonical player master, source registry and migrations. Live NFL provider authenticity, retries/backoff, practice participation and inactive feeds remain. |
 | 2 — League Truth Lock | Domain schema, scoped repository and authenticated read endpoint implemented; provider integration not started | League profiles carry owner/provider/user/league/team/season, config JSON/hash, verification state and retrieval timestamp. Yahoo OAuth/import and authoritative config reconciliation remain. |
 | 3 — Decision Safety Gate | Initial evidence-category gate implemented | Blocks missing, stale, inferred and conflicting critical evidence. League scoring/eligibility, game lock, inactive status and confidence integration remain. |
-| 4 — Continuous Regression Lab | CI configured; feature branch verification pending | Python 3.11/3.12 tests, migration upgrade/current, Ruff lint/format and dependency audit are configured. Latest prediction-proof head has no verified workflow result yet. |
+| 4 — Continuous Regression Lab | Prediction/ranking baseline verified; start/sit extension pending | GitHub Actions passed 125 tests on Python 3.11 and 125 on 3.12, Alembic, Ruff and dependency audit on commit 8c68028. The newer start/sit extension still needs CI verification. |
 | 5 — Integration Resilience | Not started | No live provider API clients, retries, backoff, circuit breaker or outage recovery. |
-| 6 — Prediction Proof and Calibration | Initial ledger, results adapter, projection reports and ranking reports committed; CI verification pending | Immutable pre-kickoff forecast snapshots and separate outcomes; SQLite/PostgreSQL mutation-blocking triggers; source-attributed scoring; PPR-only nflverse scoring; tenant-scoped projection MAE/RMSE; tenant-scoped ranking Spearman correlation and top-K hit rate. No live feed run, production DB verification, calibration, start/sit scoring or waiver scoring is complete. |
+| 6 — Prediction Proof and Calibration | Projection/ranking proof verified in CI; start/sit extension committed, CI pending | Immutable forecasts/outcomes, PPR results adapter, tenant-scoped MAE/RMSE, Spearman and top-K reports. Start/sit paired counterfactual capture, immutable outcomes, authenticated API and PPR scoring integration are committed but awaiting CI. No live feed run, production DB verification, confidence calibration or waiver scoring is complete. |
 | 7 — Autonomous Remediation | Not started | Not implemented. |
 | 8 — Controlled Release and Monitoring | Not started | No production hosting, monitoring or release pipeline. |
 
@@ -47,10 +48,16 @@ Last updated: 2026-12-02
 - Authenticated endpoint: GET /v1/accuracy/rankings.
 - Tests added for perfect rank ordering, top-five hits, tenant isolation and empty samples. These tests have not yet run in GitHub Actions.
 
-### Start/sit and waiver decision proof (not implemented)
-- Start/sit evaluation must preserve the recommended starter, eligible alternative, decision timestamp, league scoring/roster context, expected points and both players' final outcomes. It must measure whether the recommendation beat the available alternative, not simply whether the starter scored well.
+### Start/sit counterfactual proof (implementation committed; latest CI pending)
+- Immutable start/sit decisions capture the recommended player, one eligible alternative, lineup slot, both projected point values, decision/lock/kickoff timestamps, league scoring format, roster snapshot, evidence snapshot, model version and digest.
+- Both players must have verified final PPR outcomes before the decision is scored. Exact retries are idempotent; changed finalized results are rejected.
+- The authenticated POST /v1/decisions/start-sit captures decisions; GET /v1/accuracy/start-sit reports recommendation wins/losses/ties, win rates and actual point differential.
+- Weekly finalized-results scoring invokes the paired decision scorer. Non-PPR/custom scoring is excluded until a league-specific scoring calculator exists.
+- Tests cover pre-kickoff capture, lock validation, idempotency, missing alternative results, tenant/league isolation and paired point differential. Latest CI verification is pending.
+
+### Waiver decision proof (not implemented)
 - Waiver evaluation must preserve the recommended add, suggested drop, roster/league context, claim priority or acquisition result where known, and a pre-decision comparison horizon. It must compare replacement value over the chosen horizon and distinguish temporary from long-term roster value.
-- No start/sit or waiver success rate may be reported until these counterfactual inputs and outcomes are captured.
+- No waiver success rate may be reported until these counterfactual inputs and outcomes are captured.
 
 ## Yahoo integration safety contract (design only)
 - First provider target is Yahoo, but no Yahoo account is connected and no OAuth flow has been run.

@@ -73,7 +73,10 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
         )
         with pytest.raises(DBAPIError, match="immutable"):
             connection.execute(
-                text("UPDATE prediction_records SET predicted_value = 999 WHERE id = 'prediction-test'")
+                text(
+                    "UPDATE prediction_records SET predicted_value = 999 "
+                    "WHERE id = 'prediction-test'"
+                )
             )
         with pytest.raises(DBAPIError, match="immutable"):
             connection.execute(

@@ -23,18 +23,18 @@ from app.services.accuracy_reports import (
 )
 from app.services.auth import get_authenticated_user
 from app.services.data_integrity import INTEGRITY_POLICY_VERSION
+from app.services.oauth_token_vault import load_oauth_tokens
 from app.services.start_sit_accuracy import (
     record_start_sit_decision,
     start_sit_accuracy_report,
 )
-from app.services.oauth_token_vault import load_oauth_tokens
-from app.services.yahoo_api import YahooAPIError, fetch_yahoo_team_roster
-from app.services.yahoo_roster import parse_yahoo_roster_players
 from app.services.waiver_accuracy import (
     record_waiver_decision,
     record_waiver_outcome,
     waiver_accuracy_report,
 )
+from app.services.yahoo_api import YahooAPIError, fetch_yahoo_team_roster
+from app.services.yahoo_roster import parse_yahoo_roster_players
 
 settings = get_settings()
 app = FastAPI(

@@ -9,6 +9,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.config import Settings
 from app.db.base import Base
+from app.db.models import LeagueProfileRow
 from app.db.predictions import StartSitDecisionRow
 from app.db.repositories import store_league_profile
 from app.db.session import get_db_session
@@ -171,9 +172,9 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
 ):
     payload = {
         "decision_key": "league-131831-week14-flex-v1",
+        "provider": "yahoo",
         "league_id": "131831",
         "league_configuration_hash": "b" * 64,
-        "league_truth_verified": True,
         "season": 2026,
         "week": 14,
         "season_type": "REG",
@@ -196,11 +197,26 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
         "recommended_kickoff_at": "2026-12-06T13:05:00Z",
         "alternative_kickoff_at": "2026-12-06T16:25:00Z",
     }
-    response = client.post(
-        "/v1/decisions/start-sit",
-        json=payload,
-        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    headers = {"Authorization": f"Bearer {make_token('alice')}"}
+    blocked = client.post("/v1/decisions/start-sit", json=payload, headers=headers)
+    assert blocked.status_code == 409
+
+    database_session.add(
+        LeagueProfileRow(
+            owner_id="alice",
+            provider="yahoo",
+            provider_user_id="yahoo-user-alice",
+            provider_league_id="131831",
+            provider_team_id="8",
+            season=2026,
+            configuration={"roster": {"FLEX": 1}, "scoring": {"format": "ppr"}},
+            configuration_hash="b" * 64,
+            verification_state="verified",
+            retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
+        )
     )
+    database_session.flush()
+    response = client.post("/v1/decisions/start-sit", json=payload, headers=headers)
     assert response.status_code == 200
     assert response.json()["status"] == "captured_pre_kickoff"
     assert len(response.json()["decision_digest"]) == 64

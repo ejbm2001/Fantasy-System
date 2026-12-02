@@ -8,8 +8,11 @@ from app.db.base import Base
 from app.db.models import PlayerCrosswalkRow
 from app.db.predictions import PredictionOutcomeRow
 from app.integrations.nflverse_results import WeeklyPlayerResult
-from app.services.accuracy_reports import projection_accuracy_report
-from app.services.prediction_ledger import record_prediction
+from app.services.accuracy_reports import (
+    projection_accuracy_report,
+    ranking_accuracy_report,
+)
+from app.services.prediction_ledger import record_prediction, record_outcome
 from app.services.results_scoring import score_finalized_player_week
 
 
@@ -163,8 +166,6 @@ def test_weekly_scoring_rejects_changed_source_record_after_immutable_scoring(se
 
 
 def test_accuracy_report_is_tenant_scoped(session):
-    from app.services.prediction_ledger import record_outcome
-
     a = add_prediction(session, "tenant-a", "tenant-a-pred")
     b = add_prediction(session, "tenant-b", "tenant-b-pred")
     retrieved = datetime(2026, 12, 10, 12, tzinfo=UTC)
@@ -183,3 +184,107 @@ def test_accuracy_report_is_tenant_scoped(session):
     )
     assert report["count"] == 1
     assert report["mae"] == 3.5
+
+
+def test_ranking_accuracy_reports_spearman_and_top_five_hit_rate(session):
+    issued = datetime(2026, 12, 1, 12, tzinfo=UTC)
+    lock = datetime(2026, 12, 6, 13, tzinfo=UTC)
+    kickoff = datetime(2026, 12, 6, 13, 5, tzinfo=UTC)
+    players = [
+        ("p1", 1, 30.0),
+        ("p2", 2, 20.0),
+        ("p3", 3, 10.0),
+        ("p4", 4, 5.0),
+        ("p5", 5, 0.0),
+        ("p6", 6, -2.0),
+    ]
+    for player_id, predicted_rank, actual_points in players:
+        prediction = record_prediction(
+            session,
+            owner_id="tenant-a",
+            prediction_key=f"week14-rb-rank-{player_id}",
+            league_id="league-1",
+            season=2026,
+            week=14,
+            subject_type="player",
+            subject_id=player_id,
+            position="RB",
+            prediction_type="ranking",
+            scoring_format="ppr",
+            predicted_value=predicted_rank,
+            model_version="dna-rank-test-1",
+            evidence_snapshot={"ranking_snapshot": "pre-kickoff"},
+            issued_at=issued,
+            lock_at=lock,
+            kickoff_at=kickoff,
+        )
+        record_outcome(
+            session,
+            prediction_id=prediction.id,
+            actual_value=actual_points,
+            actual_source="official-test-feed",
+            source_record_id=f"result-{player_id}",
+            retrieved_at=datetime(2026, 12, 10, 12, tzinfo=UTC),
+            scored_at=datetime(2026, 12, 10, 12, tzinfo=UTC),
+        )
+
+    report = ranking_accuracy_report(
+        session, owner_id="tenant-a", season=2026, week=14, position="rb", top_k=5
+    )
+    assert report["cohort_count"] == 1
+    assert report["player_count"] == 6
+    assert report["spearman_rank_correlation"] == pytest.approx(1.0)
+    assert report["top_k_hits"] == 5
+    assert report["top_k_total"] == 5
+    assert report["top_k_hit_rate"] == pytest.approx(1.0)
+
+
+def test_ranking_accuracy_does_not_include_other_tenants(session):
+    issued = datetime(2026, 12, 1, 12, tzinfo=UTC)
+    lock = datetime(2026, 12, 6, 13, tzinfo=UTC)
+    kickoff = datetime(2026, 12, 6, 13, 5, tzinfo=UTC)
+    for owner, key, player, rank, points in [
+        ("tenant-a", "a1", "a-player-1", 1, 20.0),
+        ("tenant-a", "a2", "a-player-2", 2, 10.0),
+        ("tenant-b", "b1", "b-player-1", 1, 999.0),
+        ("tenant-b", "b2", "b-player-2", 2, 1.0),
+    ]:
+        row = record_prediction(
+            session,
+            owner_id=owner,
+            prediction_key=key,
+            league_id="league-1",
+            season=2026,
+            week=14,
+            subject_type="player",
+            subject_id=player,
+            position="RB",
+            prediction_type="ranking",
+            scoring_format="ppr",
+            predicted_value=rank,
+            model_version="dna-rank-test-1",
+            evidence_snapshot={"ranking_snapshot": "pre-kickoff"},
+            issued_at=issued,
+            lock_at=lock,
+            kickoff_at=kickoff,
+        )
+        record_outcome(
+            session,
+            prediction_id=row.id,
+            actual_value=points,
+            actual_source="official-test-feed",
+            source_record_id=f"result-{key}",
+            retrieved_at=datetime(2026, 12, 10, 12, tzinfo=UTC),
+            scored_at=datetime(2026, 12, 10, 12, tzinfo=UTC),
+        )
+
+    report = ranking_accuracy_report(session, owner_id="tenant-a", season=2026, week=14)
+    assert report["player_count"] == 2
+    assert report["spearman_rank_correlation"] == pytest.approx(1.0)
+
+
+def test_ranking_accuracy_empty_sample_is_unscored(session):
+    report = ranking_accuracy_report(session, owner_id="tenant-a", season=2026, week=14)
+    assert report["player_count"] == 0
+    assert report["spearman_rank_correlation"] is None
+    assert report["top_k_hit_rate"] is None

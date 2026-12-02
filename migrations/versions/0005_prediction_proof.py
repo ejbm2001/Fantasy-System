@@ -18,6 +18,7 @@ def upgrade() -> None:
         sa.Column("league_id", sa.String(160)),
         sa.Column("season", sa.Integer(), nullable=False),
         sa.Column("week", sa.Integer(), nullable=False),
+        sa.Column("season_type", sa.String(8), nullable=False, server_default="REG"),
         sa.Column("subject_type", sa.String(24), nullable=False),
         sa.Column("subject_id", sa.String(160), nullable=False),
         sa.Column("position", sa.String(8)),

@@ -15,10 +15,14 @@ def projection_accuracy_report(
     owner_id: str,
     season: int,
     week: int | None = None,
+    season_type: str = "REG",
     league_id: str | None = None,
     position: str | None = None,
 ) -> dict:
     """Calculate projection error for one owner's scored forecasts only."""
+    season_type = season_type.upper()
+    if season_type not in {"REG", "POST"}:
+        raise ValueError("season_type must be REG or POST")
     if not owner_id:
         raise ValueError("owner_id is required")
     statement = (
@@ -27,6 +31,7 @@ def projection_accuracy_report(
         .where(
             PredictionRow.owner_id == owner_id,
             PredictionRow.season == season,
+            PredictionRow.season_type == season_type,
             PredictionRow.prediction_type == "projection",
         )
     )
@@ -45,6 +50,7 @@ def projection_accuracy_report(
         "owner_id": owner_id,
         "season": season,
         "week": week,
+        "season_type": season_type,
         "league_id": league_id,
         "position": position.upper() if position else None,
         **metrics,

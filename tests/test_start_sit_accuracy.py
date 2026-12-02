@@ -30,6 +30,8 @@ def decision_kwargs(**overrides):
         "owner_id": "tenant-a",
         "decision_key": "league-a-week14-flex-v1",
         "league_id": "league-a",
+        "league_configuration_hash": "a" * 64,
+        "league_truth_verified": True,
         "season": 2026,
         "week": 14,
         "lineup_slot": "FLEX",
@@ -38,6 +40,8 @@ def decision_kwargs(**overrides):
         "alternative_player_id": "canonical-b",
         "recommended_position": "RB",
         "alternative_position": "WR",
+        "recommended_eligibility_verified": True,
+        "alternative_eligibility_verified": True,
         "recommended_projected_points": 16.5,
         "alternative_projected_points": 14.2,
         "confidence": 0.78,
@@ -108,6 +112,14 @@ def test_decision_rejects_same_player_or_late_lineup_lock(session):
         record_start_sit_decision(
             session,
             **decision_kwargs(alternative_player_id="canonical-a"),
+        )
+    with pytest.raises(ValueError, match="verified league"):
+        record_start_sit_decision(
+            session, **decision_kwargs(league_truth_verified=False)
+        )
+    with pytest.raises(ValueError, match="both players"):
+        record_start_sit_decision(
+            session, **decision_kwargs(alternative_eligibility_verified=False)
         )
     with pytest.raises(ValueError, match="no later"):
         record_start_sit_decision(

@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 from fastapi import Depends, FastAPI, HTTPException, Query
 from sqlalchemy.orm import Session
 
@@ -164,6 +166,7 @@ def create_start_sit_decision(
         decision = record_start_sit_decision(
             session,
             owner_id=user.user_id,
+            issued_at=datetime.now(UTC),
             league_truth_verified=True,
             **payload.model_dump(exclude={"provider"}),
         )

@@ -77,7 +77,7 @@ def upgrade() -> None:
             BEGIN
                 RAISE EXCEPTION 'prediction proof records are immutable';
             END;
-            $ LANGUAGE plpgsql
+            $dna$ LANGUAGE plpgsql
             """
         )
         for table in ("prediction_records", "prediction_outcomes"):

@@ -115,9 +115,7 @@ def test_decision_rejects_same_player_or_late_lineup_lock(session):
             **decision_kwargs(alternative_player_id="canonical-a"),
         )
     with pytest.raises(ValueError, match="verified league"):
-        record_start_sit_decision(
-            session, **decision_kwargs(league_truth_verified=False)
-        )
+        record_start_sit_decision(session, **decision_kwargs(league_truth_verified=False))
     with pytest.raises(ValueError, match="both players"):
         record_start_sit_decision(
             session, **decision_kwargs(alternative_eligibility_verified=False)
@@ -130,9 +128,7 @@ def test_decision_rejects_same_player_or_late_lineup_lock(session):
     with pytest.raises(ValueError, match="no later"):
         record_start_sit_decision(
             session,
-            **decision_kwargs(
-                lock_at=datetime(2026, 12, 6, 13, 10, tzinfo=UTC)
-            ),
+            **decision_kwargs(lock_at=datetime(2026, 12, 6, 13, 10, tzinfo=UTC)),
         )
 
 
@@ -161,9 +157,7 @@ def test_weekly_results_score_paired_start_sit_counterfactual(session):
     )
 
     assert prediction_count == 0
-    outcome = session.query(StartSitDecisionOutcomeRow).filter_by(
-        decision_id=decision.id
-    ).one()
+    outcome = session.query(StartSitDecisionOutcomeRow).filter_by(decision_id=decision.id).one()
     assert outcome.recommended_actual_points == 12.0
     assert outcome.alternative_actual_points == 20.0
 
@@ -190,12 +184,7 @@ def test_decision_is_not_scored_until_both_players_have_results(session):
         scored_at=datetime(2026, 12, 10, 12, 1, tzinfo=UTC),
     )
     assert count == 0
-    assert (
-        session.query(StartSitDecisionOutcomeRow)
-        .filter_by(decision_id=decision.id)
-        .count()
-        == 0
-    )
+    assert session.query(StartSitDecisionOutcomeRow).filter_by(decision_id=decision.id).count() == 0
 
 
 def test_start_sit_report_is_tenant_and_league_scoped(session):

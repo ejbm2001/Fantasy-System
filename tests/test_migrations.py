@@ -1,5 +1,6 @@
 from alembic import command
 from alembic.config import Config
+import pytest
 from sqlalchemy import create_engine, inspect
 
 
@@ -44,7 +45,8 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
 
     with engine.begin() as connection:
         connection.execute(
-            text("""
+            text(
+            """
                 INSERT INTO prediction_records (
                     id, owner_id, prediction_key, season, week, subject_type,
                     subject_id, prediction_type, predicted_value, model_version,
@@ -55,7 +57,8 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
                     '{}', 'digest', '2026-12-01T12:00:00+00:00',
                     '2026-12-06T13:00:00+00:00', '2026-12-06T13:05:00+00:00'
                 )
-            """)
+            """
+        )
         )
         connection.execute(
             text("""

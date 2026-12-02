@@ -75,6 +75,7 @@ def record_prediction(
     confidence_value = None if confidence is None else _finite(confidence, "confidence")
     if confidence_value is not None and not 0 <= confidence_value <= 1:
         raise ValueError("confidence must be between 0 and 1")
+    scoring_format = scoring_format.lower() if scoring_format else None
     snapshot = dict(evidence_snapshot)
     digest_payload = {
         "owner_id": owner_id,

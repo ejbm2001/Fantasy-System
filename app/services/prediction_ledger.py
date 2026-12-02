@@ -40,6 +40,7 @@ def record_prediction(
     prediction_key: str,
     season: int,
     week: int,
+    season_type: str = "REG",
     subject_type: str,
     subject_id: str,
     prediction_type: str,
@@ -65,6 +66,9 @@ def record_prediction(
         raise ValueError("prediction must be issued before kickoff")
     if not issued_at <= lock_at <= kickoff_at:
         raise ValueError("lock_at must be between issue time and kickoff")
+    season_type = season_type.upper()
+    if season_type not in {"REG", "POST"}:
+        raise ValueError("season_type must be REG or POST")
     if not owner_id or not prediction_key or not subject_id or not model_version:
         raise ValueError("owner, prediction key, subject and model version are required")
     predicted = _finite(predicted_value, "predicted_value")
@@ -78,6 +82,7 @@ def record_prediction(
         "league_id": league_id,
         "season": season,
         "week": week,
+        "season_type": season_type,
         "subject_type": subject_type,
         "subject_id": subject_id,
         "position": position,
@@ -98,6 +103,7 @@ def record_prediction(
         league_id=league_id,
         season=season,
         week=week,
+        season_type=season_type,
         subject_type=subject_type,
         subject_id=subject_id,
         position=position,

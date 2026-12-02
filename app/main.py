@@ -158,9 +158,7 @@ def read_yahoo_team_roster(
             detail="Yahoo roster contains player IDs without canonical crosswalks",
         ) from exc
     except ValueError as exc:
-        raise HTTPException(
-            status_code=422, detail="Yahoo roster data failed validation"
-        ) from exc
+        raise HTTPException(status_code=422, detail="Yahoo roster data failed validation") from exc
     except YahooAPIError as exc:
         raise HTTPException(status_code=502, detail="Yahoo roster request failed") from exc
 

@@ -10,6 +10,7 @@ from sqlalchemy.pool import StaticPool
 from app.core.config import Settings
 from app.db.base import Base
 from app.db.repositories import store_league_profile
+from app.services.prediction_ledger import record_outcome, record_prediction
 from app.db.session import get_db_session
 from app.main import app
 from app.services import auth
@@ -109,3 +110,56 @@ def test_league_endpoint_validates_season(client):
         headers={"Authorization": f"Bearer {make_token('alice')}"},
     )
     assert response.status_code == 422
+
+
+
+def seed_prediction(session, owner: str, key: str, actual: float) -> None:
+    prediction = record_prediction(
+        session,
+        owner_id=owner,
+        prediction_key=key,
+        league_id="league-accuracy",
+        season=2026,
+        week=14,
+        subject_type="player",
+        subject_id="player-123",
+        position="RB",
+        prediction_type="projection",
+        scoring_format="ppr",
+        predicted_value=15.0,
+        confidence=0.75,
+        model_version="dna-test-1",
+        evidence_snapshot={"usage": "verified"},
+        issued_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
+        lock_at=datetime(2026, 12, 6, 13, tzinfo=UTC),
+        kickoff_at=datetime(2026, 12, 6, 13, 5, tzinfo=UTC),
+    )
+    retrieved = datetime(2026, 12, 10, 12, tzinfo=UTC)
+    record_outcome(
+        session,
+        prediction_id=prediction.id,
+        actual_value=actual,
+        actual_source="test-feed",
+        source_record_id=f"test:{key}",
+        retrieved_at=retrieved,
+        scored_at=retrieved,
+    )
+    session.commit()
+
+
+def test_accuracy_endpoint_is_authenticated_and_tenant_scoped(client, database_session):
+    seed_prediction(database_session, "alice", "alice-projection", 20.0)
+    seed_prediction(database_session, "bob", "bob-projection", 100.0)
+    response = client.get(
+        "/v1/accuracy/projections?season=2026&week=14&league_id=league-accuracy",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+    assert response.status_code == 200
+    assert response.json()["owner_id"] == "alice"
+    assert response.json()["count"] == 1
+    assert response.json()["mae"] == 5.0
+
+
+def test_accuracy_endpoint_requires_authentication(client):
+    response = client.get("/v1/accuracy/projections?season=2026")
+    assert response.status_code == 401

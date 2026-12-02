@@ -22,6 +22,7 @@ def upgrade() -> None:
         sa.Column("subject_id", sa.String(160), nullable=False),
         sa.Column("position", sa.String(8)),
         sa.Column("prediction_type", sa.String(32), nullable=False),
+        sa.Column("scoring_format", sa.String(40)),
         sa.Column("predicted_value", sa.Float(), nullable=False),
         sa.Column("confidence", sa.Float()),
         sa.Column("model_version", sa.String(80), nullable=False),
@@ -58,6 +59,33 @@ def upgrade() -> None:
         sa.Column("scored_at", sa.DateTime(timezone=True), nullable=False),
         sa.UniqueConstraint("prediction_id", name="uq_prediction_outcome_once"),
     )
+    dialect = op.get_bind().dialect.name
+    if dialect == "sqlite":
+        for table in ("prediction_records", "prediction_outcomes"):
+            op.execute(
+                f"CREATE TRIGGER dna_{table}_no_update BEFORE UPDATE ON {table} "
+                "BEGIN SELECT RAISE(ABORT, 'prediction proof records are immutable'); END"
+            )
+            op.execute(
+                f"CREATE TRIGGER dna_{table}_no_delete BEFORE DELETE ON {table} "
+                "BEGIN SELECT RAISE(ABORT, 'prediction proof records are immutable'); END"
+            )
+    elif dialect == "postgresql":
+        op.execute(
+            """
+            CREATE FUNCTION dna_reject_prediction_proof_mutation() RETURNS trigger AS $
+            BEGIN
+                RAISE EXCEPTION 'prediction proof records are immutable';
+            END;
+            $ LANGUAGE plpgsql
+            """
+        )
+        for table in ("prediction_records", "prediction_outcomes"):
+            op.execute(
+                f"CREATE TRIGGER dna_{table}_immutable BEFORE UPDATE OR DELETE ON {table} "
+                "FOR EACH ROW EXECUTE FUNCTION dna_reject_prediction_proof_mutation()"
+            )
+
     op.create_index(
         "ix_prediction_outcome_source",
         "prediction_outcomes",
@@ -66,6 +94,15 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    dialect = op.get_bind().dialect.name
+    if dialect == "sqlite":
+        for table in ("prediction_records", "prediction_outcomes"):
+            op.execute(f"DROP TRIGGER IF EXISTS dna_{table}_no_update")
+            op.execute(f"DROP TRIGGER IF EXISTS dna_{table}_no_delete")
+    elif dialect == "postgresql":
+        for table in ("prediction_records", "prediction_outcomes"):
+            op.execute(f"DROP TRIGGER IF EXISTS dna_{table}_immutable ON {table}")
+        op.execute("DROP FUNCTION IF EXISTS dna_reject_prediction_proof_mutation()")
     op.drop_index("ix_prediction_outcome_source", table_name="prediction_outcomes")
     op.drop_table("prediction_outcomes")
     op.drop_index("ix_prediction_subject", table_name="prediction_records")

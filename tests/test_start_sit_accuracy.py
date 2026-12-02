@@ -49,6 +49,7 @@ def decision_kwargs(**overrides):
         "roster_snapshot": {"eligible_players": ["canonical-a", "canonical-b"]},
         "evidence_snapshot": {"injury_check": "verified", "usage_check": "verified"},
         "issued_at": datetime(2026, 12, 1, 12, tzinfo=UTC),
+        "now": datetime(2026, 12, 1, 12, tzinfo=UTC),
         "lock_at": datetime(2026, 12, 6, 13, tzinfo=UTC),
         "recommended_kickoff_at": datetime(2026, 12, 6, 13, 5, tzinfo=UTC),
         "alternative_kickoff_at": datetime(2026, 12, 6, 16, 25, tzinfo=UTC),
@@ -120,6 +121,11 @@ def test_decision_rejects_same_player_or_late_lineup_lock(session):
     with pytest.raises(ValueError, match="both players"):
         record_start_sit_decision(
             session, **decision_kwargs(alternative_eligibility_verified=False)
+        )
+    with pytest.raises(ValueError, match="captured before lineup lock"):
+        record_start_sit_decision(
+            session,
+            **decision_kwargs(now=datetime(2026, 12, 6, 13, 6, tzinfo=UTC)),
         )
     with pytest.raises(ValueError, match="no later"):
         record_start_sit_decision(

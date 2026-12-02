@@ -233,7 +233,6 @@ def test_start_sit_accuracy_endpoint_requires_authentication(client):
     assert response.status_code == 401
 
 
-
 def test_waiver_decision_capture_is_authenticated_tenant_scoped_and_requires_verified_truth(
     client, database_session
 ):

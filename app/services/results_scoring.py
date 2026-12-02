@@ -8,6 +8,7 @@ from typing import Iterable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.db.models import PlayerCrosswalkRow
 from app.db.predictions import PredictionRow
 from app.integrations.nflverse_results import WeeklyPlayerResult
 from app.services.prediction_ledger import record_outcome
@@ -20,11 +21,12 @@ def score_finalized_player_week(
     confirmed_final: bool,
     scored_at: datetime | None = None,
 ) -> int:
-    """Score matching player projection rows only after an operator confirms final stats.
+    """Score only explicitly final PPR forecasts after resolving provider IDs.
 
     nflverse recommends a later-week refresh to include official stat corrections.
-    This explicit gate prevents a nightly preliminary feed from irreversibly scoring
-    the one-time immutable outcome row.
+    This gate prevents preliminary data from irreversibly scoring immutable outcomes.
+    Custom and non-PPR league formats are deliberately excluded: nflverse's PPR field
+    cannot be substituted for a user's league-specific scoring rules.
     """
     if not confirmed_final:
         raise ValueError("weekly results must be explicitly confirmed final before scoring")
@@ -33,13 +35,22 @@ def score_finalized_player_week(
         raise ValueError("scored_at must include a timezone")
     count = 0
     for result in results:
+        canonical_id = session.scalar(
+            select(PlayerCrosswalkRow.canonical_player_id).where(
+                PlayerCrosswalkRow.provider == "nflverse",
+                PlayerCrosswalkRow.provider_player_id == result.player_id,
+            )
+        )
+        if canonical_id is None:
+            continue
         predictions = session.scalars(
             select(PredictionRow).where(
                 PredictionRow.subject_type == "player",
-                PredictionRow.subject_id == result.player_id,
+                PredictionRow.subject_id == canonical_id,
                 PredictionRow.season == result.season,
                 PredictionRow.week == result.week,
                 PredictionRow.prediction_type == "projection",
+                PredictionRow.scoring_format == "ppr",
             )
         ).all()
         for prediction in predictions:

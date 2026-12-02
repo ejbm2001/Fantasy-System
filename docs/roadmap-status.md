@@ -12,8 +12,9 @@ Last updated: 2026-12-02
 ## Latest verification
 - Earlier baseline CI passed Python 3.11/3.12 tests, Alembic migration, Ruff lint/format and dependency audit.
 - Those baseline results predate the prediction-proof branch and do not verify its latest code.
-- Prediction-proof CI passed on commit 8c680289aa18acff9bc4f4344fe480700c33d3aa: 125 tests on Python 3.11 and 125 on Python 3.12; Alembic upgrade, Ruff lint/format and dependency audit passed.
-- Start/sit counterfactual work was added after that green run. Its new migration, tests, API and scorer integration remain unverified until CI passes on the newer exact head.
+- Full CI passed on commit 8acbb20cea2907e6f254578411d970b257744e77: Python 3.11/3.12 tests, Alembic upgrade, Ruff lint/format and dependency audit.
+- Yahoo roster identity resolver and parser tests were then added. On commit 9e6761a, 156 tests passed on both Python versions and migrations passed, but Ruff formatting/lint checks caught issues subsequently corrected.
+- Current exact head is 3675ff31393f694bd4cc2d69b2e472ddefb8ff22; its full CI run is pending/in progress and must pass before this addition is considered verified.
 - CI passing on SQLite does not constitute production database verification.
 
 ## Phase status
@@ -23,7 +24,7 @@ Last updated: 2026-12-02
 | 1 — Data Integrity Firewall | Guarded ingestion foundation implemented; not production complete | Evidence records, provenance, category freshness, provider-ID crosswalk, collision rejection, durable conflicts, canonical player master, source registry and migrations. Live NFL provider authenticity, retries/backoff, practice participation and inactive feeds remain. |
 | 2 — League Truth Lock | Domain schema, scoped repository and authenticated read endpoint implemented; provider integration not started | League profiles carry owner/provider/user/league/team/season, config JSON/hash, verification state and retrieval timestamp. Yahoo OAuth/import and authoritative config reconciliation remain. |
 | 3 — Decision Safety Gate | Initial evidence-category gate implemented | Blocks missing, stale, inferred and conflicting critical evidence. League scoring/eligibility, game lock, inactive status and confidence integration remain. |
-| 4 — Continuous Regression Lab | Prediction/ranking baseline verified; start/sit extension pending | GitHub Actions passed 125 tests on Python 3.11 and 125 on 3.12, Alembic, Ruff and dependency audit on commit 8c68028. The newer start/sit extension still needs CI verification. |
+| 4 — Continuous Regression Lab | Prior proof stack verified; Yahoo roster parser pending CI | GitHub Actions passed Python 3.11/3.12 tests, Alembic, Ruff and dependency audit on commit 8acbb20. New roster parser tests passed in the first run (156 per Python version), but lint/format corrections require a fresh full green run on current head. |
 | 5 — Integration Resilience | Not started | No live provider API clients, retries, backoff, circuit breaker or outage recovery. |
 | 6 — Prediction Proof and Calibration | Projection/ranking proof verified in CI; start/sit extension committed, CI pending | Immutable forecasts/outcomes, PPR results adapter, tenant-scoped MAE/RMSE, Spearman and top-K reports. Start/sit paired counterfactual capture, immutable outcomes, authenticated API and PPR scoring integration are committed but awaiting CI. No live feed run, production DB verification, confidence calibration or waiver scoring is complete. |
 | 7 — Autonomous Remediation | Not started | Not implemented. |
@@ -66,18 +67,20 @@ Last updated: 2026-12-02
 - Immutable SQLite/PostgreSQL mutation guards and tests have been added. The latest waiver commit has not yet passed CI; live provider acquisition verification and actual fantasy accuracy history do not exist yet.
 - Acquisition success reporting currently derives from the one-week horizon record; callers should record the acquisition status at horizon 1 even when later horizons are also scored.
 
-## Yahoo integration safety contract (design only)
+## Yahoo integration safety contract and current implementation
 - First provider target is Yahoo, but no Yahoo account is connected and no OAuth flow has been run.
 - Authorization must use the official OAuth authorization-code flow with server-generated, single-use, short-lived state; PKCE where supported; exact registered redirect URI matching; and CSRF protection.
 - Request only minimum read scopes for initial league/team/roster/settings import. No lineup or transaction write scopes initially.
 - Authorization codes and tokens must never be logged, committed, returned to the browser, or stored in plaintext.
 - OAuth callback must bind provider identity to the already-authenticated D.N.A. user; never accept a caller-supplied owner ID.
-- Import must preserve raw provider identifiers and retrieval timestamps, normalize into a versioned league configuration contract, mark each field verified/inferred/unknown, and retain conflicts.
+- A Yahoo roster payload parser now resolves player IDs only through exact `provider=yahoo` crosswalk entries and requires an existing canonical NFL player. It rejects unknown IDs and position conflicts; player names are display-only and never used for identity matching.
+- Eligible positions are labelled `provider_observed_unverified`; the parser does not authenticate the payload, persist roster snapshots, or establish final eligibility truth. New parser tests were added; full CI on the latest commit is pending.
+- Still required: authenticated Yahoo API roster fetch, provider-user identity confirmation, tenant-bound OAuth integration, immutable roster snapshot persistence, and server-side eligibility verification.
 - Import Return of the Masters (Yahoo league 131831) only after explicit Yahoo consent. House of Pain (1308208) must remain a separate tenant-scoped league profile.
-- This section is an implementation contract, not evidence that live OAuth or Yahoo import exists.
+- The parser is implemented but not yet a live Yahoo integration.
 
 ## Next build order
-1. Obtain a green CI run for the exact latest waiver implementation branch head and fix all failures.
+1. Obtain a green CI run for the exact latest Yahoo roster parser branch head and fix all failures.
 2. Verify migrations and database immutability on the selected production database, including PostgreSQL.
 3. Complete ranking proof capture from the actual ranking publication pipeline, including stable cohort and scoring-format metadata.
 4. Complete authoritative eligibility verification and Yahoo truth ingestion for start/sit and waiver capture.

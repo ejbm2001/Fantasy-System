@@ -7,7 +7,10 @@ from app.db.session import get_db_session
 from app.schemas.health import HealthResponse
 from app.schemas.identity import AuthenticatedUser
 from app.schemas.league import LeagueProfileResponse
-from app.services.accuracy_reports import projection_accuracy_report
+from app.services.accuracy_reports import (
+    projection_accuracy_report,
+    ranking_accuracy_report,
+)
 from app.services.auth import get_authenticated_user
 from app.services.data_integrity import INTEGRITY_POLICY_VERSION
 
@@ -77,7 +80,6 @@ def read_league_profile(
     )
 
 
-
 @app.get("/v1/accuracy/projections", tags=["accuracy"])
 def read_projection_accuracy(
     season: int = Query(ge=2000, le=2100),
@@ -97,4 +99,28 @@ def read_projection_accuracy(
         season_type=season_type,
         league_id=league_id,
         position=position,
+    )
+
+
+@app.get("/v1/accuracy/rankings", tags=["accuracy"])
+def read_ranking_accuracy(
+    season: int = Query(ge=2000, le=2100),
+    week: int | None = Query(default=None, ge=1, le=22),
+    season_type: str = Query(default="REG", pattern="^(REG|POST)$"),
+    league_id: str | None = Query(default=None, min_length=1, max_length=160),
+    position: str | None = Query(default=None, min_length=1, max_length=8),
+    top_k: int = Query(default=5, ge=1, le=25),
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Return authenticated-tenant ranking correlation and top-k hit rate."""
+    return ranking_accuracy_report(
+        session,
+        owner_id=user.user_id,
+        season=season,
+        week=week,
+        season_type=season_type,
+        league_id=league_id,
+        position=position,
+        top_k=top_k,
     )

@@ -192,7 +192,6 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
         "model_version": "dna-start-sit-test",
         "roster_snapshot": {"eligible": ["canonical-player-a", "canonical-player-b"]},
         "evidence_snapshot": {"injury": "verified", "usage": "verified"},
-        "issued_at": "2026-12-01T12:00:00Z",
         "lock_at": "2026-12-06T13:00:00Z",
         "recommended_kickoff_at": "2026-12-06T13:05:00Z",
         "alternative_kickoff_at": "2026-12-06T16:25:00Z",

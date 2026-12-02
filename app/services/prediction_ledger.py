@@ -154,9 +154,7 @@ def record_outcome(
     if not actual_source or not source_record_id:
         raise ValueError("actual source and source record ID are required")
     if session.scalar(
-        select(PredictionOutcomeRow.id).where(
-            PredictionOutcomeRow.prediction_id == prediction_id
-        )
+        select(PredictionOutcomeRow.id).where(PredictionOutcomeRow.prediction_id == prediction_id)
     ):
         raise ValueError("prediction already has an outcome; outcomes are immutable")
     outcome = PredictionOutcomeRow(

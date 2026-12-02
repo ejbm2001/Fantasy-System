@@ -37,7 +37,7 @@ Authenticated read endpoints:
 - `POST /v1/decisions/start-sit`
 - `GET /v1/accuracy/start-sit`
 
-Start/sit capture stores the recommendation, one eligible alternative, pre-lock timing, league/roster context, projections and evidence. Weekly finalized PPR results score the pair only when both players have verified outcomes. The report compares actual point differential, wins/losses/ties and recommendation win rates. The new start/sit implementation is awaiting CI verification. Waiver decision accuracy is not yet implemented.
+Start/sit capture stores the recommendation, one alternative with verified lineup eligibility, pre-lock timing, league configuration hash, roster context, projections and evidence. The API fails closed unless the authenticated user's stored league profile is marked verified and its configuration hash matches the submitted decision context. Weekly finalized PPR results score the pair only when both players have verified outcomes. The report compares actual point differential, wins/losses/ties and recommendation win rates. The new start/sit implementation is awaiting CI verification. Current Yahoo profile ingestion cannot yet create verified profiles, so live decision capture remains blocked until that integration is completed. Waiver decision accuracy is not yet implemented.
 
 ## Local development
 

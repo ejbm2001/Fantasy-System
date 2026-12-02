@@ -9,6 +9,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.config import Settings
 from app.db.base import Base
+from app.db.predictions import StartSitDecisionRow
 from app.db.repositories import store_league_profile
 from app.db.session import get_db_session
 from app.main import app
@@ -161,4 +162,54 @@ def test_accuracy_endpoint_is_authenticated_and_tenant_scoped(client, database_s
 
 def test_accuracy_endpoint_requires_authentication(client):
     response = client.get("/v1/accuracy/projections?season=2026")
+    assert response.status_code == 401
+
+
+
+def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_context(
+    client, database_session
+):
+    payload = {
+        "decision_key": "league-131831-week14-flex-v1",
+        "league_id": "131831",
+        "season": 2026,
+        "week": 14,
+        "season_type": "REG",
+        "lineup_slot": "FLEX",
+        "scoring_format": "ppr",
+        "recommended_player_id": "canonical-player-a",
+        "alternative_player_id": "canonical-player-b",
+        "recommended_position": "RB",
+        "alternative_position": "WR",
+        "recommended_projected_points": 18.5,
+        "alternative_projected_points": 15.0,
+        "confidence": 0.82,
+        "model_version": "dna-start-sit-test",
+        "roster_snapshot": {"eligible": ["canonical-player-a", "canonical-player-b"]},
+        "evidence_snapshot": {"injury": "verified", "usage": "verified"},
+        "issued_at": "2026-12-01T12:00:00Z",
+        "lock_at": "2026-12-06T13:00:00Z",
+        "recommended_kickoff_at": "2026-12-06T13:05:00Z",
+        "alternative_kickoff_at": "2026-12-06T16:25:00Z",
+    }
+    response = client.post(
+        "/v1/decisions/start-sit",
+        json=payload,
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "captured_pre_kickoff"
+    assert len(response.json()["decision_digest"]) == 64
+    stored = database_session.query(StartSitDecisionRow).one()
+    assert stored.owner_id == "alice"
+    assert stored.league_id == "131831"
+
+
+def test_start_sit_capture_requires_authentication(client):
+    response = client.post("/v1/decisions/start-sit", json={})
+    assert response.status_code == 401
+
+
+def test_start_sit_accuracy_endpoint_requires_authentication(client):
+    response = client.get("/v1/accuracy/start-sit?season=2026")
     assert response.status_code == 401

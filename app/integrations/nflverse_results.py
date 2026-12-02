@@ -20,7 +20,13 @@ NFLVERSE_PLAYER_STATS_URL = (
     "https://github.com/nflverse/nflverse-data/releases/download/"
     "stats_player/stats_player_week_{season}.csv"
 )
-REQUIRED_COLUMNS = {"player_id", "season", "week", "season_type", "fantasy_points_ppr"}
+REQUIRED_COLUMNS = {
+    "player_id",
+    "season",
+    "week",
+    "season_type",
+    "fantasy_points_ppr",
+}
 
 
 class HttpGetter(Protocol):
@@ -88,7 +94,8 @@ def fetch_weekly_player_results(
                 row_week = int(row["week"])
             except (TypeError, ValueError) as exc:
                 raise ResultsFeedError("nflverse row has invalid season/week") from exc
-            if row_season != season or row_week != week or (row.get("season_type") or "").upper() != season_type:
+            row_type = (row.get("season_type") or "").upper()
+            if row_season != season or row_week != week or row_type != season_type:
                 continue
             player_id = (row.get("player_id") or "").strip()
             points_raw = (row.get("fantasy_points_ppr") or "").strip()

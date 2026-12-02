@@ -10,10 +10,10 @@ from sqlalchemy.pool import StaticPool
 from app.core.config import Settings
 from app.db.base import Base
 from app.db.repositories import store_league_profile
-from app.services.prediction_ledger import record_outcome, record_prediction
 from app.db.session import get_db_session
 from app.main import app
 from app.services import auth
+from app.services.prediction_ledger import record_outcome, record_prediction
 
 SECRET = "test-only-secret-that-is-at-least-32-characters-long"
 

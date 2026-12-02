@@ -27,7 +27,7 @@ Last updated: 2026-12-01
 | 3 — Decision Safety Gate | Initial evidence-category gate implemented | Blocks missing, stale, inferred and conflicting critical evidence. League scoring/eligibility, game lock, inactive status and confidence integration remain. |
 | 4 — Continuous Regression Lab | CI configured; latest run pending | Tests, migration execution/current, Ruff lint/format and dependency audit run in GitHub Actions for Python 3.11 and 3.12. Latest schema commits require green CI. |
 | 5 — Integration Resilience | Not started | No live provider API clients, retries, backoff, idempotency, circuit breaker or outage recovery. |
-| 6 — Prediction Proof and Calibration | Not started | No immutable prediction ledger, outcome ingestion or calibration. |
+| 6 — Prediction Proof and Calibration | Initial ledger implementation committed; CI verification pending | New `prediction_records` and `prediction_outcomes` tables store pre-kickoff forecast snapshots separately from one-time, source-attributed outcomes. Forecasts include tenant/league/season/week/subject/type/model/evidence/timestamps and a SHA-256 digest. Service rejects post-kickoff forecasts, invalid confidence/non-finite values, pre-kickoff outcomes and duplicate outcome scoring. Initial projection MAE/RMSE calculator and unit tests added. Not yet CI-verified; no live NFL results provider, ranking/start-sit/waiver scoring, calibration, dashboard, or production database verification. |
 | 7 — Autonomous Remediation | Not started | Not implemented. |
 | 8 — Controlled Release and Monitoring | Not started | No production hosting, monitoring or release pipeline. |
 
@@ -49,13 +49,13 @@ Last updated: 2026-12-01
 The league profile read route now binds owner scope to the verified JWT subject and returns 404 for profiles outside that scope. This is a first API enforcement point, not a complete authorization boundary: all future reads/writes must use the same dependency, database row-level security, token/session lifecycle, role authorization, and adversarial isolation testing are still required. No live Yahoo, ESPN or Sleeper connection exists and no credentials or league data have been imported. Source registry rows are not proof that a source is connected or authoritative.
 
 ## Next build order
-1. Obtain a fully green CI run for the latest commits and fix any remaining defects.
+1. Obtain a fully green CI run for the latest commits and fix any remaining defects. The prediction-ledger branch must pass tests, migration upgrade/current, lint, formatting and dependency audit before merge.
 2. Complete CI verification of database-enforced replay safety; add provider authenticity/authority governance, source health, retries and durable raw-payload provenance.
 3. Complete Data Integrity Firewall with practice reports, inactive feed, depth chart, offensive-line and defensive availability coverage; verify target production database choice.
 4. Add authenticated tenant boundary and complete Yahoo OAuth/league import; validate Return of the Masters only after explicit provider authorization.
 5. Expand Decision Safety Gate to scoring, roster, player eligibility, game locks, inactives and confidence.
 6. Build projections/usage/matchup intelligence only after the preceding truth and safety layers pass.
-7. Add prediction proof, calibration, security operations, integration resilience and controlled release.
+7. Expand the initial prediction ledger into full projection/ranking/start-sit/waiver proof, add independently sourced NFL outcome ingestion and calibration, then complete security operations, integration resilience and controlled release.
 
 A committed test is not a passing test. A passing CI run is not a production deployment. A schema migration file is not proof of production database execution.
 
@@ -69,3 +69,13 @@ A committed test is not a passing test. A passing CI run is not a production dep
 - Import must preserve raw provider identifiers and retrieval timestamps, normalize into a versioned league configuration contract, mark each field verified/inferred/unknown, and retain conflicts rather than silently resolving them.
 - Import Return of the Masters (Yahoo league 131831) only after the user completes Yahoo consent. House of Pain (1308208) must remain a separate tenant-scoped league profile.
 - This section is an implementation contract, not evidence that OAuth, encrypted storage, or live Yahoo import exists.
+
+
+## Prediction proof ledger (implementation committed; verification pending)
+- Development branch: `feature/prediction-proof-ledger`; based on `foundation/phase-0-1`. Main remains untouched.
+- Migration `0005_prediction_proof` creates separate forecast and outcome tables. Forecast rows include owner scope, optional league, season/week, subject, prediction type, predicted value, confidence, model version, evidence snapshot, issue/lock/kickoff times and a SHA-256 digest.
+- Forecast capture rejects missing timezone information, issue times at/after kickoff, invalid lock windows, non-finite values and confidence outside [0, 1]. There is no forecast update function in the service.
+- Actual outcomes are stored separately, require a post-kickoff retrieval timestamp and source record identity, and are accepted once per prediction. The unique database constraint prevents duplicate outcome rows.
+- Initial deterministic projection metrics report count, MAE and RMSE. An empty sample returns null metrics rather than falsely reporting zero error.
+- Unit tests cover pre-kickoff capture, timestamp validation, confidence bounds, one-time outcome capture, source timing, digest stability, non-finite values and metric calculations.
+- This is the first persistence/service foundation, not an end-to-end accuracy system. No NFL statistics provider, automated outcome collector, rank correlation, decision success scoring, calibration, report UI, or production database has been integrated. The branch has not yet been verified by CI; do not merge or deploy until all checks pass.

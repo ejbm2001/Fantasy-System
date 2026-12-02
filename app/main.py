@@ -82,6 +82,7 @@ def read_league_profile(
 def read_projection_accuracy(
     season: int = Query(ge=2000, le=2100),
     week: int | None = Query(default=None, ge=1, le=22),
+    season_type: str = Query(default="REG", pattern="^(REG|POST)$"),
     league_id: str | None = Query(default=None, min_length=1, max_length=160),
     position: str | None = Query(default=None, min_length=1, max_length=8),
     user: AuthenticatedUser = Depends(get_authenticated_user),
@@ -93,6 +94,7 @@ def read_projection_accuracy(
         owner_id=user.user_id,
         season=season,
         week=week,
+        season_type=season_type,
         league_id=league_id,
         position=position,
     )

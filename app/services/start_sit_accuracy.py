@@ -59,6 +59,7 @@ def record_start_sit_decision(
     lock_at: datetime,
     recommended_kickoff_at: datetime,
     alternative_kickoff_at: datetime,
+    now: datetime | None = None,
     season_type: str = "REG",
     recommended_position: str | None = None,
     alternative_position: str | None = None,
@@ -67,6 +68,8 @@ def record_start_sit_decision(
     confidence: float | None = None,
 ) -> StartSitDecisionRow:
     """Persist the recommendation and one eligible alternative before either kickoff."""
+    captured_at = now or datetime.now(UTC)
+    _require_aware(captured_at, "now")
     for field, value in (
         ("issued_at", issued_at),
         ("lock_at", lock_at),
@@ -91,6 +94,10 @@ def record_start_sit_decision(
     season_type = season_type.upper()
     if season_type not in {"REG", "POST"}:
         raise ValueError("season_type must be REG or POST")
+    if _utc(issued_at) > _utc(captured_at):
+        raise ValueError("decision issue time cannot be in the future")
+    if _utc(captured_at) >= _utc(lock_at):
+        raise ValueError("start/sit decision must be captured before lineup lock")
     if not _utc(issued_at) < _utc(lock_at):
         raise ValueError("decision must be issued before its lineup lock")
     if not (

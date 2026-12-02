@@ -7,6 +7,7 @@ from app.db.session import get_db_session
 from app.schemas.health import HealthResponse
 from app.schemas.identity import AuthenticatedUser
 from app.schemas.league import LeagueProfileResponse
+from app.services.accuracy_reports import projection_accuracy_report
 from app.services.auth import get_authenticated_user
 from app.services.data_integrity import INTEGRITY_POLICY_VERSION
 
@@ -73,4 +74,25 @@ def read_league_profile(
         configuration_hash=profile.configuration_hash,
         verification_state=profile.verification_state,
         retrieved_at=profile.retrieved_at,
+    )
+
+
+
+@app.get("/v1/accuracy/projections", tags=["accuracy"])
+def read_projection_accuracy(
+    season: int = Query(ge=2000, le=2100),
+    week: int | None = Query(default=None, ge=1, le=22),
+    league_id: str | None = Query(default=None, min_length=1, max_length=160),
+    position: str | None = Query(default=None, min_length=1, max_length=8),
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Return only the authenticated user's scored projection accuracy."""
+    return projection_accuracy_report(
+        session,
+        owner_id=user.user_id,
+        season=season,
+        week=week,
+        league_id=league_id,
+        position=position,
     )

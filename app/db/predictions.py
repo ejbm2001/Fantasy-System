@@ -63,3 +63,64 @@ class PredictionOutcomeRow(Base):
     source_record_id: Mapped[str] = mapped_column(String(200), nullable=False)
     retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     scored_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class StartSitDecisionRow(Base):
+    """Immutable pre-kickoff start/sit choice and the eligible alternative."""
+
+    __tablename__ = "start_sit_decisions"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "decision_key", name="uq_start_sit_owner_key"),
+        Index("ix_start_sit_scope", "owner_id", "season", "week", "league_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
+    owner_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    decision_key: Mapped[str] = mapped_column(String(200), nullable=False)
+    league_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    season: Mapped[int] = mapped_column(nullable=False)
+    week: Mapped[int] = mapped_column(nullable=False)
+    season_type: Mapped[str] = mapped_column(String(8), nullable=False, default="REG")
+    lineup_slot: Mapped[str] = mapped_column(String(24), nullable=False)
+    scoring_format: Mapped[str] = mapped_column(String(40), nullable=False)
+    recommended_player_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    alternative_player_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    recommended_position: Mapped[str | None] = mapped_column(String(8))
+    alternative_position: Mapped[str | None] = mapped_column(String(8))
+    recommended_projected_points: Mapped[float] = mapped_column(Float, nullable=False)
+    alternative_projected_points: Mapped[float] = mapped_column(Float, nullable=False)
+    confidence: Mapped[float | None] = mapped_column(Float)
+    model_version: Mapped[str] = mapped_column(String(80), nullable=False)
+    roster_snapshot: Mapped[dict] = mapped_column(JSON, nullable=False)
+    evidence_snapshot: Mapped[dict] = mapped_column(JSON, nullable=False)
+    decision_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    lock_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    recommended_kickoff_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    alternative_kickoff_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class StartSitDecisionOutcomeRow(Base):
+    """Immutable paired actual results for one start/sit decision."""
+
+    __tablename__ = "start_sit_decision_outcomes"
+    __table_args__ = (
+        UniqueConstraint("decision_id", name="uq_start_sit_outcome_once"),
+        Index("ix_start_sit_outcome_source", "recommended_actual_source", "scored_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
+    decision_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("start_sit_decisions.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    recommended_actual_points: Mapped[float] = mapped_column(Float, nullable=False)
+    alternative_actual_points: Mapped[float] = mapped_column(Float, nullable=False)
+    recommended_actual_source: Mapped[str] = mapped_column(String(120), nullable=False)
+    alternative_actual_source: Mapped[str] = mapped_column(String(120), nullable=False)
+    recommended_source_record_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    alternative_source_record_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    recommended_retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    alternative_retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    scored_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

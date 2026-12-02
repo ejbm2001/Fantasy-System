@@ -24,6 +24,7 @@ def test_fetch_weekly_player_results_filters_week_and_records_provenance():
         "player_id,season,week,season_type,fantasy_points_ppr\n"
         "gsis-1,2026,14,REG,18.25\n"
         "gsis-2,2026,13,REG,9.0\n"
+        "gsis-3,2026,14,POST,35.0\n"
     )
     client = StubClient(httpx.Response(200, text=csv))
     retrieved = datetime(2026, 12, 10, 12, tzinfo=UTC)

@@ -84,7 +84,8 @@ def test_weekly_scoring_uses_crosswalk_and_only_ppr_predictions(session):
     ppr = add_prediction(session, "tenant-a", "ppr-projection", "ppr")
     custom = add_prediction(session, "tenant-a", "custom-projection", "custom")
     count = score_finalized_player_week(
-        session, [player_result()], owner_id="tenant-a", confirmed_final=True
+        session, [player_result()], owner_id="tenant-a", confirmed_final=True,
+        scored_at=datetime(2026, 12, 10, 12, 1, tzinfo=UTC),
     )
     assert count == 1
     assert ppr.predicted_value == 17.5
@@ -98,7 +99,8 @@ def test_weekly_scoring_never_crosses_tenant_boundary(session):
     tenant_b = add_prediction(session, "tenant-b", "tenant-b-projection")
 
     count = score_finalized_player_week(
-        session, [player_result()], owner_id="tenant-a", confirmed_final=True
+        session, [player_result()], owner_id="tenant-a", confirmed_final=True,
+        scored_at=datetime(2026, 12, 10, 12, 1, tzinfo=UTC),
     )
 
     assert count == 1
@@ -121,10 +123,12 @@ def test_weekly_scoring_retry_is_idempotent(session):
     prediction = add_prediction(session, "tenant-a", "tenant-a-projection")
 
     first_count = score_finalized_player_week(
-        session, [player_result()], owner_id="tenant-a", confirmed_final=True
+        session, [player_result()], owner_id="tenant-a", confirmed_final=True,
+        scored_at=datetime(2026, 12, 10, 12, 1, tzinfo=UTC),
     )
     retry_count = score_finalized_player_week(
-        session, [player_result()], owner_id="tenant-a", confirmed_final=True
+        session, [player_result()], owner_id="tenant-a", confirmed_final=True,
+        scored_at=datetime(2026, 12, 10, 12, 1, tzinfo=UTC),
     )
 
     assert first_count == 1
@@ -141,7 +145,8 @@ def test_weekly_scoring_rejects_changed_result_after_immutable_scoring(session):
     add_crosswalk(session)
     add_prediction(session, "tenant-a", "tenant-a-projection")
     score_finalized_player_week(
-        session, [player_result()], owner_id="tenant-a", confirmed_final=True
+        session, [player_result()], owner_id="tenant-a", confirmed_final=True,
+        scored_at=datetime(2026, 12, 10, 12, 1, tzinfo=UTC),
     )
 
     with pytest.raises(ValueError, match="conflicting finalized result"):
@@ -154,7 +159,8 @@ def test_weekly_scoring_rejects_changed_source_record_after_immutable_scoring(se
     add_crosswalk(session)
     add_prediction(session, "tenant-a", "tenant-a-projection")
     score_finalized_player_week(
-        session, [player_result()], owner_id="tenant-a", confirmed_final=True
+        session, [player_result()], owner_id="tenant-a", confirmed_final=True,
+        scored_at=datetime(2026, 12, 10, 12, 1, tzinfo=UTC),
     )
 
     with pytest.raises(ValueError, match="conflicting finalized result"):
@@ -163,6 +169,7 @@ def test_weekly_scoring_rejects_changed_source_record_after_immutable_scoring(se
             [player_result(source_record_id="nflverse:corrected:2026:14:123")],
             owner_id="tenant-a",
             confirmed_final=True,
+            scored_at=datetime(2026, 12, 10, 12, 1, tzinfo=UTC),
         )
 
 
@@ -307,7 +314,8 @@ def test_ranking_forecasts_receive_final_outcomes_from_results_scorer(session):
     )
 
     count = score_finalized_player_week(
-        session, [player_result()], owner_id="tenant-a", confirmed_final=True
+        session, [player_result()], owner_id="tenant-a", confirmed_final=True,
+        scored_at=datetime(2026, 12, 10, 12, 1, tzinfo=UTC),
     )
 
     assert count == 1

@@ -42,6 +42,8 @@ def record_start_sit_decision(
     owner_id: str,
     decision_key: str,
     league_id: str,
+    league_configuration_hash: str,
+    league_truth_verified: bool,
     season: int,
     week: int,
     lineup_slot: str,
@@ -60,6 +62,8 @@ def record_start_sit_decision(
     season_type: str = "REG",
     recommended_position: str | None = None,
     alternative_position: str | None = None,
+    recommended_eligibility_verified: bool = False,
+    alternative_eligibility_verified: bool = False,
     confidence: float | None = None,
 ) -> StartSitDecisionRow:
     """Persist the recommendation and one eligible alternative before either kickoff."""
@@ -72,6 +76,14 @@ def record_start_sit_decision(
         _require_aware(value, field)
     if not owner_id or not decision_key or not league_id or not model_version:
         raise ValueError("owner, decision key, league and model version are required")
+    if len(league_configuration_hash) != 64 or any(
+        character not in "0123456789abcdef" for character in league_configuration_hash.lower()
+    ):
+        raise ValueError("league configuration hash must be a 64-character SHA-256 digest")
+    if not league_truth_verified:
+        raise ValueError("start/sit decisions require verified league configuration truth")
+    if not recommended_eligibility_verified or not alternative_eligibility_verified:
+        raise ValueError("both players must be verified eligible for the lineup slot")
     if not lineup_slot or not recommended_player_id or not alternative_player_id:
         raise ValueError("lineup slot and both player IDs are required")
     if recommended_player_id == alternative_player_id:
@@ -100,6 +112,8 @@ def record_start_sit_decision(
             "owner_id": owner_id,
             "decision_key": decision_key,
             "league_id": league_id,
+            "league_configuration_hash": league_configuration_hash,
+            "league_truth_verified": league_truth_verified,
             "season": season,
             "week": week,
             "season_type": season_type,
@@ -107,6 +121,8 @@ def record_start_sit_decision(
             "scoring_format": scoring_format,
             "recommended_player_id": recommended_player_id,
             "alternative_player_id": alternative_player_id,
+            "recommended_eligibility_verified": recommended_eligibility_verified,
+            "alternative_eligibility_verified": alternative_eligibility_verified,
             "recommended_projected_points": recommended_points,
             "alternative_projected_points": alternative_points,
             "confidence": confidence_value,
@@ -135,6 +151,8 @@ def record_start_sit_decision(
         owner_id=owner_id,
         decision_key=decision_key,
         league_id=league_id,
+        league_configuration_hash=league_configuration_hash,
+        league_truth_verified=league_truth_verified,
         season=season,
         week=week,
         season_type=season_type,
@@ -144,6 +162,8 @@ def record_start_sit_decision(
         alternative_player_id=alternative_player_id,
         recommended_position=recommended_position.upper() if recommended_position else None,
         alternative_position=alternative_position.upper() if alternative_position else None,
+        recommended_eligibility_verified=recommended_eligibility_verified,
+        alternative_eligibility_verified=alternative_eligibility_verified,
         recommended_projected_points=recommended_points,
         alternative_projected_points=alternative_points,
         confidence=confidence_value,

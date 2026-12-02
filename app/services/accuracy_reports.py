@@ -45,8 +45,7 @@ def projection_accuracy_report(
         statement = statement.where(PredictionRow.position == position.upper())
     rows = session.execute(statement).all()
     metrics = projection_accuracy(
-        (prediction.predicted_value, outcome.actual_value)
-        for prediction, outcome in rows
+        (prediction.predicted_value, outcome.actual_value) for prediction, outcome in rows
     )
     return {
         "owner_id": owner_id,
@@ -166,15 +165,13 @@ def ranking_accuracy_report(
         limit = min(top_k, len(rows))
         predicted_top = {
             index
-            for index, _ in sorted(
-                enumerate(predicted), key=lambda item: (item[1], item[0])
-            )[:limit]
+            for index, _ in sorted(enumerate(predicted), key=lambda item: (item[1], item[0]))[
+                :limit
+            ]
         }
         actual_top = {
             index
-            for index, _ in sorted(
-                enumerate(actual), key=lambda item: (-item[1], item[0])
-            )[:limit]
+            for index, _ in sorted(enumerate(actual), key=lambda item: (-item[1], item[0]))[:limit]
         }
         top_k_hits += len(predicted_top & actual_top)
         top_k_total += limit

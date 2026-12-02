@@ -216,9 +216,7 @@ def record_start_sit_outcome(
         raise ValueError("recommended player's result cannot precede kickoff")
     if _utc(alternative_retrieved_at) < _utc(decision.alternative_kickoff_at):
         raise ValueError("alternative player's result cannot precede kickoff")
-    latest_retrieval = max(
-        _utc(recommended_retrieved_at), _utc(alternative_retrieved_at)
-    )
+    latest_retrieval = max(_utc(recommended_retrieved_at), _utc(alternative_retrieved_at))
     if _utc(scored_at) < latest_retrieval:
         raise ValueError("scored_at cannot precede either result retrieval")
     if not all(
@@ -239,12 +237,8 @@ def record_start_sit_outcome(
     row = StartSitDecisionOutcomeRow(
         id=str(uuid4()),
         decision_id=decision_id,
-        recommended_actual_points=_finite(
-            recommended_actual_points, "recommended_actual_points"
-        ),
-        alternative_actual_points=_finite(
-            alternative_actual_points, "alternative_actual_points"
-        ),
+        recommended_actual_points=_finite(recommended_actual_points, "recommended_actual_points"),
+        alternative_actual_points=_finite(alternative_actual_points, "alternative_actual_points"),
         recommended_actual_source=recommended_actual_source,
         alternative_actual_source=alternative_actual_source,
         recommended_source_record_id=recommended_source_record_id,
@@ -408,8 +402,7 @@ def start_sit_accuracy_report(
         statement = statement.where(StartSitDecisionRow.league_id == league_id)
     rows = session.execute(statement).all()
     deltas = [
-        outcome.recommended_actual_points - outcome.alternative_actual_points
-        for _, outcome in rows
+        outcome.recommended_actual_points - outcome.alternative_actual_points for _, outcome in rows
     ]
     wins = sum(delta > 0 for delta in deltas)
     losses = sum(delta < 0 for delta in deltas)

@@ -4,22 +4,22 @@ An evidence-led fantasy football decision-support platform. The intended product
 
 ## Current engineering status
 
-This repository contains a FastAPI foundation, tenant-scoped league persistence and reads, evidence and conflict primitives, guarded NFL claim ingestion, a fail-closed decision gate, Yahoo-shaped fixture parsing, a read-only Yahoo API client, OAuth state infrastructure, encrypted OAuth token storage, and an initial immutable prediction-proof ledger with nflverse weekly-results ingestion and authenticated projection/ranking accuracy reporting.
+This repository contains a FastAPI foundation, tenant-scoped league persistence and reads, evidence and conflict primitives, guarded NFL claim ingestion, a fail-closed decision gate, Yahoo-shaped fixture parsing, a read-only Yahoo API client, OAuth state infrastructure, encrypted OAuth token storage, and an initial immutable prediction-proof ledger with nflverse weekly-results ingestion authenticated projection/ranking accuracy reporting, and initial paired start/sit counterfactual capture/scoring.
 
-**This is not a launch-ready fantasy product.** There is no completed Yahoo OAuth authorization flow, no connected Yahoo account, no live league import, no live NFL data provider, no production recommendation engine, no complete start/sit or waiver decision scoring, no production deployment, and no verified end-to-end fantasy accuracy history.
+**This is not a launch-ready fantasy product.** There is no completed Yahoo OAuth authorization flow, no connected Yahoo account, no live league import, no live NFL data provider, no production recommendation engine, no waiver decision scoring, no production deployment, and no verified end-to-end fantasy accuracy history. Start/sit proof is implemented on the feature branch but its new CI run is pending.
 
 See [the current engineering and verification status](docs/roadmap-status.md).
 
 ## Verified automated checks
 
-Latest previously successful GitHub Actions run: [46715464226](https://github.com/ejbm2001/Fantasy-System/actions/runs/46715464226), commit `3555f23a907d193c76374593782de5d5ef377d8b`. The prediction-proof branch still requires its own green CI run.
+Latest successful prediction-proof CI run: [46957528469](https://github.com/ejbm2001/Fantasy-System/actions/runs/46957528469), commit `8c680289aa18acff9bc4f4344fe480700c33d3aa`.
 
-- 82 tests passed on Python 3.11 and 82 on Python 3.12 on the earlier baseline.
-- Alembic migrations upgraded to head on both Python versions.
+- 125 tests passed on Python 3.11 and 125 on Python 3.12.
+- Alembic migrations upgraded successfully.
 - Ruff lint and formatting passed.
-- pip-audit passed.
+- Dependency audit passed.
 
-These earlier checks cover the pre-ledger baseline only. The prediction-proof branch adds tests for immutable prediction records, nflverse CSV parsing, REG/POST separation, tenant-scoped reports, ranking correlation and the authenticated accuracy endpoints; these have not yet been verified by CI. Neither the earlier checks nor the new code prove production database behavior or real-world fantasy prediction accuracy.
+That green run verified the prediction and ranking proof work before start/sit counterfactual implementation. The newer start/sit schema, migration, API and scoring integration still require CI on the latest branch head. Passing SQLite CI does not prove production database behavior or real-world fantasy accuracy.
 
 ## Accuracy proof model
 
@@ -34,8 +34,10 @@ These earlier checks cover the pre-ledger baseline only. The prediction-proof br
 Authenticated read endpoints:
 - `GET /v1/accuracy/projections`
 - `GET /v1/accuracy/rankings`
+- `POST /v1/decisions/start-sit`
+- `GET /v1/accuracy/start-sit`
 
-Start/sit and waiver decision accuracy are not yet implemented. They require explicit pre-decision alternatives and outcome comparisons; they must not be inferred from player projection accuracy.
+Start/sit capture stores the recommendation, one eligible alternative, pre-lock timing, league/roster context, projections and evidence. Weekly finalized PPR results score the pair only when both players have verified outcomes. The report compares actual point differential, wins/losses/ties and recommendation win rates. The new start/sit implementation is awaiting CI verification. Waiver decision accuracy is not yet implemented.
 
 ## Local development
 

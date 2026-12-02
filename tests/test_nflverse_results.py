@@ -21,9 +21,9 @@ class StubClient:
 
 def test_fetch_weekly_player_results_filters_week_and_records_provenance():
     csv = (
-        "player_id,season,week,fantasy_points_ppr\n"
-        "gsis-1,2026,14,18.25\n"
-        "gsis-2,2026,13,9.0\n"
+        "player_id,season,week,season_type,fantasy_points_ppr\n"
+        "gsis-1,2026,14,REG,18.25\n"
+        "gsis-2,2026,13,REG,9.0\n"
     )
     client = StubClient(httpx.Response(200, text=csv))
     retrieved = datetime(2026, 12, 10, 12, tzinfo=UTC)
@@ -46,8 +46,8 @@ def test_fetch_rejects_schema_drift():
 
 def test_fetch_rejects_non_finite_points():
     csv = (
-        "player_id,season,week,fantasy_points_ppr\n"
-        "gsis-1,2026,14,nan\n"
+        "player_id,season,week,season_type,fantasy_points_ppr\n"
+        "gsis-1,2026,14,REG,nan\n"
     )
     client = StubClient(httpx.Response(200, text=csv))
     with pytest.raises(ResultsFeedError, match="non-finite"):

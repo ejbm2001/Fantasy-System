@@ -23,14 +23,14 @@ from app.services.accuracy_reports import (
 )
 from app.services.auth import get_authenticated_user
 from app.services.data_integrity import INTEGRITY_POLICY_VERSION
+from app.services.start_sit_accuracy import (
+    record_start_sit_decision,
+    start_sit_accuracy_report,
+)
 from app.services.waiver_accuracy import (
     record_waiver_decision,
     record_waiver_outcome,
     waiver_accuracy_report,
-)
-from app.services.start_sit_accuracy import (
-    record_start_sit_decision,
-    start_sit_accuracy_report,
 )
 
 settings = get_settings()

@@ -29,6 +29,8 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
         "oauth_states",
         "prediction_records",
         "prediction_outcomes",
+        "start_sit_decisions",
+        "start_sit_decision_outcomes",
     }.issubset(tables)
     evidence_indexes = {index["name"]: index for index in inspector.get_indexes("evidence_records")}
     assert bool(evidence_indexes["uq_evidence_provider_record_scope"]["unique"])
@@ -71,11 +73,37 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
                 )
             """)
         )
+        connection.execute(
+            text(
+                """
+                INSERT INTO start_sit_decisions (
+                    id, owner_id, decision_key, league_id, season, week, season_type,
+                    lineup_slot, scoring_format, recommended_player_id, alternative_player_id,
+                    recommended_projected_points, alternative_projected_points, model_version,
+                    roster_snapshot, evidence_snapshot, decision_digest, issued_at, lock_at,
+                    recommended_kickoff_at, alternative_kickoff_at
+                ) VALUES (
+                    'start-sit-test', 'tenant-test', 'week14-flex', 'league-test', 2026, 14,
+                    'REG', 'FLEX', 'ppr', 'player-a', 'player-b', 15.0, 12.0, 'test-model',
+                    '{}', '{}', 'digest', '2026-12-01T12:00:00+00:00',
+                    '2026-12-06T13:00:00+00:00', '2026-12-06T13:05:00+00:00',
+                    '2026-12-06T16:25:00+00:00'
+                )
+                """
+            )
+        )
         with pytest.raises(DBAPIError, match="immutable"):
             connection.execute(
                 text(
                     "UPDATE prediction_records SET predicted_value = 999 "
                     "WHERE id = 'prediction-test'"
+                )
+            )
+        with pytest.raises(DBAPIError, match="immutable"):
+            connection.execute(
+                text(
+                    "UPDATE start_sit_decisions SET recommended_projected_points = 999 "
+                    "WHERE id = 'start-sit-test'"
                 )
             )
         with pytest.raises(DBAPIError, match="immutable"):
@@ -88,6 +116,8 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
     assert "oauth_states" not in remaining
     assert "prediction_records" not in remaining
     assert "prediction_outcomes" not in remaining
+    assert "start_sit_decisions" not in remaining
+    assert "start_sit_decision_outcomes" not in remaining
     engine.dispose()
     get_settings.cache_clear()
 

@@ -100,7 +100,11 @@ def parse_yahoo_roster_players(
             raise LookupError("Yahoo roster mapping references a missing canonical player")
 
         raw_position = node.get("display_position") or node.get("primary_position")
-        position = str(raw_position).strip().upper() if raw_position is not None else canonical.position
+        position = (
+            str(raw_position).strip().upper()
+            if raw_position is not None
+            else canonical.position
+        )
         if position != canonical.position.upper():
             raise ValueError("Yahoo roster position conflicts with canonical player position")
 

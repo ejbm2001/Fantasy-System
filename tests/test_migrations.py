@@ -42,13 +42,39 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
     from sqlalchemy import text
     from sqlalchemy.exc import DBAPIError
 
-    triggers = {
-        trigger["name"] for trigger in inspect(engine).get_check_constraints("prediction_records")
-    } if False else set()
     with engine.begin() as connection:
+        connection.execute(
+            text("""
+                INSERT INTO prediction_records (
+                    id, owner_id, prediction_key, season, week, subject_type,
+                    subject_id, prediction_type, predicted_value, model_version,
+                    evidence_snapshot, prediction_digest, issued_at, lock_at, kickoff_at
+                ) VALUES (
+                    'prediction-test', 'tenant-test', 'test-key', 2026, 14, 'player',
+                    'player-test', 'projection', 12.5, 'test-model',
+                    '{}', 'digest', '2026-12-01T12:00:00+00:00',
+                    '2026-12-06T13:00:00+00:00', '2026-12-06T13:05:00+00:00'
+                )
+            """)
+        )
+        connection.execute(
+            text("""
+                INSERT INTO prediction_outcomes (
+                    id, prediction_id, actual_value, actual_source, source_record_id,
+                    retrieved_at, scored_at
+                ) VALUES (
+                    'outcome-test', 'prediction-test', 14.0, 'test-feed', 'test-record',
+                    '2026-12-10T12:00:00+00:00', '2026-12-10T12:05:00+00:00'
+                )
+            """)
+        )
         with pytest.raises(DBAPIError, match="immutable"):
             connection.execute(
-                text("UPDATE prediction_records SET predicted_value = 999 WHERE id = 'missing'")
+                text("UPDATE prediction_records SET predicted_value = 999 WHERE id = 'prediction-test'")
+            )
+        with pytest.raises(DBAPIError, match="immutable"):
+            connection.execute(
+                text("DELETE FROM prediction_outcomes WHERE id = 'outcome-test'")
             )
 
     command.downgrade(config, "base")

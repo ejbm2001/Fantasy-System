@@ -1,6 +1,6 @@
 # D.N.A. Development Status
 
-Last updated: 2026-12-01
+Last updated: 2026-12-02
 
 ## Repository controls
 - Repository: ejbm2001/Fantasy-System (public; privacy decision remains open).
@@ -27,7 +27,7 @@ Last updated: 2026-12-01
 | 3 — Decision Safety Gate | Initial evidence-category gate implemented | Blocks missing, stale, inferred and conflicting critical evidence. League scoring/eligibility, game lock, inactive status and confidence integration remain. |
 | 4 — Continuous Regression Lab | CI configured; latest run pending | Tests, migration execution/current, Ruff lint/format and dependency audit run in GitHub Actions for Python 3.11 and 3.12. Latest schema commits require green CI. |
 | 5 — Integration Resilience | Not started | No live provider API clients, retries, backoff, idempotency, circuit breaker or outage recovery. |
-| 6 — Prediction Proof and Calibration | Initial ledger implementation committed; CI verification pending | New `prediction_records` and `prediction_outcomes` tables store pre-kickoff forecast snapshots separately from one-time, source-attributed outcomes. Forecasts include tenant/league/season/week/subject/type/model/evidence/timestamps and a SHA-256 digest. Service rejects post-kickoff forecasts, invalid confidence/non-finite values, pre-kickoff outcomes and duplicate outcome scoring. Initial projection MAE/RMSE calculator and unit tests added. Not yet CI-verified; no live NFL results provider, ranking/start-sit/waiver scoring, calibration, dashboard, or production database verification. |
+| 6 — Prediction Proof and Calibration | Initial ledger, source adapter and report service committed; CI verification pending | Added separate forecast/outcome tables, SHA-256 snapshots, pre-kickoff validation, database-level SQLite/PostgreSQL update/delete immutability triggers, source-attributed one-time outcomes, tenant-scoped MAE/RMSE reports, and tests. Added read-only nflverse weekly player PPR CSV adapter with schema/provenance checks, canonical player crosswalk requirement and an explicit final-stat confirmation gate. Only forecasts explicitly marked PPR are scored from nflverse PPR points; custom scoring is excluded. No live feed has yet been fetched, no production database run has been verified, and ranking/start-sit/waiver scoring and calibration remain unimplemented. CI must pass before merge. |
 | 7 — Autonomous Remediation | Not started | Not implemented. |
 | 8 — Controlled Release and Monitoring | Not started | No production hosting, monitoring or release pipeline. |
 
@@ -78,4 +78,14 @@ A committed test is not a passing test. A passing CI run is not a production dep
 - Actual outcomes are stored separately, require a post-kickoff retrieval timestamp and source record identity, and are accepted once per prediction. The unique database constraint prevents duplicate outcome rows.
 - Initial deterministic projection metrics report count, MAE and RMSE. An empty sample returns null metrics rather than falsely reporting zero error.
 - Unit tests cover pre-kickoff capture, timestamp validation, confidence bounds, one-time outcome capture, source timing, digest stability, non-finite values and metric calculations.
-- This is the first persistence/service foundation, not an end-to-end accuracy system. No NFL statistics provider, automated outcome collector, rank correlation, decision success scoring, calibration, report UI, or production database has been integrated. The branch has not yet been verified by CI; do not merge or deploy until all checks pass.
+- This is still an initial accuracy foundation, not an end-to-end accuracy system. The nflverse adapter has not yet been exercised against a live release, and no automatic scheduled collector, rank correlation, start/sit/waiver success scoring, calibration, report UI/API, or production database verification exists. CI has not yet returned a run for this PR; do not merge or deploy until all checks pass.
+
+
+## Accuracy proof expansion (2026-12-02; implementation committed, CI pending)
+- Added database-enforced immutability for prediction and outcome rows on SQLite and PostgreSQL. Updates/deletes are rejected at the database layer, not merely omitted from service methods.
+- Added scoring_format to each forecast snapshot. nflverse PPR points are only eligible to score predictions explicitly marked ppr; custom scoring formats are deliberately skipped until a league-specific scoring calculator is implemented.
+- Added read-only nflverse weekly player-stat CSV adapter. It validates required columns, requested season/week, finite PPR points, retrieval timestamp, and source record provenance. nflverse documents nightly player-stat updates and recommends a Wednesday-to-Thursday refresh to include official corrections; the service requires explicit final-stat confirmation before writing immutable outcomes.
+- Scoring resolves nflverse provider player IDs through the canonical player crosswalk. Unknown IDs are not guessed or scored.
+- Added tenant-scoped projection accuracy report service with optional week/league/position filters and count/MAE/RMSE metrics.
+- Added tests for feed parsing/schema drift/non-finite data/timezone, explicit final confirmation, crosswalk matching, PPR-only scoring, tenant isolation and migration-level immutability.
+- No live feed request has been executed by this code change, and no CI run has yet verified the branch. No ranking correlation, start/sit, waiver, calibration or UI/API reporting is claimed complete.

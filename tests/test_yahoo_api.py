@@ -1,7 +1,11 @@
 import httpx
 import pytest
 
-from app.services.yahoo_api import (\n    YahooAPIError,\n    fetch_yahoo_league,\n    fetch_yahoo_team_roster,\n)
+from app.services.yahoo_api import (
+    YahooAPIError,
+    fetch_yahoo_league,
+    fetch_yahoo_team_roster,
+)
 
 
 def test_fetch_yahoo_league_uses_fixed_host_and_bearer_auth():

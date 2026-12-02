@@ -281,6 +281,40 @@ def test_ranking_accuracy_empty_sample_is_unscored(session):
     assert report["top_k_hit_rate"] is None
 
 
+def test_ranking_forecasts_receive_final_outcomes_from_results_scorer(session):
+    add_crosswalk(session)
+    issued = datetime(2026, 12, 1, 12, tzinfo=UTC)
+    lock = datetime(2026, 12, 6, 13, tzinfo=UTC)
+    kickoff = datetime(2026, 12, 6, 13, 5, tzinfo=UTC)
+    prediction = record_prediction(
+        session,
+        owner_id="tenant-a",
+        prediction_key="week14-rb-rank-player1",
+        league_id="league-1",
+        season=2026,
+        week=14,
+        subject_type="player",
+        subject_id="canonical-player-1",
+        position="RB",
+        prediction_type="ranking",
+        scoring_format="ppr",
+        predicted_value=1,
+        model_version="dna-rank-test-1",
+        evidence_snapshot={"ranking_snapshot": "pre-kickoff"},
+        issued_at=issued,
+        lock_at=lock,
+        kickoff_at=kickoff,
+    )
+
+    count = score_finalized_player_week(
+        session, [player_result()], owner_id="tenant-a", confirmed_final=True
+    )
+
+    assert count == 1
+    outcome = session.query(PredictionOutcomeRow).filter_by(prediction_id=prediction.id).one()
+    assert outcome.actual_value == 21.0
+
+
 def test_spearman_uses_average_ranks_for_ties():
     assert _spearman([1.0, 1.0, 3.0], [20.0, 20.0, 5.0]) == pytest.approx(1.0)
     assert _spearman([1.0, 2.0, 3.0], [5.0, 10.0, 20.0]) == pytest.approx(-1.0)

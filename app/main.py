@@ -7,11 +7,16 @@ from app.db.session import get_db_session
 from app.schemas.health import HealthResponse
 from app.schemas.identity import AuthenticatedUser
 from app.schemas.league import LeagueProfileResponse
+from app.schemas.start_sit import StartSitDecisionCreate, StartSitDecisionCreated
 from app.services.accuracy_reports import (
     projection_accuracy_report,
     ranking_accuracy_report,
 )
 from app.services.auth import get_authenticated_user
+from app.services.start_sit_accuracy import (
+    record_start_sit_decision,
+    start_sit_accuracy_report,
+)
 from app.services.data_integrity import INTEGRITY_POLICY_VERSION
 
 settings = get_settings()
@@ -123,4 +128,53 @@ def read_ranking_accuracy(
         league_id=league_id,
         position=position,
         top_k=top_k,
+    )
+
+
+
+@app.post(
+    "/v1/decisions/start-sit",
+    response_model=StartSitDecisionCreated,
+    tags=["decisions"],
+)
+def create_start_sit_decision(
+    payload: StartSitDecisionCreate,
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> StartSitDecisionCreated:
+    """Capture the recommendation and eligible alternative before lineup lock."""
+    try:
+        decision = record_start_sit_decision(
+            session,
+            owner_id=user.user_id,
+            **payload.model_dump(),
+        )
+        session.commit()
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return StartSitDecisionCreated(
+        decision_id=decision.id,
+        decision_digest=decision.decision_digest,
+        status="captured_pre_kickoff",
+    )
+
+
+@app.get("/v1/accuracy/start-sit", tags=["accuracy"])
+def read_start_sit_accuracy(
+    season: int = Query(ge=2000, le=2100),
+    week: int | None = Query(default=None, ge=1, le=22),
+    season_type: str = Query(default="REG", pattern="^(REG|POST)$"),
+    league_id: str | None = Query(default=None, min_length=1, max_length=160),
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Return paired start/sit decision accuracy for the authenticated tenant."""
+    return start_sit_accuracy_report(
+        session,
+        owner_id=user.user_id,
+        season=season,
+        week=week,
+        season_type=season_type,
+        league_id=league_id,
     )

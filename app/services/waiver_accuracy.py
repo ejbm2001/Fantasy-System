@@ -67,8 +67,8 @@ def record_waiver_decision(
         raise ValueError("short_term_weeks must be between 1 and 6")
     if waiver_priority is not None and waiver_priority < 1:
         raise ValueError("waiver_priority must be positive")
-    if issued > captured_at or captured_at >= deadline:
-        raise ValueError("waiver decision must be captured before its deadline")
+    if issued > captured_at:
+        raise ValueError("waiver decision cannot be issued in the future")
     add_points = _finite(add_projected_points, "add_projected_points")
     drop_points = _finite(drop_projected_points, "drop_projected_points")
     roster = dict(roster_snapshot)
@@ -92,6 +92,8 @@ def record_waiver_decision(
         if existing.decision_digest != digest:
             raise ValueError("decision key is already bound to a different immutable snapshot")
         return existing
+    if captured_at >= deadline:
+        raise ValueError("waiver decision must be captured before its deadline")
     row = WaiverDecisionRow(
         id=str(uuid4()), owner_id=owner_id, decision_key=decision_key, league_id=league_id,
         league_configuration_hash=league_configuration_hash, season=season, week=week,
@@ -137,6 +139,8 @@ def record_waiver_outcome(
     decision = session.get(WaiverDecisionRow, decision_id)
     if decision is None:
         raise ValueError("waiver decision does not exist")
+    if retrieved < _utc(decision.waiver_deadline_at):
+        raise ValueError("waiver outcome cannot be retrieved before the waiver deadline")
     has_points = add_actual_points is not None or drop_actual_points is not None
     if acquisition_status == "acquired" and has_points:
         if add_actual_points is None or drop_actual_points is None:

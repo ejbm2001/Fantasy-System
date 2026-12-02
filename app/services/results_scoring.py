@@ -34,7 +34,7 @@ def score_finalized_player_week(
     confirmed_final: bool,
     scored_at: datetime | None = None,
 ) -> int:
-    """Score one tenant's explicitly final PPR forecasts, safely and idempotently.
+    """Score one tenant's explicitly final PPR projections and rankings.
 
     nflverse recommends a later-week refresh to include official stat corrections.
     This gate prevents preliminary data from irreversibly scoring immutable outcomes.
@@ -66,7 +66,7 @@ def score_finalized_player_week(
                 PredictionRow.season == result.season,
                 PredictionRow.week == result.week,
                 PredictionRow.season_type == result.season_type,
-                PredictionRow.prediction_type == "projection",
+                PredictionRow.prediction_type.in_(("projection", "ranking")),
                 PredictionRow.scoring_format == "ppr",
             )
         ).all()

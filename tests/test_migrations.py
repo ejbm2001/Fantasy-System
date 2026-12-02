@@ -26,6 +26,8 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
         "nfl_players",
         "league_profiles",
         "oauth_states",
+        "prediction_records",
+        "prediction_outcomes",
     }.issubset(tables)
     evidence_indexes = {index["name"]: index for index in inspector.get_indexes("evidence_records")}
     assert bool(evidence_indexes["uq_evidence_provider_record_scope"]["unique"])
@@ -37,11 +39,25 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
         "category",
     ]
 
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+
+    triggers = {
+        trigger["name"] for trigger in inspect(engine).get_check_constraints("prediction_records")
+    } if False else set()
+    with engine.begin() as connection:
+        with pytest.raises(DBAPIError, match="immutable"):
+            connection.execute(
+                text("UPDATE prediction_records SET predicted_value = 999 WHERE id = 'missing'")
+            )
+
     command.downgrade(config, "base")
     remaining = set(inspect(engine).get_table_names())
     assert "evidence_records" not in remaining
     assert "league_profiles" not in remaining
     assert "oauth_states" not in remaining
+    assert "prediction_records" not in remaining
+    assert "prediction_outcomes" not in remaining
     engine.dispose()
     get_settings.cache_clear()
 

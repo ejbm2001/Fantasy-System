@@ -141,7 +141,9 @@ def record_waiver_outcome(
     if acquisition_status == "acquired" and has_points:
         if add_actual_points is None or drop_actual_points is None:
             raise ValueError("both player actuals are required for paired value scoring")
-        if not all((add_actual_source, drop_actual_source, add_source_record_id, drop_source_record_id)):
+        if not all(
+            (add_actual_source, drop_actual_source, add_source_record_id, drop_source_record_id)
+        ):
             raise ValueError("both player result sources and record IDs are required")
     elif has_points:
         raise ValueError("player value can only be scored after a successful acquisition")
@@ -154,8 +156,16 @@ def record_waiver_outcome(
         id=str(uuid4()), decision_id=decision_id, acquisition_status=acquisition_status,
         acquisition_source=acquisition_source, acquisition_record_id=acquisition_record_id,
         horizon_weeks=horizon_weeks,
-        add_actual_points=_finite(add_actual_points, "add_actual_points") if add_actual_points is not None else None,
-        drop_actual_points=_finite(drop_actual_points, "drop_actual_points") if drop_actual_points is not None else None,
+        add_actual_points=(
+            _finite(add_actual_points, "add_actual_points")
+            if add_actual_points is not None
+            else None
+        ),
+        drop_actual_points=(
+            _finite(drop_actual_points, "drop_actual_points")
+            if drop_actual_points is not None
+            else None
+        ),
         add_actual_source=add_actual_source, drop_actual_source=drop_actual_source,
         add_source_record_id=add_source_record_id, drop_source_record_id=drop_source_record_id,
         retrieved_at=retrieved_at, scored_at=scored_at,
@@ -194,7 +204,9 @@ def waiver_accuracy_report(
         WaiverDecisionOutcomeRow.decision_id.in_(decision_ids)
     )
     if horizon_weeks is not None:
-        outcomes_query = outcomes_query.where(WaiverDecisionOutcomeRow.horizon_weeks == horizon_weeks)
+        outcomes_query = outcomes_query.where(
+            WaiverDecisionOutcomeRow.horizon_weeks == horizon_weeks
+        )
     outcomes = session.scalars(outcomes_query).all()
     statuses = {
         item.id: item.acquisition_status
@@ -217,7 +229,8 @@ def waiver_accuracy_report(
         "not_acquired": not_acquired, "unknown": unknown,
         "acquisition_rate": acquired / len(statuses) if statuses else None,
         "scored_outcomes": len(deltas), "add_wins": sum(value > 0 for value in deltas),
-        "drop_wins": sum(value < 0 for value in deltas), "ties": sum(value == 0 for value in deltas),
+        "drop_wins": sum(value < 0 for value in deltas),
+        "ties": sum(value == 0 for value in deltas),
         "average_points_delta": sum(deltas) / len(deltas) if deltas else None,
         "total_points_delta": sum(deltas) if deltas else None,
     }

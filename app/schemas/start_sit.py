@@ -28,7 +28,6 @@ class StartSitDecisionCreate(BaseModel):
     model_version: str = Field(min_length=1, max_length=80)
     roster_snapshot: dict[str, Any]
     evidence_snapshot: dict[str, Any]
-    issued_at: datetime
     lock_at: datetime
     recommended_kickoff_at: datetime
     alternative_kickoff_at: datetime

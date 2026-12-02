@@ -9,6 +9,7 @@ from app.db.models import PlayerCrosswalkRow
 from app.db.predictions import PredictionOutcomeRow
 from app.integrations.nflverse_results import WeeklyPlayerResult
 from app.services.accuracy_reports import (
+    _spearman,
     projection_accuracy_report,
     ranking_accuracy_report,
 )
@@ -186,10 +187,43 @@ def test_accuracy_report_is_tenant_scoped(session):
     assert report["mae"] == 3.5
 
 
-def test_ranking_accuracy_reports_spearman_and_top_five_hit_rate(session):
+def _record_ranking(
+    session, *, owner, key, subject, rank, points, position="RB", week=14, league="league-1"
+):
     issued = datetime(2026, 12, 1, 12, tzinfo=UTC)
     lock = datetime(2026, 12, 6, 13, tzinfo=UTC)
     kickoff = datetime(2026, 12, 6, 13, 5, tzinfo=UTC)
+    row = record_prediction(
+        session,
+        owner_id=owner,
+        prediction_key=key,
+        league_id=league,
+        season=2026,
+        week=week,
+        subject_type="player",
+        subject_id=subject,
+        position=position,
+        prediction_type="ranking",
+        scoring_format="ppr",
+        predicted_value=rank,
+        model_version="dna-rank-test-1",
+        evidence_snapshot={"ranking_snapshot": "pre-kickoff"},
+        issued_at=issued,
+        lock_at=lock,
+        kickoff_at=kickoff,
+    )
+    record_outcome(
+        session,
+        prediction_id=row.id,
+        actual_value=points,
+        actual_source="official-test-feed",
+        source_record_id=f"result-{key}",
+        retrieved_at=datetime(2026, 12, 10, 12, tzinfo=UTC),
+        scored_at=datetime(2026, 12, 10, 12, tzinfo=UTC),
+    )
+
+
+def test_ranking_accuracy_reports_spearman_and_top_five_hit_rate(session):
     players = [
         ("p1", 1, 30.0),
         ("p2", 2, 20.0),
@@ -199,33 +233,13 @@ def test_ranking_accuracy_reports_spearman_and_top_five_hit_rate(session):
         ("p6", 6, -2.0),
     ]
     for player_id, predicted_rank, actual_points in players:
-        prediction = record_prediction(
+        _record_ranking(
             session,
-            owner_id="tenant-a",
-            prediction_key=f"week14-rb-rank-{player_id}",
-            league_id="league-1",
-            season=2026,
-            week=14,
-            subject_type="player",
-            subject_id=player_id,
-            position="RB",
-            prediction_type="ranking",
-            scoring_format="ppr",
-            predicted_value=predicted_rank,
-            model_version="dna-rank-test-1",
-            evidence_snapshot={"ranking_snapshot": "pre-kickoff"},
-            issued_at=issued,
-            lock_at=lock,
-            kickoff_at=kickoff,
-        )
-        record_outcome(
-            session,
-            prediction_id=prediction.id,
-            actual_value=actual_points,
-            actual_source="official-test-feed",
-            source_record_id=f"result-{player_id}",
-            retrieved_at=datetime(2026, 12, 10, 12, tzinfo=UTC),
-            scored_at=datetime(2026, 12, 10, 12, tzinfo=UTC),
+            owner="tenant-a",
+            key=f"week14-rb-rank-{player_id}",
+            subject=player_id,
+            rank=predicted_rank,
+            points=actual_points,
         )
 
     report = ranking_accuracy_report(
@@ -240,42 +254,19 @@ def test_ranking_accuracy_reports_spearman_and_top_five_hit_rate(session):
 
 
 def test_ranking_accuracy_does_not_include_other_tenants(session):
-    issued = datetime(2026, 12, 1, 12, tzinfo=UTC)
-    lock = datetime(2026, 12, 6, 13, tzinfo=UTC)
-    kickoff = datetime(2026, 12, 6, 13, 5, tzinfo=UTC)
     for owner, key, player, rank, points in [
         ("tenant-a", "a1", "a-player-1", 1, 20.0),
         ("tenant-a", "a2", "a-player-2", 2, 10.0),
         ("tenant-b", "b1", "b-player-1", 1, 999.0),
         ("tenant-b", "b2", "b-player-2", 2, 1.0),
     ]:
-        row = record_prediction(
+        _record_ranking(
             session,
-            owner_id=owner,
-            prediction_key=key,
-            league_id="league-1",
-            season=2026,
-            week=14,
-            subject_type="player",
-            subject_id=player,
-            position="RB",
-            prediction_type="ranking",
-            scoring_format="ppr",
-            predicted_value=rank,
-            model_version="dna-rank-test-1",
-            evidence_snapshot={"ranking_snapshot": "pre-kickoff"},
-            issued_at=issued,
-            lock_at=lock,
-            kickoff_at=kickoff,
-        )
-        record_outcome(
-            session,
-            prediction_id=row.id,
-            actual_value=points,
-            actual_source="official-test-feed",
-            source_record_id=f"result-{key}",
-            retrieved_at=datetime(2026, 12, 10, 12, tzinfo=UTC),
-            scored_at=datetime(2026, 12, 10, 12, tzinfo=UTC),
+            owner=owner,
+            key=key,
+            subject=player,
+            rank=rank,
+            points=points,
         )
 
     report = ranking_accuracy_report(session, owner_id="tenant-a", season=2026, week=14)
@@ -288,3 +279,9 @@ def test_ranking_accuracy_empty_sample_is_unscored(session):
     assert report["player_count"] == 0
     assert report["spearman_rank_correlation"] is None
     assert report["top_k_hit_rate"] is None
+
+
+def test_spearman_uses_average_ranks_for_ties():
+    assert _spearman([1.0, 1.0, 3.0], [20.0, 20.0, 5.0]) == pytest.approx(1.0)
+    assert _spearman([1.0, 2.0, 3.0], [5.0, 10.0, 20.0]) == pytest.approx(-1.0)
+    assert _spearman([1.0, 1.0], [10.0, 5.0]) is None

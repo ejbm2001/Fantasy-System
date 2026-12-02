@@ -166,7 +166,6 @@ def test_accuracy_endpoint_requires_authentication(client):
     assert response.status_code == 401
 
 
-
 def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_context(
     client, database_session
 ):

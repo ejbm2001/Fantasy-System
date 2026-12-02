@@ -133,7 +133,10 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
         )
         with pytest.raises(DBAPIError, match="immutable"):
             connection.execute(
-                text("UPDATE waiver_decisions SET add_projected_points = 999 WHERE id = 'waiver-test'")
+                text(
+                    "UPDATE waiver_decisions SET add_projected_points = 999 "
+                    "WHERE id = 'waiver-test'"
+                )
             )
         with pytest.raises(DBAPIError, match="immutable"):
             connection.execute(text("DELETE FROM prediction_outcomes WHERE id = 'outcome-test'"))

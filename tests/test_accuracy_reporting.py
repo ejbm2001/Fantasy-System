@@ -45,14 +45,14 @@ def add_prediction(session, owner, key, scoring_format="ppr"):
     )
 
 
-def player_result():
+def player_result(points=21.0, source_record_id="nflverse:2026:14:nflverse-123"):
     return WeeklyPlayerResult(
         player_id="nflverse-123",
         season=2026,
         week=14,
-        fantasy_points_ppr=21.0,
+        fantasy_points_ppr=points,
         source="nflverse:stats_player_week",
-        source_record_id="nflverse:2026:14:nflverse-123",
+        source_record_id=source_record_id,
         retrieved_at=datetime(2026, 12, 10, 12, tzinfo=UTC),
     )
 
@@ -131,6 +131,35 @@ def test_weekly_scoring_retry_is_idempotent(session):
         .count()
         == 1
     )
+
+
+def test_weekly_scoring_rejects_changed_result_after_immutable_scoring(session):
+    add_crosswalk(session)
+    add_prediction(session, "tenant-a", "tenant-a-projection")
+    score_finalized_player_week(
+        session, [player_result()], owner_id="tenant-a", confirmed_final=True
+    )
+
+    with pytest.raises(ValueError, match="conflicting finalized result"):
+        score_finalized_player_week(
+            session, [player_result(points=22.0)], owner_id="tenant-a", confirmed_final=True
+        )
+
+
+def test_weekly_scoring_rejects_changed_source_record_after_immutable_scoring(session):
+    add_crosswalk(session)
+    add_prediction(session, "tenant-a", "tenant-a-projection")
+    score_finalized_player_week(
+        session, [player_result()], owner_id="tenant-a", confirmed_final=True
+    )
+
+    with pytest.raises(ValueError, match="conflicting finalized result"):
+        score_finalized_player_week(
+            session,
+            [player_result(source_record_id="nflverse:corrected:2026:14:123")],
+            owner_id="tenant-a",
+            confirmed_final=True,
+        )
 
 
 def test_accuracy_report_is_tenant_scoped(session):

@@ -56,9 +56,10 @@ def test_register_and_resolve_exact_provider_id(session):
         canonical_player_id="nfl:player:1",
     )
     assert mapping.provider == "yahoo"
-    assert resolve_canonical_player_id(
-        session, provider="YAHOO", provider_player_id="yahoo-123"
-    ) == "nfl:player:1"
+    assert (
+        resolve_canonical_player_id(session, provider="YAHOO", provider_player_id="yahoo-123")
+        == "nfl:player:1"
+    )
 
 
 def test_exact_retry_is_idempotent_and_does_not_duplicate(session):
@@ -96,9 +97,7 @@ def test_provider_id_cannot_be_remapped(session):
 
 def test_unknown_provider_id_fails_closed_without_name_matching(session):
     with pytest.raises(LookupError, match="no canonical crosswalk"):
-        resolve_canonical_player_id(
-            session, provider="yahoo", provider_player_id="unknown-id"
-        )
+        resolve_canonical_player_id(session, provider="yahoo", provider_player_id="unknown-id")
 
 
 def test_crosswalk_requires_existing_canonical_player(session):

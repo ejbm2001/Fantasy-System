@@ -35,6 +35,11 @@ def test_fetch_weekly_player_results_filters_week_and_records_provenance():
     assert rows[0].fantasy_points_ppr == 18.25
     assert rows[0].source == "nflverse:stats_player_week"
     assert rows[0].retrieved_at == retrieved
+    assert rows[0].season_type == "REG"
+    postseason = fetch_weekly_player_results(2026, 14, season_type="POST", client=client)
+    assert len(postseason) == 1
+    assert postseason[0].player_id == "gsis-3"
+    assert postseason[0].season_type == "POST"
     assert client.requested_url.endswith("stats_player_week_2026.csv")
 
 

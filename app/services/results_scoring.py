@@ -6,12 +6,24 @@ from datetime import UTC, datetime
 from typing import Iterable
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.models import PlayerCrosswalkRow
 from app.db.predictions import PredictionOutcomeRow, PredictionRow
 from app.integrations.nflverse_results import WeeklyPlayerResult
 from app.services.prediction_ledger import record_outcome
+
+
+def _matches_existing_outcome(
+    outcome: PredictionOutcomeRow, result: WeeklyPlayerResult
+) -> bool:
+    """Only treat a retry as idempotent when its source identity and value are unchanged."""
+    return (
+        outcome.actual_value == result.fantasy_points_ppr
+        and outcome.actual_source == result.source
+        and outcome.source_record_id == result.source_record_id
+    )
 
 
 def score_finalized_player_week(
@@ -60,20 +72,42 @@ def score_finalized_player_week(
         ).all()
         for prediction in predictions:
             existing_outcome = session.scalar(
-                select(PredictionOutcomeRow.id).where(
+                select(PredictionOutcomeRow).where(
                     PredictionOutcomeRow.prediction_id == prediction.id
                 )
             )
             if existing_outcome is not None:
+                if not _matches_existing_outcome(existing_outcome, result):
+                    raise ValueError(
+                        "conflicting finalized result for an immutable prediction outcome"
+                    )
                 continue
-            record_outcome(
-                session,
-                prediction_id=prediction.id,
-                actual_value=result.fantasy_points_ppr,
-                actual_source=result.source,
-                source_record_id=result.source_record_id,
-                retrieved_at=result.retrieved_at,
-                scored_at=scoring_time,
-            )
+
+            try:
+                # A savepoint lets a concurrent scorer lose the unique-constraint race
+                # without poisoning the caller's outer transaction.
+                with session.begin_nested():
+                    record_outcome(
+                        session,
+                        prediction_id=prediction.id,
+                        actual_value=result.fantasy_points_ppr,
+                        actual_source=result.source,
+                        source_record_id=result.source_record_id,
+                        retrieved_at=result.retrieved_at,
+                        scored_at=scoring_time,
+                    )
+            except IntegrityError:
+                # Another worker may have committed the same outcome after our read.
+                # Accept only an exact logical replay; never hide a conflicting result.
+                concurrent_outcome = session.scalar(
+                    select(PredictionOutcomeRow).where(
+                        PredictionOutcomeRow.prediction_id == prediction.id
+                    )
+                )
+                if concurrent_outcome is None or not _matches_existing_outcome(
+                    concurrent_outcome, result
+                ):
+                    raise
+                continue
             count += 1
     return count

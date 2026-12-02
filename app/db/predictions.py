@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import DateTime, Float, ForeignKey, Index, String, UniqueConstraint
+from sqlalchemy import DateTime, Float, ForeignKey, Index, JSON, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -33,6 +33,7 @@ class PredictionRow(Base):
     subject_id: Mapped[str] = mapped_column(String(160), nullable=False)
     position: Mapped[str | None] = mapped_column(String(8))
     prediction_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    scoring_format: Mapped[str | None] = mapped_column(String(40))
     predicted_value: Mapped[float] = mapped_column(Float, nullable=False)
     confidence: Mapped[float | None] = mapped_column(Float)
     model_version: Mapped[str] = mapped_column(String(80), nullable=False)

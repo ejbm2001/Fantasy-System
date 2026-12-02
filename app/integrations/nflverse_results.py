@@ -20,7 +20,7 @@ NFLVERSE_PLAYER_STATS_URL = (
     "https://github.com/nflverse/nflverse-data/releases/download/"
     "stats_player/stats_player_week_{season}.csv"
 )
-REQUIRED_COLUMNS = {"player_id", "season", "week", "fantasy_points_ppr"}
+REQUIRED_COLUMNS = {"player_id", "season", "week", "season_type", "fantasy_points_ppr"}
 
 
 class HttpGetter(Protocol):
@@ -36,6 +36,7 @@ class WeeklyPlayerResult:
     source: str
     source_record_id: str
     retrieved_at: datetime
+    season_type: str = "REG"
 
 
 class ResultsFeedError(RuntimeError):
@@ -46,10 +47,14 @@ def fetch_weekly_player_results(
     season: int,
     week: int,
     *,
+    season_type: str = "REG",
     retrieved_at: datetime | None = None,
     client: HttpGetter | None = None,
 ) -> list[WeeklyPlayerResult]:
     """Fetch a season CSV and return only rows for the requested regular-season week."""
+    season_type = season_type.upper()
+    if season_type not in {"REG", "POST"}:
+        raise ValueError("season_type must be REG or POST")
     if season < 1999 or not 1 <= week <= 22:
         raise ValueError("season or week is outside supported NFL bounds")
     timestamp = retrieved_at or datetime.now(UTC)
@@ -83,7 +88,7 @@ def fetch_weekly_player_results(
                 row_week = int(row["week"])
             except (TypeError, ValueError) as exc:
                 raise ResultsFeedError("nflverse row has invalid season/week") from exc
-            if row_season != season or row_week != week:
+            if row_season != season or row_week != week or (row.get("season_type") or "").upper() != season_type:
                 continue
             player_id = (row.get("player_id") or "").strip()
             points_raw = (row.get("fantasy_points_ppr") or "").strip()
@@ -102,8 +107,9 @@ def fetch_weekly_player_results(
                     week=week,
                     fantasy_points_ppr=points,
                     source="nflverse:stats_player_week",
-                    source_record_id=f"nflverse:{season}:{week}:{player_id}",
+                    source_record_id=f"nflverse:{season}:{season_type}:{week}:{player_id}",
                     retrieved_at=timestamp,
+                    season_type=season_type,
                 )
             )
         return results

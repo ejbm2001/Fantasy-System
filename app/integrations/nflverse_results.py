@@ -15,7 +15,6 @@ from typing import Protocol
 
 import httpx
 
-
 NFLVERSE_PLAYER_STATS_URL = (
     "https://github.com/nflverse/nflverse-data/releases/download/"
     "stats_player/stats_player_week_{season}.csv"

@@ -10,7 +10,7 @@ from sqlalchemy.pool import StaticPool
 from app.core.config import Settings
 from app.db.base import Base
 from app.db.models import NFLPlayerRow
-from app.db.repositories import register_source, store_league_profile
+from app.db.repositories import store_league_profile
 from app.db.session import get_db_session
 from app.main import app
 from app.services import auth

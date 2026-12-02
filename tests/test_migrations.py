@@ -77,14 +77,18 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
             text(
                 """
                 INSERT INTO start_sit_decisions (
-                    id, owner_id, decision_key, league_id, season, week, season_type,
-                    lineup_slot, scoring_format, recommended_player_id, alternative_player_id,
-                    recommended_projected_points, alternative_projected_points, model_version,
+                    id, owner_id, decision_key, league_id, league_configuration_hash,
+                    league_truth_verified, season, week, season_type, lineup_slot, scoring_format,
+                    recommended_player_id, alternative_player_id, recommended_eligibility_verified,
+                    alternative_eligibility_verified, recommended_projected_points,
+                    alternative_projected_points, model_version,
                     roster_snapshot, evidence_snapshot, decision_digest, issued_at, lock_at,
                     recommended_kickoff_at, alternative_kickoff_at
                 ) VALUES (
-                    'start-sit-test', 'tenant-test', 'week14-flex', 'league-test', 2026, 14,
-                    'REG', 'FLEX', 'ppr', 'player-a', 'player-b', 15.0, 12.0, 'test-model',
+                    'start-sit-test', 'tenant-test', 'week14-flex', 'league-test',
+                    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+                    1, 2026, 14, 'REG', 'FLEX', 'ppr', 'player-a', 'player-b', 1, 1,
+                    15.0, 12.0, 'test-model',
                     '{}', '{}', 'digest', '2026-12-01T12:00:00+00:00',
                     '2026-12-06T13:00:00+00:00', '2026-12-06T13:05:00+00:00',
                     '2026-12-06T16:25:00+00:00'

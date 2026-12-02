@@ -171,9 +171,7 @@ def test_waiver_report_is_tenant_and_league_scoped(session):
             retrieved_at=retrieved,
             scored_at=datetime(2026, 12, 10, 12, 1, tzinfo=UTC),
         )
-    report = waiver_accuracy_report(
-        session, owner_id="tenant-a", season=2026, league_id="league-a"
-    )
+    report = waiver_accuracy_report(session, owner_id="tenant-a", season=2026, league_id="league-a")
     assert report["decisions"] == 1
     assert report["average_points_delta"] == 9
     assert session.query(WaiverDecisionOutcomeRow).count() == 2

@@ -49,6 +49,7 @@ def score_finalized_player_week(
                 PredictionRow.subject_id == canonical_id,
                 PredictionRow.season == result.season,
                 PredictionRow.week == result.week,
+                PredictionRow.season_type == result.season_type,
                 PredictionRow.prediction_type == "projection",
                 PredictionRow.scoring_format == "ppr",
             )

@@ -149,9 +149,7 @@ def test_waiver_report_is_tenant_and_league_scoped(session):
     first = record_waiver_decision(session, **decision_kwargs())
     second = record_waiver_decision(
         session,
-        **decision_kwargs(
-            owner_id="tenant-b", decision_key="league-b-move", league_id="league-b"
-        ),
+        **decision_kwargs(owner_id="tenant-b", decision_key="league-b-move", league_id="league-b"),
     )
     retrieved = datetime(2026, 12, 10, 12, tzinfo=UTC)
     for row, add, drop in ((first, 18, 9), (second, 1, 30)):

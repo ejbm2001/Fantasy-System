@@ -4,7 +4,7 @@ An evidence-led fantasy football decision-support platform. The intended product
 
 ## Current engineering status
 
-This repository contains a FastAPI foundation, tenant-scoped league persistence and reads, evidence and conflict primitives, guarded NFL claim ingestion, a fail-closed decision gate, Yahoo-shaped fixture parsing, a read-only Yahoo API client, OAuth state infrastructure, and encrypted OAuth token storage.
+This repository contains a FastAPI foundation, tenant-scoped league persistence and reads, evidence and conflict primitives, guarded NFL claim ingestion, a fail-closed decision gate, Yahoo-shaped fixture parsing, a read-only Yahoo API client, OAuth state infrastructure, encrypted OAuth token storage, and an initial immutable prediction-proof ledger with nflverse weekly-results ingestion and authenticated accuracy reporting.
 
 **This is not a launch-ready fantasy product.** There is no completed Yahoo OAuth authorization flow, no connected Yahoo account, no live league import, no live NFL data provider, no production recommendation engine, no prediction-accuracy ledger, and no production deployment.
 
@@ -12,14 +12,14 @@ See [the current engineering and verification status](docs/roadmap-status.md).
 
 ## Verified automated checks
 
-Latest successful GitHub Actions run: [46715464226](https://github.com/ejbm2001/Fantasy-System/actions/runs/46715464226), commit `3555f23a907d193c76374593782de5d5ef377d8b`.
+Latest previously successful GitHub Actions run: [46715464226](https://github.com/ejbm2001/Fantasy-System/actions/runs/46715464226), commit `3555f23a907d193c76374593782de5d5ef377d8b`. The new prediction-proof branch still requires its own green CI run.
 
 - 82 tests passed on Python 3.11 and 82 on Python 3.12.
 - Alembic migrations upgraded to head on both Python versions.
 - Ruff lint and formatting passed.
 - pip-audit passed.
 
-These are automated checks against test fixtures and SQLite. They do not prove live provider connectivity, production database behavior, or fantasy prediction accuracy.
+These earlier checks cover the pre-ledger baseline only. The new branch adds tests for immutable prediction records, nflverse CSV parsing, REG/POST separation, tenant-scoped reports and the authenticated accuracy endpoint; these have not yet been verified by CI. Neither the earlier checks nor the new code prove production database behavior or real-world fantasy prediction accuracy.
 
 ## Local development
 

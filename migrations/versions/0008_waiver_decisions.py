@@ -41,8 +41,10 @@ def upgrade() -> None:
         "waiver_decision_outcomes",
         sa.Column("id", sa.String(36), primary_key=True),
         sa.Column(
-            "decision_id", sa.String(36),
-            sa.ForeignKey("waiver_decisions.id", ondelete="RESTRICT"), nullable=False
+            "decision_id",
+            sa.String(36),
+            sa.ForeignKey("waiver_decisions.id", ondelete="RESTRICT"),
+            nullable=False,
         ),
         sa.Column("acquisition_status", sa.String(20), nullable=False),
         sa.Column("acquisition_source", sa.String(120), nullable=False),
@@ -59,8 +61,7 @@ def upgrade() -> None:
         sa.UniqueConstraint("decision_id", "horizon_weeks", name="uq_waiver_outcome_horizon"),
     )
     op.create_index(
-        "ix_waiver_outcome_decision", "waiver_decision_outcomes",
-        ["decision_id", "horizon_weeks"]
+        "ix_waiver_outcome_decision", "waiver_decision_outcomes", ["decision_id", "horizon_weeks"]
     )
     dialect = op.get_bind().dialect.name
     if dialect == "sqlite":

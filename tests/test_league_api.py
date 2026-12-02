@@ -112,7 +112,6 @@ def test_league_endpoint_validates_season(client):
     assert response.status_code == 422
 
 
-
 def seed_prediction(session, owner: str, key: str, actual: float) -> None:
     prediction = record_prediction(
         session,

@@ -13,7 +13,7 @@ from app.services.accuracy_reports import (
     projection_accuracy_report,
     ranking_accuracy_report,
 )
-from app.services.prediction_ledger import record_prediction, record_outcome
+from app.services.prediction_ledger import record_outcome, record_prediction
 from app.services.results_scoring import score_finalized_player_week
 
 

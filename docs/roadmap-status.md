@@ -49,7 +49,9 @@ Last updated: 2026-12-02
 - Tests added for perfect rank ordering, top-five hits, tenant isolation and empty samples. These tests have not yet run in GitHub Actions.
 
 ### Start/sit counterfactual proof (implementation committed; latest CI pending)
-- Immutable start/sit decisions capture the recommended player, one eligible alternative, lineup slot, both projected point values, decision/lock/kickoff timestamps, league scoring format, roster snapshot, evidence snapshot, model version and digest.
+- Immutable start/sit decisions capture the recommended player, one alternative with both players' lineup eligibility asserted, lineup slot, both projected point values, decision/lock/kickoff timestamps, league scoring format and configuration hash, roster snapshot, evidence snapshot, model version and digest.
+- The API verifies the authenticated user's stored league profile is marked verified and that its configuration hash matches the submitted decision. Current Yahoo profile ingestion cannot yet create verified profiles, so live capture remains fail-closed until that integration exists.
+- Eligibility flags are preserved as upstream verification assertions with the roster/evidence snapshots; authoritative roster import and server-side eligibility resolution remain an integration gap.
 - Both players must have verified final PPR outcomes before the decision is scored. Exact retries are idempotent; changed finalized results are rejected.
 - The authenticated POST /v1/decisions/start-sit captures decisions; GET /v1/accuracy/start-sit reports recommendation wins/losses/ties, win rates and actual point differential.
 - Weekly finalized-results scoring invokes the paired decision scorer. Non-PPR/custom scoring is excluded until a league-specific scoring calculator exists.

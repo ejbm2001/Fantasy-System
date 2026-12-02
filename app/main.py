@@ -27,7 +27,7 @@ from app.services.start_sit_accuracy import (
     record_start_sit_decision,
     start_sit_accuracy_report,
 )
-from app.services.waiver_accuracy import (
+from app.services.oauth_token_vault import load_oauth_tokens\nfrom app.services.yahoo_api import YahooAPIError, fetch_yahoo_team_roster\nfrom app.services.yahoo_roster import parse_yahoo_roster_players\nfrom app.services.waiver_accuracy import (
     record_waiver_decision,
     record_waiver_outcome,
     waiver_accuracy_report,
@@ -97,6 +97,73 @@ def read_league_profile(
         verification_state=profile.verification_state,
         retrieved_at=profile.retrieved_at,
     )
+
+
+@app.get("/v1/leagues/yahoo/{league_id}/roster", tags=["leagues"])
+def read_yahoo_team_roster(
+    league_id: str,
+    game_key: str = Query(min_length=1, max_length=12),
+    season: int = Query(ge=2000, le=2100),
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Read the authenticated tenant's Yahoo roster using its encrypted OAuth token."""
+    profile = get_league_profile(
+        session,
+        owner_id=user.user_id,
+        provider="yahoo",
+        provider_league_id=league_id,
+        season=season,
+    )
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Yahoo league profile not found")
+    if not profile.provider_team_id:
+        raise HTTPException(status_code=409, detail="Yahoo team ID is missing from the league profile")
+
+    tokens = load_oauth_tokens(
+        session,
+        owner_id=user.user_id,
+        provider="yahoo",
+        provider_user_id=profile.provider_user_id,
+    )
+    if tokens is None:
+        raise HTTPException(status_code=409, detail="Yahoo account is not connected")
+    now = datetime.now(UTC)
+    expires_at = tokens.get("expires_at")
+    if expires_at is not None and expires_at <= now:
+        raise HTTPException(
+            status_code=409,
+            detail="Yahoo access token has expired; reconnect the account before importing",
+        )
+
+    league_key = f"{game_key}.l.{league_id}"
+    try:
+        provider_payload = fetch_yahoo_team_roster(
+            tokens["access_token"],
+            league_key,
+            profile.provider_team_id,
+        )
+        players = parse_yahoo_roster_players(session, provider_payload)
+    except LookupError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail="Yahoo roster contains player IDs without canonical crosswalks",
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Yahoo roster data failed validation") from exc
+    except YahooAPIError as exc:
+        raise HTTPException(status_code=502, detail="Yahoo roster request failed") from exc
+
+    retrieved_at = now
+    return {
+        "provider": "yahoo",
+        "league_id": profile.provider_league_id,
+        "team_id": profile.provider_team_id,
+        "retrieved_at": retrieved_at,
+        "roster_identity_state": "canonical_crosswalk_resolved",
+        "eligibility_state": "provider_observed_unverified",
+        "players": [player.model_dump() for player in players],
+    }
 
 
 @app.get("/v1/accuracy/projections", tags=["accuracy"])

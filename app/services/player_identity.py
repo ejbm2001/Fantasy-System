@@ -11,9 +11,7 @@ from sqlalchemy.orm import Session
 from app.db.models import NFLPlayerRow, PlayerCrosswalkRow
 
 
-def resolve_canonical_player_id(
-    session: Session, *, provider: str, provider_player_id: str
-) -> str:
+def resolve_canonical_player_id(session: Session, *, provider: str, provider_player_id: str) -> str:
     """Resolve only an exact provider ID mapping to an existing canonical player."""
     normalized_provider = provider.strip().lower()
     normalized_id = provider_player_id.strip()
@@ -77,8 +75,6 @@ def register_player_crosswalk(
         if winner is None:
             raise
         if winner.canonical_player_id != canonical_id:
-            raise ValueError(
-                "provider player ID is already mapped to another canonical player"
-            )
+            raise ValueError("provider player ID is already mapped to another canonical player")
         return winner
     return row

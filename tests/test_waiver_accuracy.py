@@ -69,6 +69,8 @@ def test_waiver_decision_rejects_late_or_invalid_moves(session):
 def test_waiver_decision_key_is_idempotent_and_digest_protected(session):
     first = record_waiver_decision(session, **decision_kwargs())
     assert record_waiver_decision(session, **decision_kwargs()).id == first.id
+    retry_after_deadline = decision_kwargs(now=datetime(2026, 12, 3, 12, tzinfo=UTC))
+    assert record_waiver_decision(session, **retry_after_deadline).id == first.id
     with pytest.raises(ValueError, match="different immutable snapshot"):
         record_waiver_decision(session, **decision_kwargs(add_projected_points=99))
 
@@ -116,6 +118,17 @@ def test_acquisition_and_horizon_outcomes_are_separate_and_immutable(session):
 
 def test_failed_claim_is_counted_but_not_given_fake_player_value(session):
     decision = record_waiver_decision(session, **decision_kwargs())
+    with pytest.raises(ValueError, match="before the waiver deadline"):
+        record_waiver_outcome(
+            session,
+            decision_id=decision.id,
+            acquisition_status="unknown",
+            acquisition_source="provider",
+            acquisition_record_id="premature-claim-check",
+            horizon_weeks=1,
+            retrieved_at=datetime(2026, 12, 2, 11, 59, tzinfo=UTC),
+            scored_at=datetime(2026, 12, 2, 12, tzinfo=UTC),
+        )
     record_waiver_outcome(
         session,
         decision_id=decision.id,

@@ -1,0 +1,90 @@
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import create_engine, inspect
+
+
+def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
+    database_path = tmp_path / "migration-test.db"
+    database_url = f"sqlite:///{database_path}"
+    monkeypatch.setenv("DATABASE_URL", database_url)
+
+    from app.core.config import get_settings
+
+    get_settings.cache_clear()
+    config = Config("alembic.ini")
+    command.upgrade(config, "head")
+
+    engine = create_engine(database_url)
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+    assert {
+        "alembic_version",
+        "evidence_records",
+        "player_identity_crosswalk",
+        "evidence_conflicts",
+        "source_registry",
+        "nfl_players",
+        "league_profiles",
+        "oauth_states",
+    }.issubset(tables)
+    evidence_indexes = {index["name"]: index for index in inspector.get_indexes("evidence_records")}
+    assert bool(evidence_indexes["uq_evidence_provider_record_scope"]["unique"])
+    assert evidence_indexes["uq_evidence_provider_record_scope"]["column_names"] == [
+        "provider",
+        "provider_record_id",
+        "entity_type",
+        "entity_id",
+        "category",
+    ]
+
+    command.downgrade(config, "base")
+    remaining = set(inspect(engine).get_table_names())
+    assert "evidence_records" not in remaining
+    assert "league_profiles" not in remaining
+    assert "oauth_states" not in remaining
+    engine.dispose()
+    get_settings.cache_clear()
+
+
+def test_idempotency_migration_refuses_preexisting_duplicate_keys(tmp_path, monkeypatch):
+    database_path = tmp_path / "duplicate-evidence.db"
+    database_url = f"sqlite:///{database_path}"
+    monkeypatch.setenv("DATABASE_URL", database_url)
+
+    from datetime import UTC, datetime
+
+    import pytest
+    from sqlalchemy import text
+
+    from app.core.config import get_settings
+
+    get_settings.cache_clear()
+    config = Config("alembic.ini")
+    command.upgrade(config, "0002_players_sources_leagues")
+    engine = create_engine(database_url)
+    now = datetime.now(UTC).isoformat()
+    with engine.begin() as connection:
+        for row_id in ("duplicate-a", "duplicate-b"):
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO evidence_records (
+                        id, entity_type, entity_id, category, value, provider,
+                        provider_record_id, state, retrieved_at, created_at
+                    ) VALUES (
+                        :id, 'player', 'player:1', 'injury', 'questionable',
+                        'feed', 'same-provider-record', 'verified', :now, :now
+                    )
+                    """
+                ),
+                {"id": row_id, "now": now},
+            )
+
+    with pytest.raises(RuntimeError, match="duplicate provider-record identity"):
+        command.upgrade(config, "head")
+
+    assert "uq_evidence_provider_record_scope" not in {
+        index["name"] for index in inspect(engine).get_indexes("evidence_records")
+    }
+    engine.dispose()
+    get_settings.cache_clear()

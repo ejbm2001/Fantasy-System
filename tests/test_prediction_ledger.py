@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import create_engine
@@ -113,7 +113,7 @@ def test_projection_metrics_are_correct_and_empty_is_not_zero_accuracy():
     metrics = projection_accuracy([(10, 12), (20, 17)])
     assert metrics["count"] == 2
     assert metrics["mae"] == 2
-    assert metrics["rmse"] == pytest.approx((4.5) ** 0.5)
+    assert metrics["rmse"] == pytest.approx((6.5) ** 0.5)
     assert projection_accuracy([]) == {"count": 0, "mae": None, "rmse": None}
 
 

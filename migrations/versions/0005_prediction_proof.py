@@ -74,7 +74,7 @@ def upgrade() -> None:
     elif dialect == "postgresql":
         op.execute(
             """
-            CREATE FUNCTION dna_reject_prediction_proof_mutation() RETURNS trigger AS $
+            CREATE FUNCTION dna_reject_prediction_proof_mutation() RETURNS trigger AS $dna$
             BEGIN
                 RAISE EXCEPTION 'prediction proof records are immutable';
             END;

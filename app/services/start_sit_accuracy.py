@@ -119,6 +119,17 @@ def record_start_sit_decision(
             "alternative_kickoff_at": alternative_kickoff_at.isoformat(),
         }
     )
+    existing = session.scalar(
+        select(StartSitDecisionRow).where(
+            StartSitDecisionRow.owner_id == owner_id,
+            StartSitDecisionRow.decision_key == decision_key,
+        )
+    )
+    if existing is not None:
+        if existing.decision_digest != digest:
+            raise ValueError("decision key is already bound to a different immutable snapshot")
+        return existing
+
     row = StartSitDecisionRow(
         id=str(uuid4()),
         owner_id=owner_id,

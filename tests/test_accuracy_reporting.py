@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.db.base import Base
 from app.db.models import PlayerCrosswalkRow
+from app.db.predictions import PredictionOutcomeRow
 from app.integrations.nflverse_results import WeeklyPlayerResult
 from app.services.accuracy_reports import projection_accuracy_report
 from app.services.prediction_ledger import record_prediction
@@ -81,9 +82,7 @@ def test_weekly_scoring_uses_crosswalk_and_only_ppr_predictions(session):
     assert count == 1
     assert ppr.predicted_value == 17.5
     assert custom.id != ppr.id
-    assert session.query(__import__(
-        "app.db.predictions", fromlist=["PredictionOutcomeRow"]
-    ).PredictionOutcomeRow).count() == 1
+    assert session.query(PredictionOutcomeRow).count() == 1
 
 
 def test_accuracy_report_is_tenant_scoped(session):

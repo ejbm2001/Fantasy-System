@@ -4,18 +4,30 @@ from fastapi import Depends, FastAPI, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.db.predictions import WaiverDecisionRow
 from app.db.repositories import get_league_profile
 from app.db.session import get_db_session
 from app.schemas.health import HealthResponse
 from app.schemas.identity import AuthenticatedUser
 from app.schemas.league import LeagueProfileResponse
 from app.schemas.start_sit import StartSitDecisionCreate, StartSitDecisionCreated
+from app.schemas.waiver import (
+    WaiverDecisionCreate,
+    WaiverDecisionCreated,
+    WaiverOutcomeCreate,
+    WaiverOutcomeCreated,
+)
 from app.services.accuracy_reports import (
     projection_accuracy_report,
     ranking_accuracy_report,
 )
 from app.services.auth import get_authenticated_user
 from app.services.data_integrity import INTEGRITY_POLICY_VERSION
+from app.services.waiver_accuracy import (
+    record_waiver_decision,
+    record_waiver_outcome,
+    waiver_accuracy_report,
+)
 from app.services.start_sit_accuracy import (
     record_start_sit_decision,
     start_sit_accuracy_report,
@@ -199,4 +211,100 @@ def read_start_sit_accuracy(
         week=week,
         season_type=season_type,
         league_id=league_id,
+    )
+
+
+
+@app.post(
+    "/v1/decisions/waiver",
+    response_model=WaiverDecisionCreated,
+    tags=["decisions"],
+)
+def create_waiver_decision(
+    payload: WaiverDecisionCreate,
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> WaiverDecisionCreated:
+    """Capture a tenant-bound add/drop recommendation before waiver processing."""
+    profile = get_league_profile(
+        session,
+        owner_id=user.user_id,
+        provider=payload.provider,
+        provider_league_id=payload.league_id,
+        season=payload.season,
+    )
+    if profile is None or profile.verification_state != "verified":
+        raise HTTPException(
+            status_code=409,
+            detail="A verified league truth profile is required before waiver capture",
+        )
+    if profile.configuration_hash != payload.league_configuration_hash:
+        raise HTTPException(
+            status_code=409,
+            detail="League configuration changed; refresh league truth before waiver capture",
+        )
+    try:
+        decision = record_waiver_decision(
+            session,
+            owner_id=user.user_id,
+            issued_at=datetime.now(UTC),
+            **payload.model_dump(exclude={"provider"}),
+        )
+        session.commit()
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return WaiverDecisionCreated(
+        decision_id=decision.id,
+        decision_digest=decision.decision_digest,
+        status="captured_pre_waiver_deadline",
+    )
+
+
+@app.post(
+    "/v1/decisions/waiver/{decision_id}/outcomes",
+    response_model=WaiverOutcomeCreated,
+    tags=["decisions"],
+)
+def create_waiver_outcome(
+    decision_id: str,
+    payload: WaiverOutcomeCreate,
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> WaiverOutcomeCreated:
+    """Record an acquisition result or immutable add/drop value at a horizon."""
+    decision = session.get(WaiverDecisionRow, decision_id)
+    if decision is None or decision.owner_id != user.user_id:
+        raise HTTPException(status_code=404, detail="Waiver decision not found")
+    try:
+        outcome = record_waiver_outcome(
+            session,
+            decision_id=decision_id,
+            scored_at=datetime.now(UTC),
+            **payload.model_dump(),
+        )
+        session.commit()
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return WaiverOutcomeCreated(outcome_id=outcome.id, status="recorded_immutable")
+
+
+@app.get("/v1/accuracy/waivers", tags=["accuracy"])
+def read_waiver_accuracy(
+    season: int = Query(ge=2000, le=2100),
+    week: int | None = Query(default=None, ge=1, le=22),
+    league_id: str | None = Query(default=None, min_length=1, max_length=160),
+    horizon_weeks: int | None = Query(default=None, ge=1, le=17),
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Return authenticated-tenant waiver acquisition and add/drop performance."""
+    return waiver_accuracy_report(
+        session,
+        owner_id=user.user_id,
+        season=season,
+        week=week,
+        league_id=league_id,
+        horizon_weeks=horizon_weeks,
     )

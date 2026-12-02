@@ -16,7 +16,12 @@ class StubClient:
 
     def get(self, url, *, timeout):
         self.requested_url = url
-        return self.response
+        return httpx.Response(
+            self.response.status_code,
+            headers=self.response.headers,
+            text=self.response.text,
+            request=httpx.Request("GET", url),
+        )
 
 
 def test_fetch_weekly_player_results_filters_week_and_records_provenance():

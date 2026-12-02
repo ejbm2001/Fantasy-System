@@ -133,7 +133,6 @@ def read_ranking_accuracy(
     )
 
 
-
 @app.post(
     "/v1/decisions/start-sit",
     response_model=StartSitDecisionCreated,
@@ -161,8 +160,7 @@ def create_start_sit_decision(
         raise HTTPException(
             status_code=409,
             detail=(
-                "League configuration changed; refresh league truth "
-                "before capturing this decision"
+                "League configuration changed; refresh league truth before capturing this decision"
             ),
         )
     try:

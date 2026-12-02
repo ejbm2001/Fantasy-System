@@ -172,6 +172,8 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
     payload = {
         "decision_key": "league-131831-week14-flex-v1",
         "league_id": "131831",
+        "league_configuration_hash": "b" * 64,
+        "league_truth_verified": True,
         "season": 2026,
         "week": 14,
         "season_type": "REG",
@@ -181,6 +183,8 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
         "alternative_player_id": "canonical-player-b",
         "recommended_position": "RB",
         "alternative_position": "WR",
+        "recommended_eligibility_verified": True,
+        "alternative_eligibility_verified": True,
         "recommended_projected_points": 18.5,
         "alternative_projected_points": 15.0,
         "confidence": 0.82,

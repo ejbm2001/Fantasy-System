@@ -31,6 +31,8 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
         "prediction_outcomes",
         "start_sit_decisions",
         "start_sit_decision_outcomes",
+        "waiver_decisions",
+        "waiver_decision_outcomes",
     }.issubset(tables)
     evidence_indexes = {index["name"]: index for index in inspector.get_indexes("evidence_records")}
     assert bool(evidence_indexes["uq_evidence_provider_record_scope"]["unique"])
@@ -110,6 +112,29 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
                     "WHERE id = 'start-sit-test'"
                 )
             )
+        connection.execute(
+            text(
+                """
+                INSERT INTO waiver_decisions (
+                    id, owner_id, decision_key, league_id, league_configuration_hash,
+                    season, week, add_player_id, drop_player_id, move_intent,
+                    short_term_weeks, model_version, add_projected_points,
+                    drop_projected_points, roster_snapshot, evidence_snapshot,
+                    decision_digest, issued_at, waiver_deadline_at
+                ) VALUES (
+                    'waiver-test', 'tenant-test', 'waiver-week14', 'league-test',
+                    'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+                    2026, 14, 'player-add', 'player-drop', 'temporary', 2,
+                    'test-model', 16.0, 7.0, '{}', '{}', 'digest',
+                    '2026-12-01T12:00:00+00:00', '2026-12-02T12:00:00+00:00'
+                )
+                """
+            )
+        )
+        with pytest.raises(DBAPIError, match="immutable"):
+            connection.execute(
+                text("UPDATE waiver_decisions SET add_projected_points = 999 WHERE id = 'waiver-test'")
+            )
         with pytest.raises(DBAPIError, match="immutable"):
             connection.execute(text("DELETE FROM prediction_outcomes WHERE id = 'outcome-test'"))
 
@@ -122,6 +147,8 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
     assert "prediction_outcomes" not in remaining
     assert "start_sit_decisions" not in remaining
     assert "start_sit_decision_outcomes" not in remaining
+    assert "waiver_decisions" not in remaining
+    assert "waiver_decision_outcomes" not in remaining
     engine.dispose()
     get_settings.cache_clear()
 

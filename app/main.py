@@ -27,7 +27,10 @@ from app.services.start_sit_accuracy import (
     record_start_sit_decision,
     start_sit_accuracy_report,
 )
-from app.services.oauth_token_vault import load_oauth_tokens\nfrom app.services.yahoo_api import YahooAPIError, fetch_yahoo_team_roster\nfrom app.services.yahoo_roster import parse_yahoo_roster_players\nfrom app.services.waiver_accuracy import (
+from app.services.oauth_token_vault import load_oauth_tokens
+from app.services.yahoo_api import YahooAPIError, fetch_yahoo_team_roster
+from app.services.yahoo_roster import parse_yahoo_roster_players
+from app.services.waiver_accuracy import (
     record_waiver_decision,
     record_waiver_outcome,
     waiver_accuracy_report,
@@ -118,7 +121,10 @@ def read_yahoo_team_roster(
     if profile is None:
         raise HTTPException(status_code=404, detail="Yahoo league profile not found")
     if not profile.provider_team_id:
-        raise HTTPException(status_code=409, detail="Yahoo team ID is missing from the league profile")
+        raise HTTPException(
+            status_code=409,
+            detail="Yahoo team ID is missing from the league profile",
+        )
 
     tokens = load_oauth_tokens(
         session,
@@ -152,7 +158,9 @@ def read_yahoo_team_roster(
             detail="Yahoo roster contains player IDs without canonical crosswalks",
         ) from exc
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail="Yahoo roster data failed validation") from exc
+        raise HTTPException(
+            status_code=422, detail="Yahoo roster data failed validation"
+        ) from exc
     except YahooAPIError as exc:
         raise HTTPException(status_code=502, detail="Yahoo roster request failed") from exc
 

@@ -130,6 +130,8 @@ def read_yahoo_team_roster(
         raise HTTPException(status_code=409, detail="Yahoo account is not connected")
     now = datetime.now(UTC)
     expires_at = tokens.get("expires_at")
+    if expires_at is not None and expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=UTC)
     if expires_at is not None and expires_at <= now:
         raise HTTPException(
             status_code=409,
@@ -154,7 +156,7 @@ def read_yahoo_team_roster(
     except YahooAPIError as exc:
         raise HTTPException(status_code=502, detail="Yahoo roster request failed") from exc
 
-    retrieved_at = now
+    retrieved_at = datetime.now(UTC)
     return {
         "provider": "yahoo",
         "league_id": profile.provider_league_id,

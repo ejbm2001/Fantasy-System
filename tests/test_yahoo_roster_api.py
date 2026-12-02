@@ -1,0 +1,184 @@
+from datetime import UTC, datetime, timedelta
+
+import jwt
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+
+from app.core.config import Settings
+from app.db.base import Base
+from app.db.models import NFLPlayerRow
+from app.db.repositories import store_league_profile
+from app.db.session import get_db_session
+from app.main import app
+from app.services import auth
+
+SECRET = "test-only-secret-that-is-at-least-32-characters-long"
+NOW = datetime(2026, 12, 1, 12, tzinfo=UTC)
+
+
+@pytest.fixture
+def database_session():
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        yield session
+    engine.dispose()
+
+
+@pytest.fixture
+def client(database_session, monkeypatch):
+    monkeypatch.setattr(
+        auth,
+        "get_settings",
+        lambda: Settings(jwt_secret=SECRET, jwt_issuer="dna-auth", jwt_audience="dna-api"),
+    )
+
+    def override_session():
+        yield database_session
+
+    app.dependency_overrides[get_db_session] = override_session
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+def make_token(subject: str) -> str:
+    now = datetime.now(UTC)
+    return jwt.encode(
+        {
+            "sub": subject,
+            "iss": "dna-auth",
+            "aud": "dna-api",
+            "iat": now,
+            "exp": now + timedelta(minutes=5),
+        },
+        SECRET,
+        algorithm="HS256",
+    )
+
+
+def seed_yahoo_profile(session: Session, owner: str = "alice") -> None:
+    session.add(
+        NFLPlayerRow(
+            canonical_player_id="nfl:player:1",
+            full_name="Canonical Receiver",
+            position="WR",
+            current_team="KC",
+            roster_status="active",
+            source_provider="nflverse",
+            source_record_id="nflverse:player:1",
+            retrieved_at=NOW,
+        )
+    )
+    from app.services.player_identity import register_player_crosswalk
+
+    register_player_crosswalk(
+        session,
+        provider="yahoo",
+        provider_player_id="yahoo-123",
+        canonical_player_id="nfl:player:1",
+    )
+    store_league_profile(
+        session,
+        owner_id=owner,
+        provider="yahoo",
+        provider_user_id="yahoo-user-1",
+        provider_league_id="131831",
+        provider_team_id="8",
+        season=2026,
+        configuration={"roster_positions": [{"position": "WR", "count": 2}]},
+        verification_state="imported_unverified",
+        retrieved_at=NOW,
+    )
+    session.commit()
+
+
+def test_yahoo_roster_api_uses_tenant_token_and_canonical_crosswalk(
+    client, database_session, monkeypatch
+):
+    from app import main
+
+    seed_yahoo_profile(database_session)
+    calls = []
+
+    monkeypatch.setattr(
+        main,
+        "load_oauth_tokens",
+        lambda session, **kwargs: {
+            "access_token": "tenant-private-token",
+            "expires_at": None,
+        },
+    )
+
+    def fake_fetch(token, league_key, team_id):
+        calls.append((token, league_key, team_id))
+        return {
+            "players": {
+                "player": [
+                    {
+                        "player_id": "yahoo-123",
+                        "name": {"full": "Different Yahoo Display Name"},
+                        "display_position": "WR",
+                        "eligible_positions": [{"position": "WR"}, {"position": "W/R/T"}],
+                    }
+                ]
+            }
+        }
+
+    monkeypatch.setattr(main, "fetch_yahoo_team_roster", fake_fetch)
+    response = client.get(
+        "/v1/leagues/yahoo/131831/roster?season=2026&game_key=470",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+
+    assert response.status_code == 200
+    assert calls == [("tenant-private-token", "470.l.131831", "8")]
+    body = response.json()
+    assert body["roster_identity_state"] == "canonical_crosswalk_resolved"
+    assert body["eligibility_state"] == "provider_observed_unverified"
+    assert body["players"][0]["canonical_player_id"] == "nfl:player:1"
+    assert body["players"][0]["eligible_positions"] == ["WR", "W/R/T"]
+
+
+def test_yahoo_roster_api_requires_authenticated_tenant_connection(
+    client, database_session, monkeypatch
+):
+    from app import main
+
+    seed_yahoo_profile(database_session)
+    monkeypatch.setattr(main, "load_oauth_tokens", lambda session, **kwargs: None)
+    response = client.get(
+        "/v1/leagues/yahoo/131831/roster?season=2026&game_key=470",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Yahoo account is not connected"
+
+
+def test_yahoo_roster_api_does_not_disclose_another_tenants_league(
+    client, database_session, monkeypatch
+):
+    from app import main
+
+    seed_yahoo_profile(database_session, owner="bob")
+    monkeypatch.setattr(
+        main,
+        "load_oauth_tokens",
+        lambda session, **kwargs: pytest.fail("cross-tenant token lookup must not occur"),
+    )
+    response = client.get(
+        "/v1/leagues/yahoo/131831/roster?season=2026&game_key=470",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+    assert response.status_code == 404
+
+
+def test_yahoo_roster_api_requires_authentication(client):
+    response = client.get("/v1/leagues/yahoo/131831/roster?season=2026&game_key=470")
+    assert response.status_code == 401

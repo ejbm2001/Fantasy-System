@@ -1,7 +1,11 @@
 import httpx
 import pytest
 
-from app.services.yahoo_api import YahooAPIError, fetch_yahoo_league
+from app.services.yahoo_api import (
+    YahooAPIError,
+    fetch_yahoo_league,
+    fetch_yahoo_team_roster,
+)
 
 
 def test_fetch_yahoo_league_uses_fixed_host_and_bearer_auth():
@@ -75,3 +79,30 @@ def test_rejects_redirects_and_invalid_request_limits():
         )
     with pytest.raises(ValueError, match="timeout"):
         fetch_yahoo_league("token", "470.l.131831", timeout_seconds=30)
+
+
+def test_fetch_yahoo_team_roster_uses_fixed_host_and_team_key():
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(200, json={"fantasy_content": {"team": []}})
+
+    payload = fetch_yahoo_team_roster(
+        "opaque-token",
+        "470.l.131831",
+        "8",
+        transport=httpx.MockTransport(handler),
+    )
+
+    assert "fantasy_content" in payload
+    assert requests[0].url.host == "fantasysports.yahooapis.com"
+    assert requests[0].method == "GET"
+    assert requests[0].headers["Authorization"] == "Bearer opaque-token"
+    assert requests[0].url.path.endswith("/team/470.l.131831.t.8/roster/players")
+
+
+@pytest.mark.parametrize("team_id", ["", "8.t.9", "team-8", "../8"])
+def test_fetch_yahoo_team_roster_rejects_invalid_team_ids(team_id):
+    with pytest.raises(ValueError, match="team ID"):
+        fetch_yahoo_team_roster("token", "470.l.131831", team_id)

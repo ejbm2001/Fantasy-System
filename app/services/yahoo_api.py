@@ -85,3 +85,69 @@ def fetch_yahoo_league(
                 status_code = exc.response.status_code
                 raise YahooAPIError(f"Yahoo request failed with HTTP {status_code}") from exc
     raise YahooAPIError("Yahoo request failed after bounded retries") from last_error
+
+
+def fetch_yahoo_team_roster(
+    access_token: str,
+    league_key: str,
+    team_id: str,
+    *,
+    timeout_seconds: float = 8.0,
+    max_attempts: int = 3,
+    transport: httpx.BaseTransport | None = None,
+    sleep=time.sleep,
+) -> dict[str, Any]:
+    """Fetch one team's roster through a fixed Yahoo HTTPS endpoint (GET only)."""
+    if not access_token.strip():
+        raise ValueError("Yahoo access token is required")
+    if not 0 < timeout_seconds <= 20:
+        raise ValueError("Yahoo request timeout must be greater than zero and at most 20s")
+    if not 1 <= max_attempts <= 3:
+        raise ValueError("Yahoo request attempts must be between 1 and 3")
+    safe_league_key = _validate_league_key(league_key)
+    safe_team_id = team_id.strip()
+    if not safe_team_id.isdigit():
+        raise ValueError("Yahoo team ID must be numeric")
+    team_key = f"{safe_league_key}.t.{safe_team_id}"
+    url = f"{YAHOO_FANTASY_API}/team/{team_key}/roster/players"
+    headers = {
+        "Authorization": f"Bearer {access_token}",
+        "Accept": "application/json",
+        "User-Agent": "DNA-Fantasy/0.1 read-only",
+    }
+    last_error: Exception | None = None
+    with httpx.Client(
+        timeout=timeout_seconds,
+        transport=transport,
+        follow_redirects=False,
+    ) as client:
+        for attempt in range(max_attempts):
+            try:
+                response = client.get(url, headers=headers)
+                if response.status_code in _RETRYABLE_STATUS:
+                    if attempt + 1 < max_attempts:
+                        retry_after = response.headers.get("Retry-After", "")
+                        try:
+                            delay = min(max(float(retry_after), 0.0), 2.0)
+                        except ValueError:
+                            delay = min(0.25 * (2**attempt), 1.0)
+                        sleep(delay)
+                        continue
+                response.raise_for_status()
+                try:
+                    payload = response.json()
+                except ValueError as exc:
+                    raise YahooAPIError("Yahoo returned a non-JSON response") from exc
+                if not isinstance(payload, dict):
+                    raise YahooAPIError("Yahoo returned an unexpected response shape")
+                return payload
+            except (httpx.TimeoutException, httpx.NetworkError) as exc:
+                last_error = exc
+                if attempt + 1 < max_attempts:
+                    sleep(min(0.25 * (2**attempt), 1.0))
+                    continue
+                break
+            except httpx.HTTPStatusError as exc:
+                status_code = exc.response.status_code
+                raise YahooAPIError(f"Yahoo request failed with HTTP {status_code}") from exc
+    raise YahooAPIError("Yahoo request failed after bounded retries") from last_error

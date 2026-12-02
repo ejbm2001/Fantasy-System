@@ -1,14 +1,40 @@
+from datetime import UTC, datetime
+
 from fastapi import Depends, FastAPI, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.db.predictions import WaiverDecisionRow
 from app.db.repositories import get_league_profile
 from app.db.session import get_db_session
 from app.schemas.health import HealthResponse
 from app.schemas.identity import AuthenticatedUser
 from app.schemas.league import LeagueProfileResponse
+from app.schemas.start_sit import StartSitDecisionCreate, StartSitDecisionCreated
+from app.schemas.waiver import (
+    WaiverDecisionCreate,
+    WaiverDecisionCreated,
+    WaiverOutcomeCreate,
+    WaiverOutcomeCreated,
+)
+from app.services.accuracy_reports import (
+    projection_accuracy_report,
+    ranking_accuracy_report,
+)
 from app.services.auth import get_authenticated_user
 from app.services.data_integrity import INTEGRITY_POLICY_VERSION
+from app.services.oauth_token_vault import load_oauth_tokens
+from app.services.start_sit_accuracy import (
+    record_start_sit_decision,
+    start_sit_accuracy_report,
+)
+from app.services.waiver_accuracy import (
+    record_waiver_decision,
+    record_waiver_outcome,
+    waiver_accuracy_report,
+)
+from app.services.yahoo_api import YahooAPIError, fetch_yahoo_team_roster
+from app.services.yahoo_roster import parse_yahoo_roster_players
 
 settings = get_settings()
 app = FastAPI(
@@ -73,4 +99,286 @@ def read_league_profile(
         configuration_hash=profile.configuration_hash,
         verification_state=profile.verification_state,
         retrieved_at=profile.retrieved_at,
+    )
+
+
+@app.get("/v1/leagues/yahoo/{league_id}/roster", tags=["leagues"])
+def read_yahoo_team_roster(
+    league_id: str,
+    game_key: str = Query(min_length=1, max_length=12),
+    season: int = Query(ge=2000, le=2100),
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Read the authenticated tenant's Yahoo roster using its encrypted OAuth token."""
+    profile = get_league_profile(
+        session,
+        owner_id=user.user_id,
+        provider="yahoo",
+        provider_league_id=league_id,
+        season=season,
+    )
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Yahoo league profile not found")
+    if not profile.provider_team_id:
+        raise HTTPException(
+            status_code=409,
+            detail="Yahoo team ID is missing from the league profile",
+        )
+
+    tokens = load_oauth_tokens(
+        session,
+        owner_id=user.user_id,
+        provider="yahoo",
+        provider_user_id=profile.provider_user_id,
+    )
+    if tokens is None:
+        raise HTTPException(status_code=409, detail="Yahoo account is not connected")
+    now = datetime.now(UTC)
+    expires_at = tokens.get("expires_at")
+    if expires_at is not None and expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=UTC)
+    if expires_at is not None and expires_at <= now:
+        raise HTTPException(
+            status_code=409,
+            detail="Yahoo access token has expired; reconnect the account before importing",
+        )
+
+    league_key = f"{game_key}.l.{league_id}"
+    try:
+        provider_payload = fetch_yahoo_team_roster(
+            tokens["access_token"],
+            league_key,
+            profile.provider_team_id,
+        )
+        players = parse_yahoo_roster_players(session, provider_payload)
+    except LookupError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail="Yahoo roster contains player IDs without canonical crosswalks",
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Yahoo roster data failed validation") from exc
+    except YahooAPIError as exc:
+        raise HTTPException(status_code=502, detail="Yahoo roster request failed") from exc
+
+    retrieved_at = datetime.now(UTC)
+    return {
+        "provider": "yahoo",
+        "league_id": profile.provider_league_id,
+        "team_id": profile.provider_team_id,
+        "retrieved_at": retrieved_at,
+        "roster_identity_state": "canonical_crosswalk_resolved",
+        "eligibility_state": "provider_observed_unverified",
+        "players": [player.model_dump() for player in players],
+    }
+
+
+@app.get("/v1/accuracy/projections", tags=["accuracy"])
+def read_projection_accuracy(
+    season: int = Query(ge=2000, le=2100),
+    week: int | None = Query(default=None, ge=1, le=22),
+    season_type: str = Query(default="REG", pattern="^(REG|POST)$"),
+    league_id: str | None = Query(default=None, min_length=1, max_length=160),
+    position: str | None = Query(default=None, min_length=1, max_length=8),
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Return only the authenticated user's scored projection accuracy."""
+    return projection_accuracy_report(
+        session,
+        owner_id=user.user_id,
+        season=season,
+        week=week,
+        season_type=season_type,
+        league_id=league_id,
+        position=position,
+    )
+
+
+@app.get("/v1/accuracy/rankings", tags=["accuracy"])
+def read_ranking_accuracy(
+    season: int = Query(ge=2000, le=2100),
+    week: int | None = Query(default=None, ge=1, le=22),
+    season_type: str = Query(default="REG", pattern="^(REG|POST)$"),
+    league_id: str | None = Query(default=None, min_length=1, max_length=160),
+    position: str | None = Query(default=None, min_length=1, max_length=8),
+    top_k: int = Query(default=5, ge=1, le=25),
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Return authenticated-tenant ranking correlation and top-k hit rate."""
+    return ranking_accuracy_report(
+        session,
+        owner_id=user.user_id,
+        season=season,
+        week=week,
+        season_type=season_type,
+        league_id=league_id,
+        position=position,
+        top_k=top_k,
+    )
+
+
+@app.post(
+    "/v1/decisions/start-sit",
+    response_model=StartSitDecisionCreated,
+    tags=["decisions"],
+)
+def create_start_sit_decision(
+    payload: StartSitDecisionCreate,
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> StartSitDecisionCreated:
+    """Capture the recommendation and eligible alternative before lineup lock."""
+    profile = get_league_profile(
+        session,
+        owner_id=user.user_id,
+        provider=payload.provider,
+        provider_league_id=payload.league_id,
+        season=payload.season,
+    )
+    if profile is None or profile.verification_state != "verified":
+        raise HTTPException(
+            status_code=409,
+            detail="A verified league truth profile is required before start/sit capture",
+        )
+    if profile.configuration_hash != payload.league_configuration_hash:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "League configuration changed; refresh league truth before capturing this decision"
+            ),
+        )
+    try:
+        decision = record_start_sit_decision(
+            session,
+            owner_id=user.user_id,
+            issued_at=datetime.now(UTC),
+            league_truth_verified=True,
+            **payload.model_dump(exclude={"provider"}),
+        )
+        session.commit()
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return StartSitDecisionCreated(
+        decision_id=decision.id,
+        decision_digest=decision.decision_digest,
+        status="captured_pre_kickoff",
+    )
+
+
+@app.get("/v1/accuracy/start-sit", tags=["accuracy"])
+def read_start_sit_accuracy(
+    season: int = Query(ge=2000, le=2100),
+    week: int | None = Query(default=None, ge=1, le=22),
+    season_type: str = Query(default="REG", pattern="^(REG|POST)$"),
+    league_id: str | None = Query(default=None, min_length=1, max_length=160),
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Return paired start/sit decision accuracy for the authenticated tenant."""
+    return start_sit_accuracy_report(
+        session,
+        owner_id=user.user_id,
+        season=season,
+        week=week,
+        season_type=season_type,
+        league_id=league_id,
+    )
+
+
+@app.post(
+    "/v1/decisions/waiver",
+    response_model=WaiverDecisionCreated,
+    tags=["decisions"],
+)
+def create_waiver_decision(
+    payload: WaiverDecisionCreate,
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> WaiverDecisionCreated:
+    """Capture a tenant-bound add/drop recommendation before waiver processing."""
+    profile = get_league_profile(
+        session,
+        owner_id=user.user_id,
+        provider=payload.provider,
+        provider_league_id=payload.league_id,
+        season=payload.season,
+    )
+    if profile is None or profile.verification_state != "verified":
+        raise HTTPException(
+            status_code=409,
+            detail="A verified league truth profile is required before waiver capture",
+        )
+    if profile.configuration_hash != payload.league_configuration_hash:
+        raise HTTPException(
+            status_code=409,
+            detail="League configuration changed; refresh league truth before waiver capture",
+        )
+    try:
+        decision = record_waiver_decision(
+            session,
+            owner_id=user.user_id,
+            issued_at=datetime.now(UTC),
+            **payload.model_dump(exclude={"provider"}),
+        )
+        session.commit()
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return WaiverDecisionCreated(
+        decision_id=decision.id,
+        decision_digest=decision.decision_digest,
+        status="captured_pre_waiver_deadline",
+    )
+
+
+@app.post(
+    "/v1/decisions/waiver/{decision_id}/outcomes",
+    response_model=WaiverOutcomeCreated,
+    tags=["decisions"],
+)
+def create_waiver_outcome(
+    decision_id: str,
+    payload: WaiverOutcomeCreate,
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> WaiverOutcomeCreated:
+    """Record an acquisition result or immutable add/drop value at a horizon."""
+    decision = session.get(WaiverDecisionRow, decision_id)
+    if decision is None or decision.owner_id != user.user_id:
+        raise HTTPException(status_code=404, detail="Waiver decision not found")
+    try:
+        outcome = record_waiver_outcome(
+            session,
+            decision_id=decision_id,
+            scored_at=datetime.now(UTC),
+            **payload.model_dump(),
+        )
+        session.commit()
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return WaiverOutcomeCreated(outcome_id=outcome.id, status="recorded_immutable")
+
+
+@app.get("/v1/accuracy/waivers", tags=["accuracy"])
+def read_waiver_accuracy(
+    season: int = Query(ge=2000, le=2100),
+    week: int | None = Query(default=None, ge=1, le=22),
+    league_id: str | None = Query(default=None, min_length=1, max_length=160),
+    horizon_weeks: int | None = Query(default=None, ge=1, le=17),
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Return authenticated-tenant waiver acquisition and add/drop performance."""
+    return waiver_accuracy_report(
+        session,
+        owner_id=user.user_id,
+        season=season,
+        week=week,
+        league_id=league_id,
+        horizon_weeks=horizon_weeks,
     )

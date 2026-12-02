@@ -1,3 +1,4 @@
+import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, inspect
@@ -26,6 +27,12 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
         "nfl_players",
         "league_profiles",
         "oauth_states",
+        "prediction_records",
+        "prediction_outcomes",
+        "start_sit_decisions",
+        "start_sit_decision_outcomes",
+        "waiver_decisions",
+        "waiver_decision_outcomes",
     }.issubset(tables)
     evidence_indexes = {index["name"]: index for index in inspector.get_indexes("evidence_records")}
     assert bool(evidence_indexes["uq_evidence_provider_record_scope"]["unique"])
@@ -37,11 +44,114 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
         "category",
     ]
 
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                """
+                INSERT INTO prediction_records (
+                    id, owner_id, prediction_key, season, week, subject_type,
+                    subject_id, prediction_type, predicted_value, model_version,
+                    evidence_snapshot, prediction_digest, issued_at, lock_at, kickoff_at
+                ) VALUES (
+                    'prediction-test', 'tenant-test', 'test-key', 2026, 14, 'player',
+                    'player-test', 'projection', 12.5, 'test-model',
+                    '{}', 'digest', '2026-12-01T12:00:00+00:00',
+                    '2026-12-06T13:00:00+00:00', '2026-12-06T13:05:00+00:00'
+                )
+                """
+            )
+        )
+        connection.execute(
+            text("""
+                INSERT INTO prediction_outcomes (
+                    id, prediction_id, actual_value, actual_source, source_record_id,
+                    retrieved_at, scored_at
+                ) VALUES (
+                    'outcome-test', 'prediction-test', 14.0, 'test-feed', 'test-record',
+                    '2026-12-10T12:00:00+00:00', '2026-12-10T12:05:00+00:00'
+                )
+            """)
+        )
+        connection.execute(
+            text(
+                """
+                INSERT INTO start_sit_decisions (
+                    id, owner_id, decision_key, league_id, league_configuration_hash,
+                    league_truth_verified, season, week, season_type, lineup_slot, scoring_format,
+                    recommended_player_id, alternative_player_id, recommended_eligibility_verified,
+                    alternative_eligibility_verified, recommended_projected_points,
+                    alternative_projected_points, model_version,
+                    roster_snapshot, evidence_snapshot, decision_digest, issued_at, lock_at,
+                    recommended_kickoff_at, alternative_kickoff_at
+                ) VALUES (
+                    'start-sit-test', 'tenant-test', 'week14-flex', 'league-test',
+                    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+                    1, 2026, 14, 'REG', 'FLEX', 'ppr', 'player-a', 'player-b', 1, 1,
+                    15.0, 12.0, 'test-model',
+                    '{}', '{}', 'digest', '2026-12-01T12:00:00+00:00',
+                    '2026-12-06T13:00:00+00:00', '2026-12-06T13:05:00+00:00',
+                    '2026-12-06T16:25:00+00:00'
+                )
+                """
+            )
+        )
+        with pytest.raises(DBAPIError, match="immutable"):
+            connection.execute(
+                text(
+                    "UPDATE prediction_records SET predicted_value = 999 "
+                    "WHERE id = 'prediction-test'"
+                )
+            )
+        with pytest.raises(DBAPIError, match="immutable"):
+            connection.execute(
+                text(
+                    "UPDATE start_sit_decisions SET recommended_projected_points = 999 "
+                    "WHERE id = 'start-sit-test'"
+                )
+            )
+        connection.execute(
+            text(
+                """
+                INSERT INTO waiver_decisions (
+                    id, owner_id, decision_key, league_id, league_configuration_hash,
+                    season, week, add_player_id, drop_player_id, move_intent,
+                    short_term_weeks, model_version, add_projected_points,
+                    drop_projected_points, roster_snapshot, evidence_snapshot,
+                    decision_digest, issued_at, waiver_deadline_at
+                ) VALUES (
+                    'waiver-test', 'tenant-test', 'waiver-week14', 'league-test',
+                    'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+                    2026, 14, 'player-add', 'player-drop', 'temporary', 2,
+                    'test-model', 16.0, 7.0, '{}', '{}', 'digest',
+                    '2026-12-01T12:00:00+00:00', '2026-12-02T12:00:00+00:00'
+                )
+                """
+            )
+        )
+        with pytest.raises(DBAPIError, match="immutable"):
+            connection.execute(
+                text(
+                    "UPDATE waiver_decisions SET add_projected_points = 999 "
+                    "WHERE id = 'waiver-test'"
+                )
+            )
+        with pytest.raises(DBAPIError, match="immutable"):
+            connection.execute(text("DELETE FROM prediction_outcomes WHERE id = 'outcome-test'"))
+
     command.downgrade(config, "base")
     remaining = set(inspect(engine).get_table_names())
     assert "evidence_records" not in remaining
     assert "league_profiles" not in remaining
     assert "oauth_states" not in remaining
+    assert "prediction_records" not in remaining
+    assert "prediction_outcomes" not in remaining
+    assert "start_sit_decisions" not in remaining
+    assert "start_sit_decision_outcomes" not in remaining
+    assert "waiver_decisions" not in remaining
+    assert "waiver_decision_outcomes" not in remaining
     engine.dispose()
     get_settings.cache_clear()
 

@@ -29,6 +29,7 @@ class PredictionRow(Base):
     league_id: Mapped[str | None] = mapped_column(String(160))
     season: Mapped[int] = mapped_column(nullable=False)
     week: Mapped[int] = mapped_column(nullable=False)
+    season_type: Mapped[str] = mapped_column(String(8), nullable=False, default="REG")
     subject_type: Mapped[str] = mapped_column(String(24), nullable=False)
     subject_id: Mapped[str] = mapped_column(String(160), nullable=False)
     position: Mapped[str | None] = mapped_column(String(8))

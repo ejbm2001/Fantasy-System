@@ -15,9 +15,7 @@ from app.integrations.nflverse_results import WeeklyPlayerResult
 from app.services.prediction_ledger import record_outcome
 
 
-def _matches_existing_outcome(
-    outcome: PredictionOutcomeRow, result: WeeklyPlayerResult
-) -> bool:
+def _matches_existing_outcome(outcome: PredictionOutcomeRow, result: WeeklyPlayerResult) -> bool:
     """Only treat a retry as idempotent when its source identity and value are unchanged."""
     return (
         outcome.actual_value == result.fantasy_points_ppr

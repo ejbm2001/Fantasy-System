@@ -15,11 +15,11 @@ from app.services.accuracy_reports import (
     ranking_accuracy_report,
 )
 from app.services.auth import get_authenticated_user
+from app.services.data_integrity import INTEGRITY_POLICY_VERSION
 from app.services.start_sit_accuracy import (
     record_start_sit_decision,
     start_sit_accuracy_report,
 )
-from app.services.data_integrity import INTEGRITY_POLICY_VERSION
 
 settings = get_settings()
 app = FastAPI(
@@ -160,7 +160,10 @@ def create_start_sit_decision(
     if profile.configuration_hash != payload.league_configuration_hash:
         raise HTTPException(
             status_code=409,
-            detail="League configuration changed; refresh league truth before capturing this decision",
+            detail=(
+                "League configuration changed; refresh league truth "
+                "before capturing this decision"
+            ),
         )
     try:
         decision = record_start_sit_decision(

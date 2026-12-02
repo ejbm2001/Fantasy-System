@@ -13,6 +13,7 @@ from app.db.models import PlayerCrosswalkRow
 from app.db.predictions import PredictionOutcomeRow, PredictionRow
 from app.integrations.nflverse_results import WeeklyPlayerResult
 from app.services.prediction_ledger import record_outcome
+from app.services.start_sit_accuracy import score_finalized_start_sit_decisions
 
 
 def _matches_existing_outcome(outcome: PredictionOutcomeRow, result: WeeklyPlayerResult) -> bool:
@@ -46,8 +47,9 @@ def score_finalized_player_week(
     scoring_time = scored_at or datetime.now(UTC)
     if scoring_time.tzinfo is None or scoring_time.utcoffset() is None:
         raise ValueError("scored_at must include a timezone")
+    result_rows = list(results)
     count = 0
-    for result in results:
+    for result in result_rows:
         canonical_id = session.scalar(
             select(PlayerCrosswalkRow.canonical_player_id).where(
                 PlayerCrosswalkRow.provider == "nflverse",
@@ -108,4 +110,14 @@ def score_finalized_player_week(
                     raise
                 continue
             count += 1
+
+    # Score paired start/sit counterfactuals only after both players have verified
+    # final PPR results. This is a separate metric from projection accuracy.
+    score_finalized_start_sit_decisions(
+        session,
+        result_rows,
+        owner_id=owner_id,
+        confirmed_final=confirmed_final,
+        scored_at=scoring_time,
+    )
     return count

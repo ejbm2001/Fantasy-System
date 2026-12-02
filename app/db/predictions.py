@@ -138,7 +138,6 @@ class StartSitDecisionOutcomeRow(Base):
     scored_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
-
 class WaiverDecisionRow(Base):
     """Immutable pre-deadline waiver add/drop recommendation and roster context."""
 

@@ -231,3 +231,110 @@ def test_start_sit_capture_requires_authentication(client):
 def test_start_sit_accuracy_endpoint_requires_authentication(client):
     response = client.get("/v1/accuracy/start-sit?season=2026")
     assert response.status_code == 401
+
+
+
+def test_waiver_decision_capture_is_authenticated_tenant_scoped_and_requires_verified_truth(
+    client, database_session
+):
+    payload = {
+        "decision_key": "league-131831-week14-add-rb-v1",
+        "provider": "yahoo",
+        "league_id": "131831",
+        "league_configuration_hash": "c" * 64,
+        "season": 2026,
+        "week": 14,
+        "add_player_id": "canonical-add",
+        "drop_player_id": "canonical-drop",
+        "waiver_priority": 1,
+        "move_intent": "temporary",
+        "short_term_weeks": 2,
+        "model_version": "dna-waiver-test",
+        "add_projected_points": 14.5,
+        "drop_projected_points": 6.0,
+        "roster_snapshot": {"bench": ["canonical-drop"]},
+        "evidence_snapshot": {"role": "verified"},
+        "waiver_deadline_at": "2026-12-06T12:00:00Z",
+    }
+    headers = {"Authorization": f"Bearer {make_token('alice')}"}
+    blocked = client.post("/v1/decisions/waiver", json=payload, headers=headers)
+    assert blocked.status_code == 409
+
+    database_session.add(
+        LeagueProfileRow(
+            owner_id="alice",
+            provider="yahoo",
+            provider_user_id="yahoo-user-alice",
+            provider_league_id="131831",
+            provider_team_id="8",
+            season=2026,
+            configuration={"roster": {"RB": 2}, "scoring": {"format": "ppr"}},
+            configuration_hash="c" * 64,
+            verification_state="verified",
+            retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
+        )
+    )
+    database_session.flush()
+    response = client.post("/v1/decisions/waiver", json=payload, headers=headers)
+    assert response.status_code == 200
+    assert response.json()["status"] == "captured_pre_waiver_deadline"
+    assert len(response.json()["decision_digest"]) == 64
+    from app.db.predictions import WaiverDecisionRow
+
+    stored = database_session.query(WaiverDecisionRow).one()
+    assert stored.owner_id == "alice"
+    assert stored.league_id == "131831"
+
+
+def test_waiver_decision_capture_requires_authentication(client):
+    response = client.post("/v1/decisions/waiver", json={})
+    assert response.status_code == 401
+
+
+def test_waiver_accuracy_endpoint_is_authenticated_and_tenant_scoped(client, database_session):
+    response = client.get(
+        "/v1/accuracy/waivers?season=2026&league_id=131831",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+    assert response.status_code == 200
+    assert response.json()["owner_id"] == "alice"
+    assert response.json()["decisions"] == 0
+
+
+def test_waiver_outcome_endpoint_cannot_access_another_tenant(client, database_session):
+    from app.db.predictions import WaiverDecisionRow
+
+    decision = WaiverDecisionRow(
+        owner_id="bob",
+        decision_key="bob-week14",
+        league_id="league-b",
+        league_configuration_hash="d" * 64,
+        season=2026,
+        week=14,
+        add_player_id="add",
+        drop_player_id="drop",
+        move_intent="temporary",
+        short_term_weeks=1,
+        model_version="test",
+        add_projected_points=10,
+        drop_projected_points=5,
+        roster_snapshot={},
+        evidence_snapshot={},
+        decision_digest="e" * 64,
+        issued_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
+        waiver_deadline_at=datetime(2026, 12, 6, 12, tzinfo=UTC),
+    )
+    database_session.add(decision)
+    database_session.flush()
+    response = client.post(
+        f"/v1/decisions/waiver/{decision.id}/outcomes",
+        json={
+            "acquisition_status": "not_acquired",
+            "acquisition_source": "yahoo",
+            "acquisition_record_id": "claim",
+            "horizon_weeks": 1,
+            "retrieved_at": "2026-12-07T12:00:00Z",
+        },
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+    assert response.status_code == 404

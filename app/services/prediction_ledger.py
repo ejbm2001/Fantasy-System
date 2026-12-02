@@ -6,7 +6,7 @@ import hashlib
 import json
 import math
 from collections.abc import Iterable, Mapping
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from sqlalchemy import select
@@ -140,7 +140,14 @@ def record_outcome(
     prediction = session.get(PredictionRow, prediction_id)
     if prediction is None:
         raise ValueError("prediction does not exist")
-    if retrieved_at < prediction.kickoff_at:
+    # SQLite drops timezone metadata for DateTime columns. Treat naive values
+    # loaded from this database as UTC before comparing with aware provider times.
+    kickoff_at = prediction.kickoff_at
+    if kickoff_at.tzinfo is None or kickoff_at.utcoffset() is None:
+        kickoff_at = kickoff_at.replace(tzinfo=UTC)
+    else:
+        kickoff_at = kickoff_at.astimezone(UTC)
+    if retrieved_at.astimezone(UTC) < kickoff_at:
         raise ValueError("actual result cannot be retrieved before kickoff")
     if scored_at < retrieved_at:
         raise ValueError("scored_at cannot precede retrieved_at")

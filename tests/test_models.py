@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import create_engine
@@ -15,7 +15,7 @@ def _league(provider_league_id: str, season: int, name: str) -> League:
         display_name=name,
         season=season,
         source="provider-api",
-        retrieved_at=datetime.now(timezone.utc),
+        retrieved_at=datetime.now(UTC),
         verification_status="verified",
     )
 
@@ -50,7 +50,7 @@ def test_scoring_rules_are_scoped_to_league_and_stat():
         second = _league("league-2", 2026, "Second")
         session.add_all([first, second])
         session.flush()
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         session.add_all(
             [
                 ScoringRule(

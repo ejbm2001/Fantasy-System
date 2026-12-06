@@ -24,6 +24,7 @@ from app.services.accuracy_reports import (
 from app.services.auth import get_authenticated_user
 from app.services.data_integrity import INTEGRITY_POLICY_VERSION
 from app.services.oauth_token_vault import load_oauth_tokens
+from app.services.recommendation_explanation import build_recommendation_explanation
 from app.services.start_sit_accuracy import (
     record_start_sit_decision,
     start_sit_accuracy_report,
@@ -250,13 +251,23 @@ def create_start_sit_decision(
                 "League configuration changed; refresh league truth before capturing this decision"
             ),
         )
+    if payload.explanation.recommendation_type != "start_sit":
+        raise HTTPException(status_code=422, detail="start/sit capture requires a start_sit explanation")
+    explanation_report = build_recommendation_explanation(payload.explanation)
+    if explanation_report["decision_status"] != "ready_for_human_review":
+        raise HTTPException(status_code=422, detail={"message": "Recommendation explanation is incomplete", "missing_categories": explanation_report["coverage"]["missing_categories"]})
     try:
+        decision_payload = payload.model_dump(exclude={"provider", "explanation", "evidence_snapshot"})
+        decision_payload["evidence_snapshot"] = {
+            **payload.evidence_snapshot,
+            "recommendation_explanation": explanation_report,
+        }
         decision = record_start_sit_decision(
             session,
             owner_id=user.user_id,
             issued_at=datetime.now(UTC),
             league_truth_verified=True,
-            **payload.model_dump(exclude={"provider"}),
+            **decision_payload,
         )
         session.commit()
     except ValueError as exc:
@@ -266,6 +277,7 @@ def create_start_sit_decision(
         decision_id=decision.id,
         decision_digest=decision.decision_digest,
         status="captured_pre_kickoff",
+        explanation_report=explanation_report,
     )
 
 
@@ -317,12 +329,22 @@ def create_waiver_decision(
             status_code=409,
             detail="League configuration changed; refresh league truth before waiver capture",
         )
+    if payload.explanation.recommendation_type != "waiver":
+        raise HTTPException(status_code=422, detail="waiver capture requires a waiver explanation")
+    explanation_report = build_recommendation_explanation(payload.explanation)
+    if explanation_report["decision_status"] != "ready_for_human_review":
+        raise HTTPException(status_code=422, detail={"message": "Recommendation explanation is incomplete", "missing_categories": explanation_report["coverage"]["missing_categories"]})
     try:
+        decision_payload = payload.model_dump(exclude={"provider", "explanation", "evidence_snapshot"})
+        decision_payload["evidence_snapshot"] = {
+            **payload.evidence_snapshot,
+            "recommendation_explanation": explanation_report,
+        }
         decision = record_waiver_decision(
             session,
             owner_id=user.user_id,
             issued_at=datetime.now(UTC),
-            **payload.model_dump(exclude={"provider"}),
+            **decision_payload,
         )
         session.commit()
     except ValueError as exc:
@@ -332,6 +354,7 @@ def create_waiver_decision(
         decision_id=decision.id,
         decision_digest=decision.decision_digest,
         status="captured_pre_waiver_deadline",
+        explanation_report=explanation_report,
     )
 
 

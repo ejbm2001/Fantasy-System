@@ -149,3 +149,12 @@ def test_stale_weather_evidence_blocks_ready_status():
     report = build_recommendation_explanation(payload, now=checked_at)
     assert report["decision_status"] == "incomplete_evidence"
     assert "weather" in report["coverage"]["stale_categories"]
+
+
+def test_recommendation_requires_at_least_one_evidence_backed_advantage():
+    raw = explanation_payload()
+    for item in raw["evidence"]:
+        if item["impact"] == "advantage":
+            item["impact"] = "neutral"
+    with pytest.raises(ValidationError, match="at least one evidence-backed advantage"):
+        RecommendationExplanationInput.model_validate(raw)

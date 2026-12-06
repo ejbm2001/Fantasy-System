@@ -1,0 +1,89 @@
+import unittest
+
+from dna.intelligence import (
+    Alternative,
+    Evidence,
+    Recommendation,
+    build_decision_report,
+)
+
+
+def complete_evidence():
+    return (
+        Evidence("player_usage", "Projected routes and snaps are stable.", "advantage", "projected", confidence=0.78),
+        Evidence("opponent_defense", "Opponent has allowed above-average production to this position.", "advantage", "verified", source="Opponent matchup feed", observed_at="2026-12-06T12:00:00Z"),
+        Evidence("offense_availability", "Starting quarterback is listed as active.", "advantage", "verified", source="Official inactive report", observed_at="2026-12-06T17:00:00Z"),
+        Evidence("defense_availability", "Opponent starting cornerback status is not confirmed.", "neutral", "unknown"),
+        Evidence("weather", "Outdoor kickoff; forecast currently indicates light wind.", "neutral", "projected", source="Stadium forecast", observed_at="2026-12-06T12:00:00Z"),
+        Evidence("league_context", "Team is in a must-win position for playoff qualification.", "advantage", "verified", source="League standings", observed_at="2026-12-06T12:00:00Z"),
+        Evidence("waiver_wire", "Two available alternatives were compared.", "neutral", "verified", source="League roster and waiver feed", observed_at="2026-12-06T12:00:00Z"),
+    )
+
+
+class DecisionReportTests(unittest.TestCase):
+    def test_complete_report_explains_pros_cons_and_unknowns(self):
+        rec = Recommendation(
+            player="Example Player",
+            action="Start",
+            rationale="Expected role and matchup create the strongest supported option.",
+            evidence=complete_evidence(),
+            alternatives=(Alternative("Bench option", "Lower projected workload."),),
+            league_position="Must win to remain in playoff contention",
+            waiver_candidates_reviewed=True,
+            waiver_activity_reviewed=True,
+        )
+        report = build_decision_report(rec)
+        self.assertEqual(report["decision_status"], "ready_for_human_review")
+        self.assertTrue(report["advantages"])
+        self.assertTrue(report["explicit_unknowns"])
+        self.assertTrue(report["disadvantages_and_risks"] == [])
+        self.assertEqual(report["alternatives"][0]["label"], "Bench option")
+
+    def test_missing_categories_blocks_ready_status(self):
+        rec = Recommendation(
+            player="Example Player",
+            action="Add",
+            rationale="Potential workload increase.",
+            evidence=(Evidence("player_usage", "Role may increase.", "advantage", "assumption"),),
+        )
+        report = build_decision_report(rec)
+        self.assertEqual(report["decision_status"], "incomplete_evidence")
+        self.assertIn("opponent_defense", report["coverage"]["missing_categories"])
+        self.assertIn("weather", report["coverage"]["missing_categories"])
+
+    def test_indoor_or_irrelevant_weather_does_not_require_weather(self):
+        rec = Recommendation(
+            player="Example Player",
+            action="Hold",
+            rationale="No superior alternative identified.",
+            evidence=tuple(x for x in complete_evidence() if x.category != "weather"),
+            weather_relevant=False,
+            waiver_candidates_reviewed=True,
+            waiver_activity_reviewed=True,
+        )
+        report = build_decision_report(rec)
+        self.assertNotIn("weather", report["coverage"]["required_categories"])
+
+    def test_verified_evidence_requires_source(self):
+        rec = Recommendation(
+            player="Example Player",
+            action="Start",
+            rationale="Test",
+            evidence=(Evidence("player_usage", "Usage is high.", "advantage", "verified"),),
+        )
+        with self.assertRaises(ValueError):
+            build_decision_report(rec)
+
+    def test_confidence_must_be_in_range(self):
+        rec = Recommendation(
+            player="Example Player",
+            action="Start",
+            rationale="Test",
+            evidence=(Evidence("player_usage", "Usage is high.", "advantage", "projected", confidence=1.2),),
+        )
+        with self.assertRaises(ValueError):
+            build_decision_report(rec)
+
+
+if __name__ == "__main__":
+    unittest.main()

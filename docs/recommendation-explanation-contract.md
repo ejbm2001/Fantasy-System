@@ -24,13 +24,14 @@ Waiver recommendations also require roster fit, add/drop value (including the su
 
 ## Evidence semantics
 
-Each evidence item records a category, finding, impact (advantage, disadvantage, neutral), status (verified, projected, assumption, unknown), optional confidence and relevance. Verified claims require both a source and timezone-aware retrieval timestamp. Unknown claims must be neutral; they cannot be represented as an advantage. The report keeps advantages, disadvantages, neutral context and unknowns separate.
+Each evidence item records a category, finding, impact (advantage, disadvantage, neutral), status (verified, projected, assumption, unknown), optional confidence and relevance. All non-unknown claims require a source and timezone-aware retrieval timestamp. Category-specific freshness limits apply (including 15 minutes for waiver pool/activity, 30 minutes for availability, two hours for weather, and seven days for league context/schedule); future-dated or stale evidence blocks readiness. Unknown claims must be neutral; they cannot be represented as an advantage. The report keeps advantages, disadvantages, neutral context and unknowns separate.
 
 If no disadvantage is identified, the caller must explicitly state that and provide a reason. This prevents an empty risks section from silently implying a risk-free decision.
 
 ## Fail-closed behavior
 
 - Every required category must be present. A category may be explicitly unknown, but it cannot be silently omitted.
+- Non-unknown evidence must be sourced and timestamped; stale/future-dated evidence blocks readiness.
 - Waiver candidate availability and waiver activity must both have been reviewed.
 - A start/sit endpoint accepts only start_sit explanations; a waiver endpoint accepts only waiver explanations.
 - Incomplete explanations return HTTP 422 and are not recorded as decisions.

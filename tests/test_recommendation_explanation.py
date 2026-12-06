@@ -1,8 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
-from pydantic import ValidationError
-
 import pytest
+from pydantic import ValidationError
 
 from app.schemas.explanation import RecommendationExplanationInput
 from app.services.recommendation_explanation import build_recommendation_explanation

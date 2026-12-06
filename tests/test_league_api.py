@@ -292,15 +292,11 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
         "explanation": {
             **payload["explanation"],
             "evidence": [
-                item
-                for item in payload["explanation"]["evidence"]
-                if item["category"] != "weather"
+                item for item in payload["explanation"]["evidence"] if item["category"] != "weather"
             ],
         },
     }
-    incomplete = client.post(
-        "/v1/decisions/start-sit", json=incomplete_payload, headers=headers
-    )
+    incomplete = client.post("/v1/decisions/start-sit", json=incomplete_payload, headers=headers)
     assert incomplete.status_code == 422
     assert "weather" in incomplete.json()["detail"]["missing_categories"]
     assert database_session.query(StartSitDecisionRow).count() == 1

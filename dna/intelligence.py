@@ -5,9 +5,9 @@ invent projections. Callers supply timestamped evidence from authorized sources.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
-from typing import Iterable, Literal
+from dataclasses import asdict, dataclass
+from datetime import datetime
+from typing import Literal
 
 EvidenceStatus = Literal["verified", "projected", "assumption", "unknown"]
 Impact = Literal["advantage", "disadvantage", "neutral"]
@@ -27,12 +27,15 @@ class Evidence:
     def validate(self) -> None:
         if not self.category.strip() or not self.finding.strip():
             raise ValueError("Evidence category and finding are required.")
+        if self.status not in ("verified", "projected", "assumption", "unknown"):
+            raise ValueError("Unsupported evidence status.")
+        if self.impact not in ("advantage", "disadvantage", "neutral"):
+            raise ValueError("Unsupported evidence impact.")
         if self.status == "verified" and not self.source:
             raise ValueError("Verified evidence must identify its source.")
         if self.confidence is not None and not 0 <= self.confidence <= 1:
             raise ValueError("Confidence must be between 0 and 1.")
         if self.observed_at:
-            # Require parseable, timezone-aware timestamps to avoid ambiguous freshness.
             parsed = datetime.fromisoformat(self.observed_at.replace("Z", "+00:00"))
             if parsed.tzinfo is None:
                 raise ValueError("observed_at must include a timezone.")
@@ -70,11 +73,7 @@ WEATHER_CATEGORY = "weather"
 
 
 def build_decision_report(recommendation: Recommendation) -> dict:
-    """Build an auditable pros/cons report and disclose missing evidence.
-
-    Unknowns count as coverage only when explicitly recorded as unknown. A missing
-    category remains missing and prevents a report from being marked ready.
-    """
+    """Build a transparent report; missing required inputs prevent readiness."""
     if not recommendation.player.strip() or not recommendation.action.strip():
         raise ValueError("Player and action are required.")
 
@@ -93,18 +92,20 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         required.append(WEATHER_CATEGORY)
 
     missing = [category for category in required if category not in by_category]
+    if not recommendation.waiver_candidates_reviewed:
+        missing.append("waiver_candidates_reviewed")
+    if not recommendation.waiver_activity_reviewed:
+        missing.append("waiver_activity_reviewed")
+
     advantages = [asdict(x) for x in recommendation.evidence if x.impact == "advantage"]
     disadvantages = [asdict(x) for x in recommendation.evidence if x.impact == "disadvantage"]
     neutral = [asdict(x) for x in recommendation.evidence if x.impact == "neutral"]
-    unknowns = [
-        asdict(x) for x in recommendation.evidence
-        if x.status == "unknown" or x.impact == "neutral"
-    ]
+    unknowns = [asdict(x) for x in recommendation.evidence if x.status == "unknown"]
 
-    verified_count = sum(x.status == "verified" for x in recommendation.evidence)
-    projected_count = sum(x.status == "projected" for x in recommendation.evidence)
-    assumption_count = sum(x.status == "assumption" for x in recommendation.evidence)
-    unknown_count = sum(x.status == "unknown" for x in recommendation.evidence)
+    counts = {
+        status: sum(x.status == status for x in recommendation.evidence)
+        for status in ("verified", "projected", "assumption", "unknown")
+    }
 
     return {
         "player": recommendation.player,
@@ -113,7 +114,7 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         "league_position": recommendation.league_position,
         "advantages": advantages,
         "disadvantages_and_risks": disadvantages,
-        "neutral_context_and_unknowns": neutral,
+        "neutral_context": neutral,
         "explicit_unknowns": unknowns,
         "alternatives": [
             {
@@ -123,12 +124,7 @@ def build_decision_report(recommendation: Recommendation) -> dict:
             }
             for alt in recommendation.alternatives
         ],
-        "evidence_summary": {
-            "verified": verified_count,
-            "projected": projected_count,
-            "assumptions": assumption_count,
-            "unknown": unknown_count,
-        },
+        "evidence_summary": counts,
         "coverage": {
             "required_categories": required,
             "covered_categories": sorted(by_category),

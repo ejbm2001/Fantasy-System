@@ -60,6 +60,9 @@ class RecommendationExplanationInput(BaseModel):
 
     @model_validator(mode="after")
     def validate_disadvantage_explanation(self):
+        has_advantage = any(item.impact == "advantage" for item in self.evidence)
+        if not has_advantage:
+            raise ValueError("at least one evidence-backed advantage is required")
         has_disadvantage = any(item.impact == "disadvantage" for item in self.evidence)
         if not has_disadvantage and not (
             self.no_material_disadvantages_identified and self.disadvantage_absence_reason

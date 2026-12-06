@@ -111,7 +111,7 @@ def test_verified_evidence_requires_source_and_timestamp():
         if item["category"] == "league_context":
             item.pop("source")
             item.pop("retrieved_at")
-    with pytest.raises(pydantic.pydantic.ValidationError, match="source and retrieval timestamp"):
+    with pytest.raises(pydantic.ValidationError, match="source and retrieval timestamp"):
         RecommendationExplanationInput.model_validate(raw)
 
 

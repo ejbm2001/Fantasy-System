@@ -263,6 +263,7 @@ def create_start_sit_decision(
             detail={
                 "message": "Recommendation explanation is incomplete",
                 "missing_categories": explanation_report["coverage"]["missing_categories"],
+                "stale_categories": explanation_report["coverage"]["stale_categories"],
             },
         )
     try:

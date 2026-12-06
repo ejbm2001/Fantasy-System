@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
-import pydantic
 import pytest
+import pydantic
 
 from app.schemas.explanation import RecommendationExplanationInput
 from app.services.recommendation_explanation import build_recommendation_explanation
@@ -129,7 +129,10 @@ def test_no_disadvantages_requires_an_explicit_reason():
     for item in raw["evidence"]:
         if item["impact"] == "disadvantage":
             item["impact"] = "neutral"
-    with pytest.raises(pydantic.ValidationError, match="disadvantage evidence or explicitly explain"):
+    with pytest.raises(
+        pydantic.ValidationError,
+        match="disadvantage evidence or explicitly explain",
+    ):
         RecommendationExplanationInput.model_validate(raw)
 
     raw["no_material_disadvantages_identified"] = True

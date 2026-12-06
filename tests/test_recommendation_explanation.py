@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
-import pytest
 import pydantic
+import pytest
 
 from app.schemas.explanation import RecommendationExplanationInput
 from app.services.recommendation_explanation import build_recommendation_explanation

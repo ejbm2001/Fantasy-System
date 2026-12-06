@@ -111,7 +111,7 @@ def test_verified_evidence_requires_source_and_timestamp():
         if item["category"] == "league_context":
             item.pop("source")
             item.pop("retrieved_at")
-    with pytest.raises(pydantic.ValidationError, match="source and retrieval timestamp"):
+    with pytest.raises(pydantic.pydantic.ValidationError, match="source and retrieval timestamp"):
         RecommendationExplanationInput.model_validate(raw)
 
 
@@ -120,7 +120,7 @@ def test_unknown_evidence_cannot_be_presented_as_an_advantage():
     for item in raw["evidence"]:
         if item["category"] == "defense_availability":
             item["impact"] = "advantage"
-    with pytest.raises(ValidationError, match="unknown evidence must have neutral impact"):
+    with pytest.raises(pydantic.ValidationError, match="unknown evidence must have neutral impact"):
         RecommendationExplanationInput.model_validate(raw)
 
 
@@ -129,7 +129,7 @@ def test_no_disadvantages_requires_an_explicit_reason():
     for item in raw["evidence"]:
         if item["impact"] == "disadvantage":
             item["impact"] = "neutral"
-    with pytest.raises(ValidationError, match="disadvantage evidence or explicitly explain"):
+    with pytest.raises(pydantic.ValidationError, match="disadvantage evidence or explicitly explain"):
         RecommendationExplanationInput.model_validate(raw)
 
     raw["no_material_disadvantages_identified"] = True
@@ -158,5 +158,5 @@ def test_recommendation_requires_at_least_one_evidence_backed_advantage():
     for item in raw["evidence"]:
         if item["impact"] == "advantage":
             item["impact"] = "neutral"
-    with pytest.raises(ValidationError, match="at least one evidence-backed advantage"):
+    with pytest.raises(pydantic.ValidationError, match="at least one evidence-backed advantage"):
         RecommendationExplanationInput.model_validate(raw)

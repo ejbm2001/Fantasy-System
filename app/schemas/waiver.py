@@ -3,6 +3,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.explanation import RecommendationExplanationInput
+
 
 class WaiverDecisionCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -23,6 +25,7 @@ class WaiverDecisionCreate(BaseModel):
     drop_projected_points: float
     roster_snapshot: dict[str, Any]
     evidence_snapshot: dict[str, Any]
+    explanation: RecommendationExplanationInput
     waiver_deadline_at: datetime
 
 
@@ -48,6 +51,7 @@ class WaiverDecisionCreated(BaseModel):
     decision_id: str
     decision_digest: str = Field(min_length=64, max_length=64)
     status: str
+    explanation_report: dict[str, Any]
 
 
 class WaiverOutcomeCreated(BaseModel):

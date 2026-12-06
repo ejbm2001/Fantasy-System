@@ -283,6 +283,24 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
     assert stored.evidence_snapshot["recommendation_explanation"]["advantages"]
     assert stored.evidence_snapshot["recommendation_explanation"]["disadvantages_and_risks"]
     assert response.json()["explanation_report"]["decision_status"] == "ready_for_human_review"
+    incomplete_payload = {
+        **payload,
+        "decision_key": "league-131831-week14-flex-incomplete",
+        "explanation": {
+            **payload["explanation"],
+            "evidence": [
+                item
+                for item in payload["explanation"]["evidence"]
+                if item["category"] != "weather"
+            ],
+        },
+    }
+    incomplete = client.post(
+        "/v1/decisions/start-sit", json=incomplete_payload, headers=headers
+    )
+    assert incomplete.status_code == 422
+    assert "weather" in incomplete.json()["detail"]["missing_categories"]
+    assert database_session.query(StartSitDecisionRow).count() == 1
 
 
 def test_start_sit_capture_requires_authentication(client):
@@ -346,6 +364,9 @@ def test_waiver_decision_capture_is_authenticated_tenant_scoped_and_requires_ver
     stored = database_session.query(WaiverDecisionRow).one()
     assert stored.owner_id == "alice"
     assert stored.league_id == "131831"
+    assert stored.evidence_snapshot["recommendation_explanation"]["advantages"]
+    assert stored.evidence_snapshot["recommendation_explanation"]["disadvantages_and_risks"]
+    assert response.json()["explanation_report"]["decision_status"] == "ready_for_human_review"
 
 
 def test_waiver_decision_capture_requires_authentication(client):

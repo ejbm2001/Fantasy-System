@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from pydantic import ValidationError
@@ -141,13 +141,11 @@ def test_no_disadvantages_requires_an_explicit_reason():
 
 def test_stale_weather_evidence_blocks_ready_status():
     raw = explanation_payload()
+    checked_at = datetime.now(UTC)
     for item in raw["evidence"]:
         if item["category"] == "weather":
-            item["retrieved_at"] = "2026-12-06T08:00:00+00:00"
+            item["retrieved_at"] = (checked_at - timedelta(hours=4)).isoformat()
     payload = RecommendationExplanationInput.model_validate(raw)
-    report = build_recommendation_explanation(
-        payload,
-        now=datetime(2026, 12, 6, 12, 0, tzinfo=UTC),
-    )
+    report = build_recommendation_explanation(payload, now=checked_at)
     assert report["decision_status"] == "incomplete_evidence"
     assert "weather" in report["coverage"]["stale_categories"]

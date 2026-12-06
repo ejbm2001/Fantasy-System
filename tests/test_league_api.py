@@ -133,6 +133,7 @@ def explanation_payload(recommendation_type: str) -> dict:
         categories |= {"roster_fit", "add_drop_value", "short_long_term_outlook"}
 
     evidence = []
+    retrieved_at = datetime.now(UTC).isoformat()
     for category in sorted(categories):
         status = "projected"
         impact = "advantage"
@@ -142,6 +143,8 @@ def explanation_payload(recommendation_type: str) -> dict:
             "impact": impact,
             "status": status,
             "confidence": 0.75,
+            "source": f"test-source:{category}",
+            "retrieved_at": retrieved_at,
         }
         if category == "opponent_defense":
             item["impact"] = "disadvantage"
@@ -151,7 +154,7 @@ def explanation_payload(recommendation_type: str) -> dict:
         if category == "league_context":
             item["status"] = "verified"
             item["source"] = "Test league profile"
-            item["retrieved_at"] = "2026-12-06T12:00:00Z"
+            item["retrieved_at"] = retrieved_at
         evidence.append(item)
 
     return {
@@ -334,7 +337,7 @@ def test_waiver_decision_capture_is_authenticated_tenant_scoped_and_requires_ver
         "roster_snapshot": {"bench": ["canonical-drop"]},
         "evidence_snapshot": {"role": "verified"},
         "explanation": explanation_payload("waiver"),
-        "waiver_deadline_at": "2026-12-06T12:00:00Z",
+        "waiver_deadline_at": "2026-12-07T12:00:00Z",
     }
     headers = {"Authorization": f"Bearer {make_token('alice')}"}
     blocked = client.post("/v1/decisions/waiver", json=payload, headers=headers)

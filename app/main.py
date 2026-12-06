@@ -267,7 +267,9 @@ def create_start_sit_decision(
             },
         )
     try:
-        decision_payload = payload.model_dump(exclude={"provider", "explanation", "evidence_snapshot"})
+        decision_payload = payload.model_dump(
+            exclude={"provider", "explanation", "evidence_snapshot"}
+        )
         decision_payload["evidence_snapshot"] = {
             **payload.evidence_snapshot,
             "recommendation_explanation": explanation_report,
@@ -346,7 +348,14 @@ def create_waiver_decision(
         )
     explanation_report = build_recommendation_explanation(payload.explanation)
     if explanation_report["decision_status"] != "ready_for_human_review":
-        raise HTTPException(status_code=422, detail={"message": "Recommendation explanation is incomplete", "missing_categories": explanation_report["coverage"]["missing_categories"]})
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "message": "Recommendation explanation is incomplete",
+                "missing_categories": explanation_report["coverage"]["missing_categories"],
+                "stale_categories": explanation_report["coverage"]["stale_categories"],
+            },
+        )
     try:
         decision_payload = payload.model_dump(exclude={"provider", "explanation", "evidence_snapshot"})
         decision_payload["evidence_snapshot"] = {

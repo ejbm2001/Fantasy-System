@@ -29,6 +29,7 @@ def explanation_payload(kind="start_sit"):
         else {"roster_fit", "add_drop_value", "short_long_term_outlook"}
     )
     evidence = []
+    retrieved_at = datetime.now(UTC).isoformat()
     for category in sorted(categories):
         item = {
             "category": category,
@@ -36,6 +37,8 @@ def explanation_payload(kind="start_sit"):
             "impact": "advantage",
             "status": "projected",
             "confidence": 0.8,
+            "source": f"test-source:{category}",
+            "retrieved_at": retrieved_at,
         }
         if category == "opponent_defense":
             item["impact"] = "disadvantage"
@@ -47,7 +50,7 @@ def explanation_payload(kind="start_sit"):
                 {
                     "status": "verified",
                     "source": "Authenticated league snapshot",
-                    "retrieved_at": datetime(2026, 12, 6, 12, tzinfo=UTC).isoformat(),
+                    "retrieved_at": retrieved_at,
                 }
             )
         evidence.append(item)
@@ -134,3 +137,17 @@ def test_no_disadvantages_requires_an_explicit_reason():
     payload = RecommendationExplanationInput.model_validate(raw)
     report = build_recommendation_explanation(payload)
     assert report["no_material_disadvantages_identified"] is True
+
+
+def test_stale_weather_evidence_blocks_ready_status():
+    raw = explanation_payload()
+    for item in raw["evidence"]:
+        if item["category"] == "weather":
+            item["retrieved_at"] = "2026-12-06T08:00:00+00:00"
+    payload = RecommendationExplanationInput.model_validate(raw)
+    report = build_recommendation_explanation(
+        payload,
+        now=datetime(2026, 12, 6, 12, 0, tzinfo=UTC),
+    )
+    assert report["decision_status"] == "incomplete_evidence"
+    assert "weather" in report["coverage"]["stale_categories"]

@@ -133,7 +133,7 @@ def test_no_disadvantages_requires_an_explicit_reason():
         RecommendationExplanationInput.model_validate(raw)
 
     raw["no_material_disadvantages_identified"] = True
-    raw["disadvantage_absence_reason"] = "No material downside was found after checking all required factors."
+    raw["disadvantage_absence_reason"] = "No material downside was found after reviewing the required factors."
     payload = RecommendationExplanationInput.model_validate(raw)
     report = build_recommendation_explanation(payload)
     assert report["no_material_disadvantages_identified"] is True

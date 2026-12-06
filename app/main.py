@@ -357,7 +357,9 @@ def create_waiver_decision(
             },
         )
     try:
-        decision_payload = payload.model_dump(exclude={"provider", "explanation", "evidence_snapshot"})
+        decision_payload = payload.model_dump(
+            exclude={"provider", "explanation", "evidence_snapshot"}
+        )
         decision_payload["evidence_snapshot"] = {
             **payload.evidence_snapshot,
             "recommendation_explanation": explanation_report,

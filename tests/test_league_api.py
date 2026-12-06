@@ -114,6 +114,67 @@ def test_league_endpoint_validates_season(client):
     assert response.status_code == 422
 
 
+def explanation_payload(recommendation_type: str) -> dict:
+    categories = {
+        "player_usage",
+        "opponent_defense",
+        "offense_availability",
+        "defense_availability",
+        "league_context",
+        "waiver_candidates",
+        "waiver_activity",
+        "schedule",
+        "coaching_game_environment",
+        "weather",
+    }
+    if recommendation_type == "start_sit":
+        categories |= {"lineup_fit", "game_script"}
+    else:
+        categories |= {"roster_fit", "add_drop_value", "short_long_term_outlook"}
+
+    evidence = []
+    retrieved_at = datetime.now(UTC).isoformat()
+    for category in sorted(categories):
+        status = "projected"
+        impact = "advantage"
+        item = {
+            "category": category,
+            "finding": f"Test evidence for {category}.",
+            "impact": impact,
+            "status": status,
+            "confidence": 0.75,
+            "source": f"test-source:{category}",
+            "retrieved_at": retrieved_at,
+        }
+        if category == "opponent_defense":
+            item["impact"] = "disadvantage"
+        if category == "defense_availability":
+            item["impact"] = "neutral"
+            item["status"] = "unknown"
+        if category == "league_context":
+            item["status"] = "verified"
+            item["source"] = "Test league profile"
+            item["retrieved_at"] = retrieved_at
+        evidence.append(item)
+
+    return {
+        "recommendation_type": recommendation_type,
+        "why": "The recommendation has the best supported role, matchup and roster fit.",
+        "evidence": evidence,
+        "alternatives": [
+            {
+                "label": "Next-best alternative",
+                "rationale": "Lower expected opportunity but a viable fallback.",
+                "advantages": ["More stable recent role"],
+                "disadvantages": ["Less favorable matchup"],
+            }
+        ],
+        "weather_relevant": True,
+        "waiver_candidates_reviewed": True,
+        "waiver_activity_reviewed": True,
+    }
+
+
 def seed_prediction(session, owner: str, key: str, actual: float) -> None:
     prediction = record_prediction(
         session,
@@ -191,9 +252,10 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
         "model_version": "dna-start-sit-test",
         "roster_snapshot": {"eligible": ["canonical-player-a", "canonical-player-b"]},
         "evidence_snapshot": {"injury": "verified", "usage": "verified"},
-        "lock_at": "2026-12-06T13:00:00Z",
-        "recommended_kickoff_at": "2026-12-06T13:05:00Z",
-        "alternative_kickoff_at": "2026-12-06T16:25:00Z",
+        "explanation": explanation_payload("start_sit"),
+        "lock_at": "2026-12-07T13:00:00Z",
+        "recommended_kickoff_at": "2026-12-07T13:05:00Z",
+        "alternative_kickoff_at": "2026-12-07T16:25:00Z",
     }
     headers = {"Authorization": f"Bearer {make_token('alice')}"}
     blocked = client.post("/v1/decisions/start-sit", json=payload, headers=headers)
@@ -221,6 +283,23 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
     stored = database_session.query(StartSitDecisionRow).one()
     assert stored.owner_id == "alice"
     assert stored.league_id == "131831"
+    assert stored.evidence_snapshot["recommendation_explanation"]["advantages"]
+    assert stored.evidence_snapshot["recommendation_explanation"]["disadvantages_and_risks"]
+    assert response.json()["explanation_report"]["decision_status"] == "ready_for_human_review"
+    incomplete_payload = {
+        **payload,
+        "decision_key": "league-131831-week14-flex-incomplete",
+        "explanation": {
+            **payload["explanation"],
+            "evidence": [
+                item for item in payload["explanation"]["evidence"] if item["category"] != "weather"
+            ],
+        },
+    }
+    incomplete = client.post("/v1/decisions/start-sit", json=incomplete_payload, headers=headers)
+    assert incomplete.status_code == 422
+    assert "weather" in incomplete.json()["detail"]["missing_categories"]
+    assert database_session.query(StartSitDecisionRow).count() == 1
 
 
 def test_start_sit_capture_requires_authentication(client):
@@ -253,7 +332,8 @@ def test_waiver_decision_capture_is_authenticated_tenant_scoped_and_requires_ver
         "drop_projected_points": 6.0,
         "roster_snapshot": {"bench": ["canonical-drop"]},
         "evidence_snapshot": {"role": "verified"},
-        "waiver_deadline_at": "2026-12-06T12:00:00Z",
+        "explanation": explanation_payload("waiver"),
+        "waiver_deadline_at": "2026-12-07T12:00:00Z",
     }
     headers = {"Authorization": f"Bearer {make_token('alice')}"}
     blocked = client.post("/v1/decisions/waiver", json=payload, headers=headers)
@@ -283,6 +363,9 @@ def test_waiver_decision_capture_is_authenticated_tenant_scoped_and_requires_ver
     stored = database_session.query(WaiverDecisionRow).one()
     assert stored.owner_id == "alice"
     assert stored.league_id == "131831"
+    assert stored.evidence_snapshot["recommendation_explanation"]["advantages"]
+    assert stored.evidence_snapshot["recommendation_explanation"]["disadvantages_and_risks"]
+    assert response.json()["explanation_report"]["decision_status"] == "ready_for_human_review"
 
 
 def test_waiver_decision_capture_requires_authentication(client):

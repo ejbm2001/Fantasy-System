@@ -253,9 +253,9 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
         "roster_snapshot": {"eligible": ["canonical-player-a", "canonical-player-b"]},
         "evidence_snapshot": {"injury": "verified", "usage": "verified"},
         "explanation": explanation_payload("start_sit"),
-        "lock_at": "2026-12-06T13:00:00Z",
-        "recommended_kickoff_at": "2026-12-06T13:05:00Z",
-        "alternative_kickoff_at": "2026-12-06T16:25:00Z",
+        "lock_at": "2026-12-07T13:00:00Z",
+        "recommended_kickoff_at": "2026-12-07T13:05:00Z",
+        "alternative_kickoff_at": "2026-12-07T16:25:00Z",
     }
     headers = {"Authorization": f"Bearer {make_token('alice')}"}
     blocked = client.post("/v1/decisions/start-sit", json=payload, headers=headers)

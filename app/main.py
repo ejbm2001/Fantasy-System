@@ -252,10 +252,19 @@ def create_start_sit_decision(
             ),
         )
     if payload.explanation.recommendation_type != "start_sit":
-        raise HTTPException(status_code=422, detail="start/sit capture requires a start_sit explanation")
+        raise HTTPException(
+            status_code=422,
+            detail="start/sit capture requires a start_sit explanation",
+        )
     explanation_report = build_recommendation_explanation(payload.explanation)
     if explanation_report["decision_status"] != "ready_for_human_review":
-        raise HTTPException(status_code=422, detail={"message": "Recommendation explanation is incomplete", "missing_categories": explanation_report["coverage"]["missing_categories"]})
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "message": "Recommendation explanation is incomplete",
+                "missing_categories": explanation_report["coverage"]["missing_categories"],
+            },
+        )
     try:
         decision_payload = payload.model_dump(exclude={"provider", "explanation", "evidence_snapshot"})
         decision_payload["evidence_snapshot"] = {
@@ -330,7 +339,10 @@ def create_waiver_decision(
             detail="League configuration changed; refresh league truth before waiver capture",
         )
     if payload.explanation.recommendation_type != "waiver":
-        raise HTTPException(status_code=422, detail="waiver capture requires a waiver explanation")
+        raise HTTPException(
+            status_code=422,
+            detail="waiver capture requires a waiver explanation",
+        )
     explanation_report = build_recommendation_explanation(payload.explanation)
     if explanation_report["decision_status"] != "ready_for_human_review":
         raise HTTPException(status_code=422, detail={"message": "Recommendation explanation is incomplete", "missing_categories": explanation_report["coverage"]["missing_categories"]})

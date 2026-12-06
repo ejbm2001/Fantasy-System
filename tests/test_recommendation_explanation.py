@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
+import pydantic
 import pytest
-from pydantic import ValidationError
 
 from app.schemas.explanation import RecommendationExplanationInput
 from app.services.recommendation_explanation import build_recommendation_explanation
@@ -111,7 +111,7 @@ def test_verified_evidence_requires_source_and_timestamp():
         if item["category"] == "league_context":
             item.pop("source")
             item.pop("retrieved_at")
-    with pytest.raises(ValidationError, match="source and retrieval timestamp"):
+    with pytest.raises(pydantic.ValidationError, match="source and retrieval timestamp"):
         RecommendationExplanationInput.model_validate(raw)
 
 

@@ -121,9 +121,11 @@ def build_recommendation_explanation(
         },
         "decision_status": "ready_for_human_review" if complete else "incomplete_evidence",
         "limitations": [
-            "This report summarizes supplied evidence; it does not independently verify source truth.",
+            "This report summarizes supplied evidence; "
+            "it does not independently verify source truth.",
             "Verified facts require source provenance and retrieval timestamps.",
-            "Live data freshness depends on connected providers and their latest successful refresh.",
+            "Live data freshness depends on connected providers and "
+            "their latest successful refresh.",
             "Projections and assumptions are not facts; unknowns remain visible.",
         ],
     }

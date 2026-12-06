@@ -3,6 +3,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.explanation import RecommendationExplanationInput
+
 
 class StartSitDecisionCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -28,6 +30,7 @@ class StartSitDecisionCreate(BaseModel):
     model_version: str = Field(min_length=1, max_length=80)
     roster_snapshot: dict[str, Any]
     evidence_snapshot: dict[str, Any]
+    explanation: RecommendationExplanationInput
     lock_at: datetime
     recommended_kickoff_at: datetime
     alternative_kickoff_at: datetime
@@ -39,3 +42,4 @@ class StartSitDecisionCreated(BaseModel):
     decision_id: str
     decision_digest: str = Field(min_length=64, max_length=64)
     status: str
+    explanation_report: dict[str, Any]

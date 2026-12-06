@@ -84,6 +84,35 @@ class DecisionReportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_decision_report(rec)
 
+    def test_waiver_review_is_mandatory(self):
+        rec = Recommendation(
+            player="Example Player",
+            action="Add",
+            rationale="Role is trending up.",
+            evidence=complete_evidence(),
+            waiver_candidates_reviewed=True,
+            waiver_activity_reviewed=False,
+        )
+        report = build_decision_report(rec)
+        self.assertEqual(report["decision_status"], "incomplete_evidence")
+        self.assertIn("waiver_activity_reviewed", report["coverage"]["missing_categories"])
+
+    def test_disadvantages_are_separated_from_advantages(self):
+        evidence = complete_evidence() + (
+            Evidence("game_script", "Team may trail and lose rushing volume.", "disadvantage", "projected", confidence=0.61),
+        )
+        rec = Recommendation(
+            player="Example Player",
+            action="Start",
+            rationale="Projected opportunity outweighs risk.",
+            evidence=evidence,
+            waiver_candidates_reviewed=True,
+            waiver_activity_reviewed=True,
+        )
+        report = build_decision_report(rec)
+        self.assertEqual(len(report["disadvantages_and_risks"]), 1)
+        self.assertEqual(report["disadvantages_and_risks"][0]["category"], "game_script")
+
 
 if __name__ == "__main__":
     unittest.main()

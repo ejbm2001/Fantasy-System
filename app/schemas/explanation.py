@@ -25,8 +25,8 @@ class RecommendationEvidence(BaseModel):
 
     @model_validator(mode="after")
     def validate_provenance(self):
-        if self.status == "verified" and (not self.source or self.retrieved_at is None):
-            raise ValueError("verified evidence requires a source and retrieval timestamp")
+        if self.status != "unknown" and (not self.source or self.retrieved_at is None):
+            raise ValueError("non-unknown evidence requires a source and retrieval timestamp")
         if self.retrieved_at is not None and (
             self.retrieved_at.tzinfo is None or self.retrieved_at.utcoffset() is None
         ):

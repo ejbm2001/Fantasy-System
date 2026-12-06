@@ -1,14 +1,31 @@
 """Input contract for explainable, evidence-backed fantasy recommendations."""
 
 from datetime import datetime
-from typing import Literal
+from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
-EvidenceImpact = Literal["advantage", "disadvantage", "neutral"]
-EvidenceStatus = Literal["verified", "projected", "assumption", "unknown"]
-RecommendationType = Literal["start_sit", "waiver", "trade", "ranking", "defense", "kicker"]
+class EvidenceImpact(StrEnum):
+    ADVANTAGE = "advantage"
+    DISADVANTAGE = "disadvantage"
+    NEUTRAL = "neutral"
+
+
+class EvidenceStatus(StrEnum):
+    VERIFIED = "verified"
+    PROJECTED = "projected"
+    ASSUMPTION = "assumption"
+    UNKNOWN = "unknown"
+
+
+class RecommendationType(StrEnum):
+    START_SIT = "start_sit"
+    WAIVER = "waiver"
+    TRADE = "trade"
+    RANKING = "ranking"
+    DEFENSE = "defense"
+    KICKER = "kicker"
 
 
 class RecommendationEvidence(BaseModel):
@@ -25,13 +42,15 @@ class RecommendationEvidence(BaseModel):
 
     @model_validator(mode="after")
     def validate_provenance(self):
-        if self.status != "unknown" and (not self.source or self.retrieved_at is None):
+        if self.status != EvidenceStatus.UNKNOWN and (
+            not self.source or self.retrieved_at is None
+        ):
             raise ValueError("non-unknown evidence requires a source and retrieval timestamp")
         if self.retrieved_at is not None and (
             self.retrieved_at.tzinfo is None or self.retrieved_at.utcoffset() is None
         ):
             raise ValueError("retrieved_at must include a timezone")
-        if self.status == "unknown" and self.impact != "neutral":
+        if self.status == EvidenceStatus.UNKNOWN and self.impact != EvidenceImpact.NEUTRAL:
             raise ValueError("unknown evidence must have neutral impact")
         return self
 
@@ -60,10 +79,14 @@ class RecommendationExplanationInput(BaseModel):
 
     @model_validator(mode="after")
     def validate_disadvantage_explanation(self):
-        has_advantage = any(item.impact == "advantage" for item in self.evidence)
+        has_advantage = any(
+            item.impact == EvidenceImpact.ADVANTAGE for item in self.evidence
+        )
         if not has_advantage:
             raise ValueError("at least one evidence-backed advantage is required")
-        has_disadvantage = any(item.impact == "disadvantage" for item in self.evidence)
+        has_disadvantage = any(
+            item.impact == EvidenceImpact.DISADVANTAGE for item in self.evidence
+        )
         if not has_disadvantage and not (
             self.no_material_disadvantages_identified and self.disadvantage_absence_reason
         ):

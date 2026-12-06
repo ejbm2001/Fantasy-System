@@ -74,9 +74,7 @@ def build_recommendation_explanation(
         missing.append("waiver_activity_reviewed")
 
     advantages = [
-        item.model_dump(mode="json")
-        for item in explanation.evidence
-        if item.impact == "advantage"
+        item.model_dump(mode="json") for item in explanation.evidence if item.impact == "advantage"
     ]
     disadvantages = [
         item.model_dump(mode="json")
@@ -84,9 +82,7 @@ def build_recommendation_explanation(
         if item.impact == "disadvantage"
     ]
     neutral = [
-        item.model_dump(mode="json")
-        for item in explanation.evidence
-        if item.impact == "neutral"
+        item.model_dump(mode="json") for item in explanation.evidence if item.impact == "neutral"
     ]
     statuses = Counter(item.status for item in explanation.evidence)
     complete = not missing and not stale_categories
@@ -98,13 +94,9 @@ def build_recommendation_explanation(
         "disadvantages_and_risks": disadvantages,
         "neutral_context_and_unknowns": neutral,
         "explicit_unknowns": [item for item in neutral if item["status"] == "unknown"],
-        "no_material_disadvantages_identified": (
-            explanation.no_material_disadvantages_identified
-        ),
+        "no_material_disadvantages_identified": (explanation.no_material_disadvantages_identified),
         "disadvantage_absence_reason": explanation.disadvantage_absence_reason,
-        "alternatives": [
-            item.model_dump(mode="json") for item in explanation.alternatives
-        ],
+        "alternatives": [item.model_dump(mode="json") for item in explanation.alternatives],
         "evidence_summary": {
             "verified": statuses["verified"],
             "projected": statuses["projected"],

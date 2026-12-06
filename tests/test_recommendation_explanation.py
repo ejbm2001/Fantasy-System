@@ -1,7 +1,8 @@
 from datetime import UTC, datetime, timedelta
 
-import pytest
 from pydantic import ValidationError
+
+import pytest
 
 from app.schemas.explanation import RecommendationExplanationInput
 from app.services.recommendation_explanation import build_recommendation_explanation
@@ -133,7 +134,9 @@ def test_no_disadvantages_requires_an_explicit_reason():
         RecommendationExplanationInput.model_validate(raw)
 
     raw["no_material_disadvantages_identified"] = True
-    raw["disadvantage_absence_reason"] = "No material downside was found after reviewing the required factors."
+    raw["disadvantage_absence_reason"] = (
+        "No material downside was found after reviewing the required factors."
+    )
     payload = RecommendationExplanationInput.model_validate(raw)
     report = build_recommendation_explanation(payload)
     assert report["no_material_disadvantages_identified"] is True

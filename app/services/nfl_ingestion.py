@@ -16,13 +16,13 @@ from sqlalchemy.orm import Session
 from app.db.models import EvidenceRow, NFLPlayerRow, SourceRegistryRow
 from app.db.repositories import store_conflict, store_evidence
 from app.services.integrity_firewall import (
+    DEFAULT_FRESHNESS,
     AvailabilityState,
     EvidenceCategory,
     EvidenceConflict,
     EvidenceRecord,
     EvidenceState,
     TransactionState,
-    DEFAULT_FRESHNESS,
 )
 
 

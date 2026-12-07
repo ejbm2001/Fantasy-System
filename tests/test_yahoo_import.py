@@ -104,3 +104,96 @@ def test_rejects_missing_league_identity_and_naive_timestamp():
     }
     with pytest.raises(ValueError, match="timezone"):
         parse_yahoo_league(payload, retrieved_at=datetime(2026, 12, 1, 12))
+
+
+def test_extract_yahoo_user_leagues_and_owned_team_ids():
+    from app.services.yahoo_import import (
+        extract_yahoo_league_refs,
+        extract_yahoo_user_team_ids,
+    )
+
+    leagues = {
+        "fantasy_content": {
+            "users": [
+                {
+                    "user": [
+                        {"guid": "private-guid"},
+                        {
+                            "games": [
+                                {
+                                    "game": [
+                                        {"game_key": "470", "season": "2026"},
+                                        {
+                                            "leagues": [
+                                                {
+                                                    "league": [
+                                                        {
+                                                            "league_key": "470.l.131831",
+                                                            "league_id": "131831",
+                                                            "name": "Return of the Masters",
+                                                            "season": "2026",
+                                                        }
+                                                    ]
+                                                }
+                                            ]
+                                        },
+                                    ]
+                                }
+                            ]
+                        },
+                    ]
+                }
+            ]
+        }
+    }
+    teams = {
+        "fantasy_content": {
+            "users": [
+                {
+                    "user": [
+                        {
+                            "games": [
+                                {
+                                    "game": [
+                                        {"game_key": "470"},
+                                        {
+                                            "teams": [
+                                                {
+                                                    "team": [
+                                                        {
+                                                            "team_key": "470.l.131831.t.8",
+                                                            "name": "BRUNO BOYS",
+                                                        }
+                                                    ]
+                                                }
+                                            ]
+                                        },
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+    }
+    assert extract_yahoo_league_refs(leagues) == [
+        {
+            "league_key": "470.l.131831",
+            "league_id": "131831",
+            "name": "Return of the Masters",
+            "season": "2026",
+        }
+    ]
+    assert extract_yahoo_user_team_ids(teams) == {"131831": "8"}
+
+
+def test_league_and_team_extractors_ignore_malformed_keys():
+    from app.services.yahoo_import import (
+        extract_yahoo_league_refs,
+        extract_yahoo_user_team_ids,
+    )
+
+    payload = {"items": [{"league_key": "evil/path"}, {"team_key": "1.l.2.t.bad"}]}
+    assert extract_yahoo_league_refs(payload) == []
+    assert extract_yahoo_user_team_ids(payload) == {}

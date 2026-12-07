@@ -42,7 +42,8 @@ def add_complete_evidence(session, player_id, *, retrieved_at=None, prefix="feed
             )
         )
         session.flush()
-    for index, category in enumerate(sorted(REQUIRED_PLAYER_DECISION_CATEGORIES, key=lambda x: x.value)):
+    categories = sorted(REQUIRED_PLAYER_DECISION_CATEGORIES, key=lambda item: item.value)
+    for index, category in enumerate(categories):
         session.add(
             EvidenceRow(
                 entity_type="player",

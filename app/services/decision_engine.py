@@ -173,9 +173,7 @@ def compare_start_sit(
         "expected_point_differential": round(delta, 4),
         "differential_p10": round(delta - NORMAL_P10_Z * difference_sd, 4),
         "differential_p90": round(delta + NORMAL_P10_Z * difference_sd, 4),
-        "probability_recommended_candidate_outscores_alternative": round(
-            probability_first_wins, 6
-        ),
+        "probability_recommended_candidate_outscores_alternative": round(probability_first_wins, 6),
         "probability_basis": "normal_approximation_uncalibrated",
         "is_team_win_probability": False,
         "decision_value_points": round(abs(delta), 4),

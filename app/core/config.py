@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     jwt_issuer: str = "dna-auth"
     jwt_audience: str = "dna-api"
     sportsdataio_api_key: str | None = None
+    dna_operations_key: str | None = None
     yahoo_client_id: str | None = None
     yahoo_client_secret: str | None = None
     yahoo_redirect_uri: str | None = None

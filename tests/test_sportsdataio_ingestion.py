@@ -5,7 +5,13 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
-from app.db.models import ConflictRow, EvidenceRow, NFLPlayerRow, PlayerCrosswalkRow, SourceRegistryRow
+from app.db.models import (
+    ConflictRow,
+    EvidenceRow,
+    NFLPlayerRow,
+    PlayerCrosswalkRow,
+    SourceRegistryRow,
+)
 from app.db.repositories import register_source
 from app.services.integrity_firewall import EvidenceCategory
 from app.services.sportsdataio_ingestion import (

@@ -135,10 +135,10 @@ def complete_yahoo_oauth_callback(
         redirect_uri=redirect_uri,
         now=now,
     )
+    session.commit()
     if not state_row.nonce_sha256 or not state_row.code_verifier_ciphertext:
         raise InvalidOAuthState("Yahoo OAuth state is missing nonce or PKCE binding")
     code_verifier = decrypt_oauth_secret(state_row.code_verifier_ciphertext)
-    session.commit()
 
     try:
         with httpx.Client(
@@ -172,7 +172,7 @@ def complete_yahoo_oauth_callback(
 
     try:
         jwks_factory = jwks_client_factory or PyJWKClient
-        signing_key = jwks_factory(YAHOO_JWKS_URI).get_signing_key_from_jwt(id_token).key
+        signing_key = jwks_factory(YAHOO_JWKS_URI, timeout=5).get_signing_key_from_jwt(id_token).key
         claims = jwt.decode(
             id_token,
             signing_key,
@@ -181,7 +181,7 @@ def complete_yahoo_oauth_callback(
             issuer=YAHOO_ISSUER,
             options={"require": ["exp", "iat", "iss", "aud", "sub", "nonce"]},
         )
-    except (jwt.PyJWTError, Exception) as exc:
+    except jwt.PyJWTError as exc:
         raise YahooOAuthError("Yahoo ID token signature or claims could not be verified") from exc
 
     token_nonce = claims.get("nonce")

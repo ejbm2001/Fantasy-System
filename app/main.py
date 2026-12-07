@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 
 from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -23,7 +24,8 @@ from app.services.accuracy_reports import (
 )
 from app.services.auth import get_authenticated_user
 from app.services.data_integrity import INTEGRITY_POLICY_VERSION
-from app.services.oauth_token_vault import load_oauth_tokens
+from app.services.oauth_state import InvalidOAuthState
+from app.services.oauth_token_vault import TokenVaultUnavailable, load_oauth_tokens
 from app.services.recommendation_explanation import build_recommendation_explanation
 from app.services.start_sit_accuracy import (
     record_start_sit_decision,
@@ -35,6 +37,12 @@ from app.services.waiver_accuracy import (
     waiver_accuracy_report,
 )
 from app.services.yahoo_api import YahooAPIError, fetch_yahoo_team_roster
+from app.services.yahoo_oauth import (
+    YahooOAuthError,
+    build_yahoo_authorization_url,
+    complete_yahoo_oauth_callback,
+    consume_denied_yahoo_authorization,
+)
 from app.services.yahoo_roster import parse_yahoo_roster_players
 
 settings = get_settings()

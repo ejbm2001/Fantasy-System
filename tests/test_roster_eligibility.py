@@ -50,7 +50,14 @@ def add_roster_player(
     session.flush()
 
 
-def evaluate(session, *, owner_id="alice", league_id="league-a", player_id="nfl:player:1", slot="FLEX"):
+def evaluate(
+    session,
+    *,
+    owner_id="alice",
+    league_id="league-a",
+    player_id="nfl:player:1",
+    slot="FLEX",
+):
     return evaluate_lineup_eligibility(
         session,
         owner_id=owner_id,

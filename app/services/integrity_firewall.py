@@ -17,6 +17,8 @@ class EvidenceState(StrEnum):
     VERIFIED = "verified"
     INFERRED = "inferred"
     UNKNOWN = "unknown"
+    NOT_REPORTED = "not_reported"
+    NOT_DECLARED_INACTIVE = "not_declared_inactive"
 
 
 class EvidenceCategory(StrEnum):

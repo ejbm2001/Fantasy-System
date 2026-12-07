@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.db.models import LeagueProfileRow, LeagueRosterPlayerRow
@@ -35,42 +35,35 @@ def persist_authenticated_yahoo_roster(
         raise ValueError("roster retrieval timestamp must include a timezone")
 
     retrieved = retrieved_at.astimezone(UTC)
+    scope = (
+        LeagueRosterPlayerRow.owner_id == owner_id,
+        LeagueRosterPlayerRow.provider == "yahoo",
+        LeagueRosterPlayerRow.provider_league_id == profile.provider_league_id,
+        LeagueRosterPlayerRow.season == profile.season,
+    )
+    existing = session.scalars(select(LeagueRosterPlayerRow).where(*scope)).all()
+    if any(row.provider_user_id != profile.provider_user_id for row in existing):
+        raise ValueError("roster snapshot provider identity does not match league profile")
+
+    # Replace the complete snapshot atomically so dropped players cannot remain eligible.
+    session.execute(delete(LeagueRosterPlayerRow).where(*scope))
     persisted = []
     for player in players:
-        row = session.scalar(
-            select(LeagueRosterPlayerRow).where(
-                LeagueRosterPlayerRow.owner_id == owner_id,
-                LeagueRosterPlayerRow.provider == "yahoo",
-                LeagueRosterPlayerRow.provider_league_id == profile.provider_league_id,
-                LeagueRosterPlayerRow.season == profile.season,
-                LeagueRosterPlayerRow.canonical_player_id == player.canonical_player_id,
-            )
+        row = LeagueRosterPlayerRow(
+            owner_id=owner_id,
+            provider="yahoo",
+            provider_user_id=profile.provider_user_id,
+            provider_league_id=profile.provider_league_id,
+            season=profile.season,
+            canonical_player_id=player.canonical_player_id,
+            position=player.position.upper(),
+            eligible_positions=list(player.eligible_positions),
+            verification_state="verified" if player.eligible_positions else "unknown",
+            source_provider="yahoo",
+            source_record_id=player.provider_player_id,
+            retrieved_at=retrieved,
         )
-        state = "verified" if player.eligible_positions else "unknown"
-        values = {
-            "provider_user_id": profile.provider_user_id,
-            "position": player.position.upper(),
-            "eligible_positions": list(player.eligible_positions),
-            "verification_state": state,
-            "source_provider": "yahoo",
-            "source_record_id": player.provider_player_id,
-            "retrieved_at": retrieved,
-        }
-        if row is None:
-            row = LeagueRosterPlayerRow(
-                owner_id=owner_id,
-                provider="yahoo",
-                provider_league_id=profile.provider_league_id,
-                season=profile.season,
-                canonical_player_id=player.canonical_player_id,
-                **values,
-            )
-            session.add(row)
-        else:
-            if row.provider_user_id != profile.provider_user_id:
-                raise ValueError("roster snapshot provider identity does not match league profile")
-            for field, value in values.items():
-                setattr(row, field, value)
+        session.add(row)
         persisted.append(row)
     session.flush()
     return persisted

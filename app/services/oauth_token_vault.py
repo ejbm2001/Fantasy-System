@@ -33,6 +33,22 @@ def _encrypt(value: str | None) -> str | None:
     return _fernet().encrypt(value.encode("utf-8")).decode("ascii")
 
 
+def encrypt_oauth_secret(value: str) -> str:
+    """Encrypt a short-lived OAuth secret using the configured token-vault key."""
+    encrypted = _encrypt(value)
+    if encrypted is None:
+        raise ValueError("OAuth secret must not be empty")
+    return encrypted
+
+
+def decrypt_oauth_secret(value: str) -> str:
+    """Decrypt a short-lived OAuth secret from the token vault."""
+    decrypted = _decrypt(value)
+    if decrypted is None:
+        raise TokenVaultUnavailable("Stored OAuth secret is missing")
+    return decrypted
+
+
 def _decrypt(value: str | None) -> str | None:
     if value is None:
         return None

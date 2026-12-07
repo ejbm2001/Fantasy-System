@@ -89,7 +89,7 @@ def root() -> dict[str, str]:
 
 @app.post("/v1/operations/sportsdataio/nfl/sync", tags=["operations"])
 def run_sportsdataio_nfl_sync(
-    season: str = Query(pattern=r"^\\d{4}(REG|PRE|POST)$"),
+    season: str = Query(pattern=r"^\d{4}(REG|PRE|POST)$"),
     week: int = Query(ge=0, le=18),
     transaction_date: date = Query(),
     operations_key: str | None = Header(default=None, alias="X-DNA-Operations-Key"),

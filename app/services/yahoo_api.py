@@ -182,7 +182,11 @@ def _fetch_user_collection(
         "User-Agent": "DNA-Fantasy/0.1 read-only",
     }
     last_error: Exception | None = None
-    with httpx.Client(timeout=timeout_seconds, transport=transport, follow_redirects=False) as client:
+    with httpx.Client(
+        timeout=timeout_seconds,
+        transport=transport,
+        follow_redirects=False,
+    ) as client:
         for attempt in range(max_attempts):
             try:
                 response = client.get(url, headers=headers)

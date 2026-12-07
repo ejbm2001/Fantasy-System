@@ -20,7 +20,11 @@ from app.db.models import (
     SourceRegistryRow,
     new_id,
 )
-from app.services.integrity_firewall import EvidenceCategory, EvidenceState, hash_payload
+from app.services.integrity_firewall import (
+    EvidenceCategory,
+    EvidenceState,
+    hash_payload,
+)
 from app.services.nfl_ingestion import NFLClaim, ingest_nfl_claim
 from app.services.sportsdataio_api import SportsDataIOClient
 
@@ -41,7 +45,9 @@ _INJURY_STATUS = {
     "doubtful": "doubtful",
     "out": "out",
 }
-_TRANSACTION_TYPES = {"released", "waived", "signed", "promoted", "elevated", "demoted", "traded"}
+_TRANSACTION_TYPES = {
+    "released", "waived", "signed", "promoted", "elevated", "demoted", "traded"
+}
 
 
 class SportsDataIOMappingError(ValueError):
@@ -59,7 +65,9 @@ def _payload_hash(row: dict[str, Any]) -> str:
     try:
         serialized = json.dumps(row, sort_keys=True, separators=(",", ":"), default=str)
     except (TypeError, ValueError) as exc:
-        raise SportsDataIOMappingError("provider record cannot be fingerprinted") from exc
+        raise SportsDataIOMappingError(
+            "provider record cannot be fingerprinted"
+        ) from exc
     return hash_payload(serialized.encode("utf-8"))
 
 
@@ -75,7 +83,9 @@ def _crosswalk(
     if mapping is None:
         return None
     if session.get(NFLPlayerRow, mapping.canonical_player_id) is None:
-        raise SportsDataIOMappingError("player crosswalk points to an unknown canonical player")
+        raise SportsDataIOMappingError(
+            "player crosswalk points to an unknown canonical player"
+        )
     return mapping.canonical_player_id
 
 
@@ -110,10 +120,10 @@ def ingest_sportsdataio_feeds(
     retrieved_at: datetime | None = None,
     bootstrap_new_players: bool = False,
 ) -> dict[str, Any]:
-    """Fetch and persist authorized provider evidence atomically; leave unmapped IDs visible.
+    """Fetch and persist authorized evidence atomically; report unmapped provider IDs.
 
     Source registration and category authorization must be configured out-of-band.
-    This function deliberately does not auto-enable the provider or auto-create crosswalks.
+    It never enables the source or guesses crosswalks automatically.
     """
     current = retrieved_at or datetime.now(UTC)
     if current.tzinfo is None or current.utcoffset() is None:
@@ -124,10 +134,14 @@ def ingest_sportsdataio_feeds(
         select(SourceRegistryRow).where(SourceRegistryRow.provider_key == SOURCE_KEY)
     )
     if source is None or not source.enabled:
-        raise PermissionError("SportsDataIO source is not enabled in the source registry")
+        raise PermissionError(
+            "SportsDataIO source is not enabled in the source registry"
+        )
     missing = sorted(_REQUIRED_CATEGORIES - set(source.supported_categories))
     if missing:
-        raise PermissionError(f"SportsDataIO source lacks required categories: {', '.join(missing)}")
+        raise PermissionError(
+            f"SportsDataIO source lacks required categories: {', '.join(missing)}"
+        )
 
     # Fetch every feed before opening the persistence savepoint. A failed provider
     # request therefore cannot leave a partial batch in the caller's transaction.
@@ -250,21 +264,35 @@ def ingest_sportsdataio_feeds(
 
         for team_row in depth_charts:
             if not isinstance(team_row, dict):
-                raise SportsDataIOMappingError("depth chart team record must be an object")
+                raise SportsDataIOMappingError(
+                    "depth chart team record must be an object"
+                )
             for section in ("Offense", "Defense", "SpecialTeams"):
                 entries = team_row.get(section) or []
                 if not isinstance(entries, list):
-                    raise SportsDataIOMappingError(f"depth chart {section} must be a list")
+                    raise SportsDataIOMappingError(
+                        f"depth chart {section} must be a list"
+                    )
                 for row in entries:
                     if not isinstance(row, dict):
-                        raise SportsDataIOMappingError("depth chart player record must be an object")
+                        raise SportsDataIOMappingError(
+                            "depth chart player record must be an object"
+                        )
                     canonical_id = resolve(row, "depth_charts")
                     if canonical_id is None:
                         continue
                     order = row.get("DepthOrder")
-                    if isinstance(order, bool) or not isinstance(order, int) or order < 1:
-                        raise SportsDataIOMappingError("depth chart DepthOrder must be a positive integer")
-                    role = {1: "starter", 2: "backup", 3: "third_string"}.get(order, "rotational")
+                    if (
+                        isinstance(order, bool)
+                        or not isinstance(order, int)
+                        or order < 1
+                    ):
+                        raise SportsDataIOMappingError(
+                            "depth chart DepthOrder must be a positive integer"
+                        )
+                    role = {1: "starter", 2: "backup", 3: "third_string"}.get(
+                        order, "rotational"
+                    )
                     depth_id = _required_id(row, "DepthChartID")
                     persist(_claim(
                         canonical_id=canonical_id,
@@ -281,10 +309,15 @@ def ingest_sportsdataio_feeds(
                 continue
             transaction_type = str(row.get("Type") or "").strip().lower()
             if transaction_type not in _TRANSACTION_TYPES:
-                raise SportsDataIOMappingError("unrecognized SportsDataIO transaction type")
+                raise SportsDataIOMappingError(
+                    "unrecognized SportsDataIO transaction type"
+                )
             player_id = _required_id(row, "PlayerID")
             transaction_fingerprint = hashlib.sha256(
-                f"{player_id}|{row.get('Date')}|{transaction_type}|{row.get('Team')}|{row.get('FormerTeam')}|{row.get('Note')}".encode()
+                (
+                    f"{player_id}|{row.get('Date')}|{transaction_type}|"
+                    f"{row.get('Team')}|{row.get('FormerTeam')}|{row.get('Note')}"
+                ).encode()
             ).hexdigest()[:32]
             new_team = str(row.get("Team") or "none").strip().lower()
             persist(_claim(
@@ -349,7 +382,10 @@ def ingest_sportsdataio_feeds(
         "unmapped_count": sum(len(items) for items in unmapped.values()),
         "new_conflict_count": new_conflicts,
         "status": status,
-        "note": "Unmapped provider IDs were not guessed; conflicting verified claims remain blocked until reviewed.",
+        "note": (
+            "Unmapped provider IDs were not guessed; conflicting verified claims "
+            "remain blocked until reviewed."
+        ),
     }
 
 
@@ -364,7 +400,7 @@ def sync_sportsdataio_nfl(
     retrieved_at: datetime | None = None,
     bootstrap_new_players: bool = False,
 ) -> dict[str, Any]:
-    """Runtime entry point: read the protected app setting and execute one feed batch."""
+    """Read the protected app setting and execute one feed batch."""
     api_key = getattr(settings, "sportsdataio_api_key", None)
     if not isinstance(api_key, str) or not api_key.strip():
         raise RuntimeError("SportsDataIO NFL API key is not configured")

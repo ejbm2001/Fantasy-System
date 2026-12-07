@@ -28,13 +28,13 @@ from app.services.accuracy_reports import (
 from app.services.auth import get_authenticated_user
 from app.services.data_integrity import INTEGRITY_POLICY_VERSION
 from app.services.decision_gate import GateStatus, evaluate_persisted_player_evidence
+from app.services.oauth_state import InvalidOAuthState
+from app.services.oauth_token_vault import TokenVaultUnavailable, load_oauth_tokens
+from app.services.recommendation_explanation import build_recommendation_explanation
 from app.services.roster_eligibility import (
     evaluate_lineup_eligibility,
     persist_authenticated_yahoo_roster,
 )
-from app.services.oauth_state import InvalidOAuthState
-from app.services.oauth_token_vault import TokenVaultUnavailable, load_oauth_tokens
-from app.services.recommendation_explanation import build_recommendation_explanation
 from app.services.sportsdataio_api import SportsDataIOError
 from app.services.sportsdataio_ingestion import sync_sportsdataio_nfl
 from app.services.sportsdataio_registry import ensure_sportsdataio_source
@@ -600,8 +600,12 @@ def create_start_sit_decision(
         )
         decision_payload["recommended_eligibility_verified"] = True
         decision_payload["alternative_eligibility_verified"] = True
-        decision_payload["recommended_position"] = eligibility_results[payload.recommended_player_id]["verified_position"]
-        decision_payload["alternative_position"] = eligibility_results[payload.alternative_player_id]["verified_position"]
+        decision_payload["recommended_position"] = (
+            eligibility_results[payload.recommended_player_id]["verified_position"]
+        )
+        decision_payload["alternative_position"] = (
+            eligibility_results[payload.alternative_player_id]["verified_position"]
+        )
         decision_payload["evidence_snapshot"] = {
             **payload.evidence_snapshot,
             "roster_eligibility": eligibility_results,

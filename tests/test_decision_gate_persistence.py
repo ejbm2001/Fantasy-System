@@ -1,0 +1,127 @@
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+
+from app.db.base import Base
+from app.db.models import EvidenceRow
+from app.services.decision_gate import (
+    REQUIRED_PLAYER_DECISION_CATEGORIES,
+    GateStatus,
+    evaluate_persisted_player_evidence,
+)
+
+
+@pytest.fixture
+def session():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        yield db
+        db.rollback()
+    engine.dispose()
+
+
+def add_complete_evidence(session, player_id, *, retrieved_at=None, prefix="feed"):
+    timestamp = retrieved_at or datetime.now(UTC)
+    for index, category in enumerate(sorted(REQUIRED_PLAYER_DECISION_CATEGORIES, key=lambda x: x.value)):
+        session.add(
+            EvidenceRow(
+                entity_type="player",
+                entity_id=player_id,
+                category=category.value,
+                value=f"value-{category.value}",
+                provider="trusted-feed",
+                provider_record_id=f"{prefix}-{index}",
+                state="verified",
+                retrieved_at=timestamp,
+            )
+        )
+    session.commit()
+
+
+def test_persisted_gate_allows_each_player_only_with_all_current_verified_categories(session):
+    add_complete_evidence(session, "nfl:player:1", prefix="one")
+    add_complete_evidence(session, "nfl:player:2", prefix="two")
+
+    results = evaluate_persisted_player_evidence(
+        session,
+        ["nfl:player:1", "nfl:player:2"],
+    )
+
+    assert set(results) == {"nfl:player:1", "nfl:player:2"}
+    assert all(result.status == GateStatus.ALLOW for result in results.values())
+
+
+def test_persisted_gate_blocks_when_any_required_category_is_missing(session):
+    add_complete_evidence(session, "nfl:player:1")
+    row = session.scalar(
+        select(EvidenceRow).where(
+            EvidenceRow.entity_id == "nfl:player:1",
+            EvidenceRow.category == "injury",
+        )
+    )
+    session.delete(row)
+    session.commit()
+
+    result = evaluate_persisted_player_evidence(session, ["nfl:player:1"])["nfl:player:1"]
+
+    assert result.status == GateStatus.BLOCK
+    assert any("injury" in reason for reason in result.reasons)
+
+
+def test_other_player_evidence_cannot_satisfy_target_player(session):
+    add_complete_evidence(session, "nfl:player:other")
+
+    result = evaluate_persisted_player_evidence(session, ["nfl:player:target"])["nfl:player:target"]
+
+    assert result.status == GateStatus.BLOCK
+    assert len(result.reasons) == len(REQUIRED_PLAYER_DECISION_CATEGORIES)
+
+
+def test_persisted_gate_blocks_stale_and_unverified_evidence(session):
+    add_complete_evidence(
+        session,
+        "nfl:player:1",
+        retrieved_at=datetime.now(UTC) - timedelta(days=2),
+    )
+    result = evaluate_persisted_player_evidence(session, ["nfl:player:1"])["nfl:player:1"]
+    assert result.status == GateStatus.BLOCK
+
+    session.execute(
+        EvidenceRow.__table__.update().where(
+            EvidenceRow.entity_id == "nfl:player:1"
+        ).values(state="inferred", retrieved_at=datetime.now(UTC))
+    )
+    session.commit()
+    result = evaluate_persisted_player_evidence(session, ["nfl:player:1"])["nfl:player:1"]
+    assert result.status == GateStatus.BLOCK
+
+
+def test_persisted_gate_blocks_conflicting_verified_claims(session):
+    add_complete_evidence(session, "nfl:player:1")
+    session.add(
+        EvidenceRow(
+            entity_type="player",
+            entity_id="nfl:player:1",
+            category="team_assignment",
+            value="different-team",
+            provider="second-trusted-feed",
+            provider_record_id="conflict-1",
+            state="verified",
+            retrieved_at=datetime.now(UTC),
+        )
+    )
+    session.commit()
+
+    result = evaluate_persisted_player_evidence(session, ["nfl:player:1"])["nfl:player:1"]
+
+    assert result.status == GateStatus.BLOCK
+    assert any("conflicting" in reason for reason in result.reasons)
+
+
+@pytest.mark.parametrize("player_ids", [[], [""], ["nfl:player:1", "nfl:player:1"]])
+def test_persisted_gate_rejects_empty_or_duplicate_player_ids(session, player_ids):
+    with pytest.raises(ValueError, match="valid canonical player IDs"):
+        evaluate_persisted_player_evidence(session, player_ids)

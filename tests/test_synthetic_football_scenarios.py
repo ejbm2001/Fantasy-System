@@ -102,9 +102,7 @@ def test_kicker_scenario_requires_weather_health_and_special_teams_context():
     assert "weather" in result["coverage"]["required_categories"]
     assert "kicker_health" in result["coverage"]["required_categories"]
 
-    payload["evidence"] = [
-        item for item in payload["evidence"] if item["category"] != "weather"
-    ]
+    payload["evidence"] = [item for item in payload["evidence"] if item["category"] != "weather"]
     blocked = report(payload)
     assert blocked["decision_status"] == "incomplete_evidence"
     assert "weather" in blocked["coverage"]["missing_categories"]

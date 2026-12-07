@@ -328,7 +328,10 @@ def ingest_sportsdataio_feeds(
                 retrieved_at=current,
                 row=row,
             ))
-            if transaction_type in {"signed", "promoted", "elevated", "traded"} and new_team != "none":
+            if (
+                transaction_type in {"signed", "promoted", "elevated", "traded"}
+                and new_team != "none"
+            ):
                 persist(_claim(
                     canonical_id=canonical_id,
                     category=EvidenceCategory.TEAM_ASSIGNMENT,

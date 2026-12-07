@@ -265,3 +265,18 @@ def test_disabled_or_incomplete_source_registry_blocks_before_fetch(session):
             transaction_date=date(2026, 12, 7), retrieved_at=NOW,
         )
     assert client.calls == []
+
+def test_settings_backed_sync_fails_closed_without_api_key(session):
+    from types import SimpleNamespace
+
+    from app.services.sportsdataio_ingestion import sync_sportsdataio_nfl
+
+    with pytest.raises(RuntimeError, match="API key is not configured"):
+        sync_sportsdataio_nfl(
+            session,
+            settings=SimpleNamespace(sportsdataio_api_key=None),
+            season="2026REG",
+            week=14,
+            transaction_date=date(2026, 12, 7),
+            retrieved_at=NOW,
+        )

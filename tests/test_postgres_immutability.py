@@ -66,7 +66,9 @@ def test_postgres_migrations_install_working_immutability_triggers():
         }
 
         connection.execute(
-            metadata.tables["prediction_records"].insert().values(
+            metadata.tables["prediction_records"]
+            .insert()
+            .values(
                 id=prediction_id,
                 owner_id="postgres-test-owner",
                 prediction_key=prediction_id,
@@ -87,7 +89,9 @@ def test_postgres_migrations_install_working_immutability_triggers():
             )
         )
         connection.execute(
-            metadata.tables["prediction_outcomes"].insert().values(
+            metadata.tables["prediction_outcomes"]
+            .insert()
+            .values(
                 id=row_ids["prediction_outcomes"],
                 prediction_id=prediction_id,
                 actual_value=10.0,
@@ -98,7 +102,9 @@ def test_postgres_migrations_install_working_immutability_triggers():
             )
         )
         connection.execute(
-            metadata.tables["start_sit_decisions"].insert().values(
+            metadata.tables["start_sit_decisions"]
+            .insert()
+            .values(
                 id=start_sit_id,
                 owner_id="postgres-test-owner",
                 decision_key=start_sit_id,
@@ -127,7 +133,9 @@ def test_postgres_migrations_install_working_immutability_triggers():
             )
         )
         connection.execute(
-            metadata.tables["start_sit_decision_outcomes"].insert().values(
+            metadata.tables["start_sit_decision_outcomes"]
+            .insert()
+            .values(
                 id=row_ids["start_sit_decision_outcomes"],
                 decision_id=start_sit_id,
                 recommended_actual_points=13.0,
@@ -142,7 +150,9 @@ def test_postgres_migrations_install_working_immutability_triggers():
             )
         )
         connection.execute(
-            metadata.tables["waiver_decisions"].insert().values(
+            metadata.tables["waiver_decisions"]
+            .insert()
+            .values(
                 id=waiver_id,
                 owner_id="postgres-test-owner",
                 decision_key=waiver_id,
@@ -165,7 +175,9 @@ def test_postgres_migrations_install_working_immutability_triggers():
             )
         )
         connection.execute(
-            metadata.tables["waiver_decision_outcomes"].insert().values(
+            metadata.tables["waiver_decision_outcomes"]
+            .insert()
+            .values(
                 id=row_ids["waiver_decision_outcomes"],
                 decision_id=waiver_id,
                 acquisition_status="acquired",
@@ -183,9 +195,7 @@ def test_postgres_migrations_install_working_immutability_triggers():
             transaction = connection.begin()
             with pytest.raises(DBAPIError):
                 with connection.begin_nested():
-                    connection.execute(
-                        update(table).where(table.c.id == row_id).values(id=row_id)
-                    )
+                    connection.execute(update(table).where(table.c.id == row_id).values(id=row_id))
             with pytest.raises(DBAPIError):
                 with connection.begin_nested():
                     connection.execute(delete(table).where(table.c.id == row_id))

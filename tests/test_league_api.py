@@ -9,7 +9,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.config import Settings
 from app.db.base import Base
-from app.db.models import EvidenceRow, LeagueProfileRow, SourceRegistryRow
+from app.db.models import EvidenceRow, LeagueProfileRow, LeagueRosterPlayerRow, SourceRegistryRow
 from app.db.predictions import StartSitDecisionRow, WaiverDecisionRow
 from app.db.repositories import store_league_profile
 from app.db.session import get_db_session
@@ -115,6 +115,35 @@ def seed_player_decision_evidence(session: Session, player_ids: list[str]) -> No
                     retrieved_at=retrieved_at,
                 )
             )
+    session.flush()
+
+
+def seed_league_roster_eligibility(
+    session: Session,
+    player_positions: dict[str, list[str]],
+    *,
+    owner_id: str = "alice",
+    league_id: str = "131831",
+    season: int = 2026,
+) -> None:
+    retrieved_at = datetime.now(UTC)
+    for player_id, eligible_positions in player_positions.items():
+        session.add(
+            LeagueRosterPlayerRow(
+                owner_id=owner_id,
+                provider="yahoo",
+                provider_user_id="yahoo-user-alice",
+                provider_league_id=league_id,
+                season=season,
+                canonical_player_id=player_id,
+                position=eligible_positions[0],
+                eligible_positions=eligible_positions,
+                verification_state="verified",
+                source_provider="yahoo",
+                source_record_id=f"roster:{player_id}",
+                retrieved_at=retrieved_at,
+            )
+        )
     session.flush()
 
 
@@ -321,6 +350,21 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
         database_session,
         ["canonical-player-a", "canonical-player-b"],
     )
+    missing_roster_eligibility = client.post(
+        "/v1/decisions/start-sit", json=payload, headers=headers
+    )
+    assert missing_roster_eligibility.status_code == 409
+    assert (
+        "Server-verified roster eligibility"
+        in missing_roster_eligibility.json()["detail"]["message"]
+    )
+    seed_league_roster_eligibility(
+        database_session,
+        {
+            "canonical-player-a": ["RB", "W/R/T"],
+            "canonical-player-b": ["WR", "W/R/T"],
+        },
+    )
     response = client.post("/v1/decisions/start-sit", json=payload, headers=headers)
     assert response.status_code == 200
     assert response.json()["status"] == "captured_pre_kickoff"
@@ -328,6 +372,11 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
     stored = database_session.query(StartSitDecisionRow).one()
     assert stored.owner_id == "alice"
     assert stored.league_id == "131831"
+    assert stored.recommended_eligibility_verified is True
+    assert stored.alternative_eligibility_verified is True
+    assert stored.recommended_position == "RB"
+    assert stored.alternative_position == "WR"
+    assert stored.evidence_snapshot["roster_eligibility"]["canonical-player-a"]["status"] == "allow"
     assert stored.evidence_snapshot["recommendation_explanation"]["advantages"]
     assert all(
         result["status"] == "allow"

@@ -9,8 +9,8 @@ from app.db.base import Base
 from app.db.models import SourceRegistryRow
 from app.db.session import get_db_session
 from app.main import app
-from app.services.auth import get_authenticated_user
 from app.schemas.identity import AuthenticatedUser
+from app.services.auth import get_authenticated_user
 
 
 @pytest.fixture

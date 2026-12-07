@@ -79,9 +79,7 @@ def test_authorize_route_requires_authentication(client):
     assert response.status_code == 401
 
 
-def test_authorize_route_redirects_to_yahoo_and_persists_tenant_state(
-    client, database_session
-):
+def test_authorize_route_redirects_to_yahoo_and_persists_tenant_state(client, database_session):
     response = client.get(
         "/v1/oauth/yahoo/authorize",
         headers={"Authorization": f"Bearer {make_token()}"},

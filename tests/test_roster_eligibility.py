@@ -201,3 +201,37 @@ def test_requested_slot_must_exist_in_verified_league_settings():
     assert not is_lineup_slot_configured(
         {"roster_positions": [{"position": "K", "count": None}]}, "K"
     )
+
+
+@pytest.mark.parametrize("position", ["QB", "RB", "WR", "TE"])
+def test_superflex_accepts_each_eligible_skill_position(session, position):
+    player_id = f"nfl:player:superflex-{position.lower()}"
+    add_roster_player(session, player_id=player_id, eligible_positions=[position])
+
+    result = evaluate(session, player_id=player_id, slot="SUPERFLEX")
+
+    assert result["status"] == "allow"
+    assert result["required_provider_slot"] == "Q/W/R/T"
+
+
+@pytest.mark.parametrize("position", ["K", "DEF"])
+def test_superflex_rejects_kicker_and_defense_positions(session, position):
+    player_id = f"nfl:player:superflex-{position.lower()}"
+    add_roster_player(session, player_id=player_id, eligible_positions=[position])
+
+    result = evaluate(session, player_id=player_id, slot="SUPERFLEX")
+
+    assert result["status"] == "block"
+    assert "player is not eligible for lineup slot SUPERFLEX" in result["reasons"]
+
+
+def test_superflex_must_be_configured_as_a_league_roster_slot():
+    configuration = {
+        "roster_positions": [
+            {"position": "QB", "count": 1},
+            {"position": "Q/W/R/T", "count": 1},
+        ]
+    }
+
+    assert is_lineup_slot_configured(configuration, "SUPERFLEX")
+    assert not is_lineup_slot_configured(configuration, "K")

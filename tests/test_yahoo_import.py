@@ -194,6 +194,13 @@ def test_league_and_team_extractors_ignore_malformed_keys():
         extract_yahoo_user_team_ids,
     )
 
-    payload = {"items": [{"league_key": "evil/path"}, {"team_key": "1.l.2.t.bad"}]}
+    payload = {
+        "items": [
+            {"league_key": "evil.l.123"},
+            {"league_key": "470.l.abc"},
+            {"team_key": "evil.l.2.t.8"},
+            {"team_key": "1.l.2.t.bad"},
+        ]
+    }
     assert extract_yahoo_league_refs(payload) == []
     assert extract_yahoo_user_team_ids(payload) == {}

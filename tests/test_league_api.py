@@ -9,7 +9,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.config import Settings
 from app.db.base import Base
-from app.db.models import LeagueProfileRow
+from app.db.models import EvidenceRow, LeagueProfileRow, SourceRegistryRow
 from app.db.predictions import StartSitDecisionRow
 from app.db.repositories import store_league_profile
 from app.db.session import get_db_session
@@ -78,6 +78,44 @@ def seed_profile(session: Session, owner: str, team: str) -> None:
         retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
     )
     session.commit()
+
+
+def seed_player_decision_evidence(session: Session, player_ids: list[str]) -> None:
+    categories = [
+        "player_identity",
+        "team_assignment",
+        "injury",
+        "game_status",
+        "transaction",
+        "depth_chart",
+        "projection",
+    ]
+    session.add(
+        SourceRegistryRow(
+            provider_key="trusted-test-feed",
+            display_name="Trusted Test Feed",
+            source_type="test",
+            supported_categories=categories,
+            authority_notes="Enabled test-only evidence source",
+            enabled=True,
+        )
+    )
+    retrieved_at = datetime.now(UTC)
+    for player_id in player_ids:
+        for index, category in enumerate(categories):
+            session.add(
+                EvidenceRow(
+                    entity_type="player",
+                    entity_id=player_id,
+                    category=category,
+                    value=f"{player_id}:{category}",
+                    provider="trusted-test-feed",
+                    provider_record_id=f"{player_id}:{index}",
+                    state="verified",
+                    retrieved_at=retrieved_at,
+                )
+            )
+    session.flush()
 
 
 def test_league_endpoint_uses_authenticated_tenant_not_query_owner(client, database_session):
@@ -276,6 +314,10 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
         )
     )
     database_session.flush()
+    seed_player_decision_evidence(
+        database_session,
+        ["canonical-player-a", "canonical-player-b"],
+    )
     response = client.post("/v1/decisions/start-sit", json=payload, headers=headers)
     assert response.status_code == 200
     assert response.json()["status"] == "captured_pre_kickoff"
@@ -283,7 +325,10 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
     stored = database_session.query(StartSitDecisionRow).one()
     assert stored.owner_id == "alice"
     assert stored.league_id == "131831"
-    assert stored.evidence_snapshot["recommendation_explanation"]["advantages"]
+    assert stored.evidence_snapshot["recommendation_explanation"]["advantages"]    assert all(
+        result["status"] == "allow"
+        for result in stored.evidence_snapshot["decision_safety_gate"].values()
+    )
     assert stored.evidence_snapshot["recommendation_explanation"]["disadvantages_and_risks"]
     assert response.json()["explanation_report"]["decision_status"] == "ready_for_human_review"
     incomplete_payload = {
@@ -354,6 +399,7 @@ def test_waiver_decision_capture_is_authenticated_tenant_scoped_and_requires_ver
         )
     )
     database_session.flush()
+    seed_player_decision_evidence(database_session, ["canonical-add", "canonical-drop"])
     response = client.post("/v1/decisions/waiver", json=payload, headers=headers)
     assert response.status_code == 200
     assert response.json()["status"] == "captured_pre_waiver_deadline"

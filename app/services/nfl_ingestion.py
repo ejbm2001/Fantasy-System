@@ -5,7 +5,8 @@ This module normalizes and persists claims; it does not independently authentica
 provider's truthfulness or fetch data from an external API.
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
@@ -21,6 +22,7 @@ from app.services.integrity_firewall import (
     EvidenceRecord,
     EvidenceState,
     TransactionState,
+    DEFAULT_FRESHNESS,
 )
 
 
@@ -52,19 +54,54 @@ class NFLClaim(BaseModel):
         return value.astimezone(UTC)
 
 
-_CATEGORY_MAX_AGE = {
-    EvidenceCategory.INJURY: timedelta(hours=4),
-    EvidenceCategory.TRANSACTION: timedelta(hours=6),
+_SUPPORTED_PLAYER_CATEGORIES = {
+    EvidenceCategory.PLAYER_IDENTITY,
+    EvidenceCategory.TEAM_ASSIGNMENT,
+    EvidenceCategory.INJURY,
+    EvidenceCategory.GAME_STATUS,
+    EvidenceCategory.TRANSACTION,
+    EvidenceCategory.DEPTH_CHART,
+    EvidenceCategory.PROJECTION,
 }
+_NFL_TEAM_CODES = {
+    "ARI", "ATL", "BAL", "BUF", "CAR", "CHI", "CIN", "CLE", "DAL", "DEN",
+    "DET", "GB", "HOU", "IND", "JAX", "KC", "LAC", "LAR", "LV", "MIA",
+    "MIN", "NE", "NO", "NYG", "NYJ", "PHI", "PIT", "SEA", "SF", "TB",
+    "TEN", "WAS",
+}
+_DEPTH_CHART_ROLES = {"starter", "backup", "third_string", "rotational", "practice_squad"}
 
 
-def _normalize_claim_value(category: EvidenceCategory, value: str) -> str:
+def _normalize_claim_value(
+    category: EvidenceCategory, value: str, *, player_name: str
+) -> str:
     normalized = value.strip().lower().replace(" ", "_")
-    if category == EvidenceCategory.INJURY:
+    if category == EvidenceCategory.PLAYER_IDENTITY:
+        if normalized.replace("_", " ") != player_name.strip().lower():
+            raise ValueError("player identity claim does not match the canonical player")
+        return player_name.strip()
+    if category == EvidenceCategory.TEAM_ASSIGNMENT:
+        team = value.strip().upper()
+        if team not in _NFL_TEAM_CODES:
+            raise ValueError("team assignment must use a recognized NFL team code")
+        return team
+    if category in {EvidenceCategory.INJURY, EvidenceCategory.GAME_STATUS}:
         return AvailabilityState(normalized).value
     if category == EvidenceCategory.TRANSACTION:
         return TransactionState(normalized).value
-    raise ValueError("NFL ingestion currently accepts injury and transaction claims only")
+    if category == EvidenceCategory.DEPTH_CHART:
+        if normalized not in _DEPTH_CHART_ROLES:
+            raise ValueError("depth chart value must be a recognized role")
+        return normalized
+    if category == EvidenceCategory.PROJECTION:
+        try:
+            projection = Decimal(value.strip())
+        except InvalidOperation as exc:
+            raise ValueError("projection evidence must be numeric") from exc
+        if not projection.is_finite() or projection < 0:
+            raise ValueError("projection evidence must be finite and non-negative")
+        return str(projection.normalize())
+    raise ValueError("unsupported player evidence category")
 
 
 def ingest_nfl_claim(
@@ -88,16 +125,19 @@ def ingest_nfl_claim(
         raise PermissionError("evidence source is not enabled")
     if claim.category.value not in source.supported_categories:
         raise PermissionError("source is not authorized for this evidence category")
-    if claim.category not in _CATEGORY_MAX_AGE:
-        raise ValueError("unsupported NFL evidence category")
+    if claim.category not in _SUPPORTED_PLAYER_CATEGORIES:
+        raise ValueError("unsupported NFL player evidence category")
     if claim.retrieved_at > current:
         raise ValueError("claim timestamp cannot be in the future")
-    if current - claim.retrieved_at > _CATEGORY_MAX_AGE[claim.category]:
+    max_age = DEFAULT_FRESHNESS.get(claim.category)
+    if max_age is None or current - claim.retrieved_at > max_age:
         raise ValueError("claim is stale and cannot enter the current evidence stream")
     player = session.get(NFLPlayerRow, claim.canonical_player_id)
     if player is None:
         raise ValueError("claim references an unknown canonical NFL player")
-    normalized_value = _normalize_claim_value(claim.category, claim.value)
+    normalized_value = _normalize_claim_value(
+        claim.category, claim.value, player_name=player.full_name
+    )
     record = EvidenceRecord(
         entity_type="player",
         entity_id=claim.canonical_player_id,
@@ -160,7 +200,7 @@ def ingest_nfl_claim(
         if winner is None:
             raise
         return verify_replay(winner)
-    cutoff = current - _CATEGORY_MAX_AGE[claim.category]
+    cutoff = current - max_age
     prior = session.scalars(
         select(EvidenceRow).where(
             EvidenceRow.entity_type == "player",

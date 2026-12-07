@@ -1,0 +1,99 @@
+# D.N.A. System Acceptance Audit — 2026-12-07
+
+## Audit scope and release boundary
+
+- Repository: `ejbm2001/Fantasy-System`
+- Default branch: `main`
+- Audit branch: `acceptance/phase-0-audit-2026-12-07`
+- Audit base: recommendation-explanation feature head `8c83e93c2276fbfd205b01d0d59183549954f5e4`
+- This audit is documentation and acceptance tracking only; it does not merge branches, deploy, connect external accounts, or change production data.
+- Pull requests #1, #2 and #5 were observed open and unmerged during this audit.
+- Repository visibility is public. The privacy decision and any future handling of real user data require explicit review.
+
+## Phase 0 — access and baseline: PASS
+
+Verified directly against GitHub on 2026-12-07:
+
+- Repository exists and is accessible under the user-selected owner `ejbm2001`.
+- Default branch is `main`.
+- Three active development pull requests are open:
+  - #1 foundation / data integrity
+  - #2 prediction proof ledger
+  - #5 recommendation explanation engine
+- The audited PR #5 head is `8c83e93c2276fbfd205b01d0d59183549954f5e4`.
+- No merge or deployment was performed as part of this audit.
+
+## CI evidence — exact commit verification
+
+All three relevant feature heads have successful GitHub Actions runs:
+
+| Scope | Exact commit | Run | Result |
+|---|---|---:|---|
+| Foundation PR #1 | `2a19cf7683e48b5613469d1d22928d5a18ca3e06` | 46946888658 | PASS |
+| Prediction proof PR #2 | `8f1d18c0a7fae647009f00deb2effb0faea452c9` | 46975049237 | PASS |
+| Recommendation explanation PR #5 | `8c83e93c2276fbfd205b01d0d59183549954f5e4` | 47652681658 | PASS |
+
+For PR #5, all three jobs completed successfully: Python 3.11 test-and-lint, Python 3.12 test-and-lint, and dependency audit. Both Python jobs completed the test, Alembic upgrade/current, Ruff lint, and Ruff formatting steps. The run is tied to the exact PR #5 head SHA above.
+
+Important verification boundary: the foundation and proof runs verify their respective commits, not the combined PR #5 head. PR #5 is based on the proof branch, so a green run on its exact head provides the strongest current combined-feature CI evidence. CI uses SQLite; it is not production PostgreSQL verification.
+
+## Implementation inventory observed in the audited tree
+
+The audited commit contains:
+
+- FastAPI application and authenticated identity/league API foundation.
+- Evidence provenance, freshness/conflict handling, canonical player identity and tenant-scoped league persistence primitives.
+- Decision evidence gate and integrity firewall.
+- Yahoo read-only API client, parser/import services, OAuth state and encrypted token vault primitives.
+- Prediction ledger, nflverse PPR results adapter and projection accuracy reporting.
+- Ranking accuracy reporting.
+- Start/sit counterfactual capture and scoring.
+- Waiver add/drop decision capture and horizon-based outcome reporting.
+- Recommendation explanation schema/service and start/sit/waiver capture enforcement.
+- Automated test modules covering these components.
+- Alembic migrations through revision 0008 in the audited feature tree.
+
+This is an implementation inventory, not proof that every integration is live or production-ready.
+
+## Acceptance matrix
+
+| Area | Status | Evidence / remaining work |
+|---|---|---|
+| Phase 0 access and baseline | PASS | Repository, default branch, PR states, exact commits and CI runs verified. |
+| Python 3.11/3.12 CI | PASS | Exact relevant heads have green Actions runs. |
+| Automated migration check | PASS in CI | Alembic upgrade/current succeeds in CI on SQLite. |
+| Lint, format and dependency audit | PASS in CI | Green checks on the exact heads listed above. |
+| Tenant isolation | PARTIAL | Tenant-scoped predicates and regression tests exist; requires adversarial security review and production DB controls. |
+| Data integrity / evidence firewall | PARTIAL | Core primitives exist; live source authenticity, operational ingestion and provider conflict handling remain. |
+| League Truth Lock | BLOCKED for live use | Yahoo OAuth consent/code exchange/refresh, identity binding, immutable roster/config import and authoritative verification remain. |
+| Yahoo integration | BLOCKED for live use | Read-only client/parser and token vault primitives exist; no registered/approved app credentials or completed live authorization/import. |
+| Decision Safety Gate | PARTIAL | Evidence-category gate exists; must be connected to authoritative current injuries, inactives, transactions, roles, matchups and league truth before recommendations can be considered live-safe. |
+| Recommendation explanation | PASS for captured start/sit/waiver API contract in CI | This is a reporting/validation layer; it is not a live data collector or full recommendation engine. |
+| Projection/ranking proof | PARTIAL | Reporting and result adapter exist; actual pre-kickoff forecast capture pipeline, live collection, adequate samples and calibration must be demonstrated. |
+| Start/sit proof | PARTIAL | Paired decision capture/scoring exists; verified league profiles and authoritative eligibility/outcome feeds are prerequisites for real decisions. |
+| Waiver proof | PARTIAL | Add/drop capture and horizon outcomes exist; live waiver pool, acquisition and verified league/result feeds remain. |
+| Live NFL data | BLOCKED | No activated live NFL provider with verified source authenticity, injury/practice/inactive, depth-chart, usage and transaction feeds. |
+| Weather/kicker gate | BLOCKED for live recommendations | The explanation contract can require weather evidence, but no live stadium-specific weather integration is activated. |
+| PostgreSQL / production DB | NOT VERIFIED | CI uses SQLite; PostgreSQL migrations, immutable triggers, concurrency and backup/restore are unverified. |
+| Security acceptance | NOT COMPLETE | No independent penetration test, complete authorization audit, production KMS/key rotation, rate limiting, audit logging or production secret management evidence. |
+| Deployment / monitoring | NOT STARTED | No production deployment or operational monitoring is claimed. |
+
+## Required next acceptance work
+
+1. Add an explicit adversarial tenant-isolation test matrix: cross-user reads/writes, cross-league access, token ownership, forged owner IDs, and concurrent requests.
+2. Exercise migration upgrade, downgrade/restore expectations, immutability triggers and concurrent scoring against PostgreSQL, not only SQLite.
+3. Complete Yahoo OAuth authorization-code flow, exact redirect validation, state/PKCE lifecycle as supported, verified Yahoo identity binding, refresh rotation and read-only league/settings/roster import.
+4. Add provider-backed NFL data adapters with source authenticity, source timestamps, freshness limits, retries/backoff, durable raw provenance and conflict handling.
+5. Wire the Decision Safety Gate to verified league truth and current football evidence; fail closed on missing or stale critical facts.
+6. Demonstrate pre-kickoff capture for projection, ranking, start/sit and waiver decisions, then independently score finalized outcomes.
+7. Expand accuracy evaluation to calibration, ranking cohorts, start/sit counterfactuals, waiver horizons, and model/version comparisons using sufficient samples.
+8. Complete security review, monitoring, alerting, backup/restore and controlled-release controls before any real-user launch.
+
+## Acceptance rules
+
+- A committed test is not a passing test.
+- A passing SQLite CI run is not proof of PostgreSQL or production behavior.
+- A parser or API client is not a connected provider.
+- A forecast metric is not evidence of decision improvement without verified pre-event predictions and independent outcomes.
+- No phase is marked complete without implementation evidence and executed acceptance tests.
+- Do not merge or deploy without explicit authorization.

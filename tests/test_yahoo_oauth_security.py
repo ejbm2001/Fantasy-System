@@ -76,9 +76,7 @@ def run_callback(session, settings, *, claims, signing_key, verification_key=Non
         "exp": int((NOW + timedelta(minutes=5)).timestamp()),
         **claims,
     }
-    id_token = jwt.encode(
-        token_claims, signing_key, algorithm="RS256", headers={"kid": "test-key"}
-    )
+    id_token = jwt.encode(token_claims, signing_key, algorithm="RS256", headers={"kid": "test-key"})
 
     def token_endpoint(request):
         assert request.url.host == "api.login.yahoo.com"

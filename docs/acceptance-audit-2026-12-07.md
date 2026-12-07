@@ -117,3 +117,12 @@ This is an implementation inventory, not proof that every integration is live or
 - The latest CI workflow for this code change is pending at the time of this update. No test pass is claimed for these newest changes.
 - Yahoo's current developer documentation says private Fantasy API access must be enabled through the application's Fantasy Sports API permission selection. The OAuth implementation retains `openid` for ID-token identity; it does not guess an undocumented Fantasy API scope string.
 - No Yahoo live authorization has been tested because application approval/credentials are not yet confirmed.
+
+
+## 2026-12-07 endpoint acceptance-test update
+
+- Added FastAPI endpoint tests for cross-tenant Yahoo token isolation, ambiguous multiple-account rejection, successful league/team association, missing owned-team identity, and provider-failure rollback with sanitized errors.
+- Tightened league/team discovery parsing so game-key segments must be `nfl` or numeric; malformed provider keys are ignored rather than passed onward.
+- Added regression coverage for malformed game-key segments.
+- These are committed tests, not yet executed evidence. The latest exact commit is `aff7b1f0395732fa11436140d1ee7f5cb7eaf9b9`; no matching GitHub Actions run is currently visible. Do not claim this test set passes until CI executes successfully.
+- No merge, deployment, Yahoo account connection, or production data operation occurred.

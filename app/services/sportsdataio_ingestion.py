@@ -288,6 +288,15 @@ def ingest_sportsdataio_feeds(
                 retrieved_at=current,
                 row=row,
             ))
+            if transaction_type in {"signed", "promoted", "elevated", "traded"} and new_team != "none":
+                persist(_claim(
+                    canonical_id=canonical_id,
+                    category=EvidenceCategory.TEAM_ASSIGNMENT,
+                    value=new_team.upper(),
+                    record_id=f"transaction-team:{transaction_fingerprint}",
+                    retrieved_at=current,
+                    row=row,
+                ))
 
         for row in projections:
             canonical_id = resolve(row, "projections")

@@ -114,9 +114,7 @@ def test_authorization_url_uses_openid_pkce_and_hashed_state(session, settings):
     assert "test-yahoo-secret" not in url
 
 
-def test_callback_exchanges_code_validates_identity_and_encrypts_tokens(
-    session, settings
-):
+def test_callback_exchanges_code_validates_identity_and_encrypts_tokens(session, settings):
     _, query = authorization(session, settings)
     state = query["state"][0]
     nonce = query["nonce"][0]

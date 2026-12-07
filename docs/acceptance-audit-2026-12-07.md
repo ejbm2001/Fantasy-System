@@ -7,7 +7,7 @@
 - Audit branch: `acceptance/phase-0-audit-2026-12-07`
 - Audit base: recommendation-explanation feature head `8c83e93c2276fbfd205b01d0d59183549954f5e4`
 - This audit is documentation and acceptance tracking only; it does not merge branches, deploy, connect external accounts, or change production data.
-- Pull requests #1, #2 and #5 were observed open and unmerged during this audit.
+- Pull requests #1, #2, #5 and #6 are open and unmerged; #6 is this acceptance audit.
 - Repository visibility is public. The privacy decision and any future handling of real user data require explicit review.
 
 ## Phase 0 — access and baseline: PASS
@@ -20,20 +20,22 @@ Verified directly against GitHub on 2026-12-07:
   - #1 foundation / data integrity
   - #2 prediction proof ledger
   - #5 recommendation explanation engine
-- The audited PR #5 head is `8c83e93c2276fbfd205b01d0d59183549954f5e4`.
+  - #6 Phase 0 acceptance audit
+- The audited feature base is PR #5 head `8c83e93c2276fbfd205b01d0d59183549954f5e4`.
 - No merge or deployment was performed as part of this audit.
 
 ## CI evidence — exact commit verification
 
-All three relevant feature heads have successful GitHub Actions runs:
+The foundation, proof, recommendation-explanation and acceptance-audit heads have successful GitHub Actions runs:
 
 | Scope | Exact commit | Run | Result |
 |---|---|---:|---|
 | Foundation PR #1 | `2a19cf7683e48b5613469d1d22928d5a18ca3e06` | 46946888658 | PASS |
 | Prediction proof PR #2 | `8f1d18c0a7fae647009f00deb2effb0faea452c9` | 46975049237 | PASS |
 | Recommendation explanation PR #5 | `8c83e93c2276fbfd205b01d0d59183549954f5e4` | 47652681658 | PASS |
+| Acceptance audit PR #6 | `812d72ab32e06c967137bf53b2c2d3332b3ea4af` | 47864610603 | PASS |
 
-For PR #5, all three jobs completed successfully: Python 3.11 test-and-lint, Python 3.12 test-and-lint, and dependency audit. Both Python jobs completed the test, Alembic upgrade/current, Ruff lint, and Ruff formatting steps. The run is tied to the exact PR #5 head SHA above.
+For PR #5, all three jobs completed successfully: Python 3.11 test-and-lint, Python 3.12 test-and-lint, and dependency audit. Both Python jobs completed the test, Alembic upgrade/current, Ruff lint, and Ruff formatting steps. The run is tied to the exact PR #5 head SHA above. For acceptance PR #6, run `47864610603` completed successfully on exact head `812d72ab32e06c967137bf53b2c2d3332b3ea4af`: 173 tests passed on Python 3.11 and 3.12, Alembic migration checks passed, Ruff lint and formatting passed, and dependency audit passed. This run verifies the test-fixture corrections and audited feature stack on that exact commit.
 
 Important verification boundary: the foundation and proof runs verify their respective commits, not the combined PR #5 head. PR #5 is based on the proof branch, so a green run on its exact head provides the strongest current combined-feature CI evidence. CI uses SQLite; it is not production PostgreSQL verification.
 
@@ -52,6 +54,8 @@ The audited commit contains:
 - Recommendation explanation schema/service and start/sit/waiver capture enforcement.
 - Automated test modules covering these components.
 - Alembic migrations through revision 0008 in the audited feature tree.
+
+A separate `feature/comprehensive-football-intelligence` branch contains an earlier pure-Python evidence/report builder and unit tests. It is not integrated into the FastAPI decision flow and does not fetch live NFL, weather, roster, standings or waiver data. It is therefore treated as a prototype/specification reference, not as a live intelligence engine or verified part of this acceptance stack.
 
 This is an implementation inventory, not proof that every integration is live or production-ready.
 

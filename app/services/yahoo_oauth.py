@@ -21,6 +21,7 @@ from app.services.oauth_state import (
 from app.services.oauth_token_vault import (
     TokenVaultUnavailable,
     decrypt_oauth_secret,
+    load_oauth_tokens,
     store_oauth_tokens,
 )
 
@@ -216,3 +217,81 @@ def complete_yahoo_oauth_callback(
         expires_at=token_now + timedelta(seconds=expires_in),
     )
     return provider_user_id
+
+
+
+def refresh_yahoo_access_token(
+    session: Session,
+    *,
+    owner_id: str,
+    provider_user_id: str,
+    settings: Settings | None = None,
+    now: datetime | None = None,
+    transport: httpx.BaseTransport | None = None,
+) -> dict:
+    """Refresh one tenant's Yahoo token and persist any rotated refresh token."""
+    config = settings or get_settings()
+    client_id, client_secret, redirect_uri = _require_oauth_settings(config)
+    tokens = load_oauth_tokens(
+        session,
+        owner_id=owner_id,
+        provider=YAHOO_PROVIDER,
+        provider_user_id=provider_user_id,
+    )
+    if tokens is None or not tokens.get("refresh_token"):
+        raise YahooOAuthError("A Yahoo refresh token is not available; reconnect the account")
+
+    try:
+        with httpx.Client(
+            timeout=8.0,
+            follow_redirects=False,
+            transport=transport,
+        ) as client:
+            response = client.post(
+                YAHOO_TOKEN_ENDPOINT,
+                data={
+                    "grant_type": "refresh_token",
+                    "redirect_uri": redirect_uri,
+                    "refresh_token": tokens["refresh_token"],
+                },
+                auth=(client_id, client_secret),
+                headers={"Accept": "application/json"},
+            )
+            response.raise_for_status()
+            token_payload = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise YahooOAuthError("Yahoo access-token refresh failed") from exc
+
+    if not isinstance(token_payload, dict):
+        raise YahooOAuthError("Yahoo returned an invalid refresh response")
+    access_token = token_payload.get("access_token")
+    if not isinstance(access_token, str) or not access_token:
+        raise YahooOAuthError("Yahoo refresh response is missing an access token")
+    try:
+        expires_in = int(token_payload.get("expires_in", 0))
+    except (TypeError, ValueError) as exc:
+        raise YahooOAuthError("Yahoo returned an invalid access-token lifetime") from exc
+    if not 1 <= expires_in <= 86400:
+        raise YahooOAuthError("Yahoo returned an out-of-range access-token lifetime")
+
+    refreshed_at = now or datetime.now(UTC)
+    if refreshed_at.tzinfo is None or refreshed_at.utcoffset() is None:
+        raise ValueError("OAuth refresh time must be timezone-aware")
+    expires_at = refreshed_at.astimezone(UTC) + timedelta(seconds=expires_in)
+    store_oauth_tokens(
+        session,
+        owner_id=owner_id,
+        provider=YAHOO_PROVIDER,
+        provider_user_id=provider_user_id,
+        access_token=access_token,
+        refresh_token=token_payload.get("refresh_token") or tokens["refresh_token"],
+        token_type=str(token_payload.get("token_type") or tokens["token_type"]),
+        scopes=tokens["scopes"],
+        expires_at=expires_at,
+    )
+    return load_oauth_tokens(
+        session,
+        owner_id=owner_id,
+        provider=YAHOO_PROVIDER,
+        provider_user_id=provider_user_id,
+    )

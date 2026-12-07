@@ -488,6 +488,7 @@ def test_waiver_outcome_endpoint_cannot_access_another_tenant(client, database_s
 
 
 def test_two_leagues_for_one_tenant_keep_settings_and_teams_separate(client, database_session):
+    # These are isolated synthetic profiles, not claims about live league settings.
     return_config = {
         "roster": {"QB": 1, "RB": 2, "WR": 2, "TE": 1, "FLEX": 1, "K": 1, "DEF": 1},
         "scoring": {"format": "ppr", "pass_td": 6},
@@ -504,7 +505,7 @@ def test_two_leagues_for_one_tenant_keep_settings_and_teams_separate(client, dat
         owner_id="alice",
         provider="yahoo",
         provider_user_id="yahoo-user-alice",
-        provider_league_id="131831",
+        provider_league_id="synthetic-return-league",
         provider_team_id="8",
         season=2026,
         configuration=return_config,
@@ -516,7 +517,7 @@ def test_two_leagues_for_one_tenant_keep_settings_and_teams_separate(client, dat
         owner_id="alice",
         provider="yahoo",
         provider_user_id="yahoo-user-alice",
-        provider_league_id="1308208",
+        provider_league_id="synthetic-second-league",
         provider_team_id="2",
         season=2026,
         configuration=house_config,
@@ -526,8 +527,8 @@ def test_two_leagues_for_one_tenant_keep_settings_and_teams_separate(client, dat
     database_session.commit()
     headers = {"Authorization": f"Bearer {make_token('alice')}"}
 
-    return_response = client.get("/v1/leagues/yahoo/131831?season=2026", headers=headers)
-    house_response = client.get("/v1/leagues/yahoo/1308208?season=2026", headers=headers)
+    return_response = client.get("/v1/leagues/yahoo/synthetic-return-league?season=2026", headers=headers)
+    house_response = client.get("/v1/leagues/yahoo/synthetic-second-league?season=2026", headers=headers)
 
     assert return_response.status_code == house_response.status_code == 200
     assert return_response.json()["provider_team_id"] == "8"
@@ -548,7 +549,7 @@ def test_waiver_add_drop_capture_is_bound_to_verified_league_and_immutable(
             owner_id="alice",
             provider="yahoo",
             provider_user_id="yahoo-user-alice",
-            provider_league_id="131831",
+            provider_league_id="synthetic-return-league",
             provider_team_id="8",
             season=2026,
             configuration={"roster": {"FLEX": 1}, "scoring": {"format": "ppr"}},
@@ -563,9 +564,9 @@ def test_waiver_add_drop_capture_is_bound_to_verified_league_and_immutable(
     )
     deadline = (datetime.now(UTC) + timedelta(hours=2)).isoformat()
     payload = {
-        "decision_key": "return-131831-week14-waiver-synthetic",
+        "decision_key": "synthetic-return-week14-waiver",
         "provider": "yahoo",
-        "league_id": "131831",
+        "league_id": "synthetic-return-league",
         "league_configuration_hash": league_hash,
         "season": 2026,
         "week": 14,
@@ -578,7 +579,7 @@ def test_waiver_add_drop_capture_is_bound_to_verified_league_and_immutable(
         "add_projected_points": 12.5,
         "drop_projected_points": 6.0,
         "roster_snapshot": {
-            "league_id": "131831",
+            "league_id": "synthetic-return-league",
             "roster_player_ids": ["canonical-waiver-drop"],
             "add_drop_type": "temporary",
         },
@@ -601,14 +602,14 @@ def test_waiver_add_drop_capture_is_bound_to_verified_league_and_immutable(
     stored = database_session.get(WaiverDecisionRow, response.json()["decision_id"])
     assert stored is not None
     assert stored.owner_id == "alice"
-    assert stored.league_id == "131831"
+    assert stored.league_id == "synthetic-return-league"
     assert stored.league_configuration_hash == league_hash
     assert stored.add_player_id == "canonical-waiver-add"
     assert stored.drop_player_id == "canonical-waiver-drop"
     assert stored.waiver_priority == 1
     assert stored.move_intent == "temporary"
     assert stored.short_term_weeks == 2
-    assert stored.roster_snapshot["league_id"] == "131831"
+    assert stored.roster_snapshot["league_id"] == "synthetic-return-league"
 
     changed_replay = client.post(
         "/v1/decisions/waiver",

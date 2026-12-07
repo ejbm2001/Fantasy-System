@@ -314,6 +314,9 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
         )
     )
     database_session.flush()
+    missing_evidence = client.post("/v1/decisions/start-sit", json=payload, headers=headers)
+    assert missing_evidence.status_code == 409
+    assert "Decision Safety Gate" in missing_evidence.json()["detail"]["message"]
     seed_player_decision_evidence(
         database_session,
         ["canonical-player-a", "canonical-player-b"],
@@ -399,6 +402,9 @@ def test_waiver_decision_capture_is_authenticated_tenant_scoped_and_requires_ver
         )
     )
     database_session.flush()
+    missing_evidence = client.post("/v1/decisions/waiver", json=payload, headers=headers)
+    assert missing_evidence.status_code == 409
+    assert "Decision Safety Gate" in missing_evidence.json()["detail"]["message"]
     seed_player_decision_evidence(database_session, ["canonical-add", "canonical-drop"])
     response = client.post("/v1/decisions/waiver", json=payload, headers=headers)
     assert response.status_code == 200

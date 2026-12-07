@@ -240,16 +240,6 @@ def ingest_sportsdataio_feeds(
                     retrieved_at=current,
                     row=row,
                 ))
-            if row.get("DeclaredInactive") is True:
-                injury_id = _required_id(row, "InjuryID")
-                persist(_claim(
-                    canonical_id=canonical_id,
-                    category=EvidenceCategory.GAME_STATUS,
-                    value="inactive",
-                    record_id=f"inactive:{injury_id}",
-                    retrieved_at=current,
-                    row=row,
-                ))
 
         for team_row in depth_charts:
             if not isinstance(team_row, dict):
@@ -306,17 +296,24 @@ def ingest_sportsdataio_feeds(
             fantasy_points = row.get("FantasyPoints")
             if fantasy_points is None:
                 raise SportsDataIOMappingError("projection record lacks FantasyPoints")
-            projection_id = row.get("PlayerGameID")
-            if projection_id is None:
-                projection_id = f"{season}:{week}:{_required_id(row, 'PlayerID')}"
+            provider_player_id = _required_id(row, "PlayerID")
             persist(_claim(
                 canonical_id=canonical_id,
                 category=EvidenceCategory.PROJECTION,
                 value=str(fantasy_points),
-                record_id=f"projection:{projection_id}",
+                record_id=f"projection:{season}:{week}:{provider_player_id}",
                 retrieved_at=current,
                 row=row,
             ))
+            if row.get("DeclaredInactive") is True:
+                persist(_claim(
+                    canonical_id=canonical_id,
+                    category=EvidenceCategory.GAME_STATUS,
+                    value="inactive",
+                    record_id=f"inactive:{season}:{week}:{provider_player_id}",
+                    retrieved_at=current,
+                    row=row,
+                ))
 
     return {
         "provider": SOURCE_KEY,

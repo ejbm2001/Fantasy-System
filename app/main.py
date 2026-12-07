@@ -110,7 +110,10 @@ def finish_yahoo_authorization(
             consume_denied_yahoo_authorization(session, state=state, settings=settings)
         except (InvalidOAuthState, YahooOAuthError, TokenVaultUnavailable, ValueError) as exc:
             session.rollback()
-            raise HTTPException(status_code=400, detail="Yahoo authorization response was invalid") from exc
+            raise HTTPException(
+                status_code=400,
+                detail="Yahoo authorization response was invalid",
+            ) from exc
         raise HTTPException(status_code=400, detail="Yahoo authorization was not granted")
 
     if not code:
@@ -125,10 +128,16 @@ def finish_yahoo_authorization(
         session.commit()
     except InvalidOAuthState as exc:
         session.rollback()
-        raise HTTPException(status_code=400, detail="Yahoo authorization state is invalid or expired") from exc
+        raise HTTPException(
+            status_code=400,
+            detail="Yahoo authorization state is invalid or expired",
+        ) from exc
     except (YahooOAuthError, TokenVaultUnavailable, ValueError) as exc:
         session.rollback()
-        raise HTTPException(status_code=502, detail="Yahoo authorization could not be completed") from exc
+        raise HTTPException(
+            status_code=502,
+            detail="Yahoo authorization could not be completed",
+        ) from exc
     return {"provider": "yahoo", "status": "connected"}
 
 
@@ -215,7 +224,9 @@ def read_yahoo_team_roster(
             session.rollback()
             raise HTTPException(
                 status_code=409,
-                detail="Yahoo access token expired and could not be refreshed; reconnect the account",
+                detail=(
+                    "Yahoo access token expired and could not be refreshed; reconnect the account"
+                ),
             ) from exc
 
     league_key = f"{game_key}.l.{league_id}"

@@ -78,6 +78,60 @@ def get_current_user(
     return user
 
 
+@app.get("/v1/oauth/yahoo/authorize", tags=["oauth"])
+def start_yahoo_authorization(
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> RedirectResponse:
+    """Start Yahoo's server-side consent flow for the authenticated D.N.A. tenant."""
+    try:
+        authorization_url = build_yahoo_authorization_url(
+            session,
+            owner_id=user.user_id,
+            settings=settings,
+        )
+        session.commit()
+    except (YahooOAuthError, TokenVaultUnavailable, ValueError) as exc:
+        session.rollback()
+        raise HTTPException(status_code=503, detail="Yahoo OAuth is not safely configured") from exc
+    return RedirectResponse(authorization_url, status_code=302)
+
+
+@app.get("/v1/oauth/yahoo/callback", tags=["oauth"])
+def finish_yahoo_authorization(
+    state: str = Query(min_length=20, max_length=256),
+    code: str | None = Query(default=None, min_length=1, max_length=4096),
+    error: str | None = Query(default=None, max_length=128),
+    session: Session = Depends(get_db_session),
+) -> dict[str, str]:
+    """Complete Yahoo OAuth using the one-time state capability bound to the initiating tenant."""
+    if error:
+        try:
+            consume_denied_yahoo_authorization(session, state=state, settings=settings)
+        except (InvalidOAuthState, YahooOAuthError, TokenVaultUnavailable, ValueError) as exc:
+            session.rollback()
+            raise HTTPException(status_code=400, detail="Yahoo authorization response was invalid") from exc
+        raise HTTPException(status_code=400, detail="Yahoo authorization was not granted")
+
+    if not code:
+        raise HTTPException(status_code=400, detail="Yahoo authorization code is missing")
+    try:
+        complete_yahoo_oauth_callback(
+            session,
+            state=state,
+            code=code,
+            settings=settings,
+        )
+        session.commit()
+    except InvalidOAuthState as exc:
+        session.rollback()
+        raise HTTPException(status_code=400, detail="Yahoo authorization state is invalid or expired") from exc
+    except (YahooOAuthError, TokenVaultUnavailable, ValueError) as exc:
+        session.rollback()
+        raise HTTPException(status_code=502, detail="Yahoo authorization could not be completed") from exc
+    return {"provider": "yahoo", "status": "connected"}
+
+
 @app.get(
     "/v1/leagues/{provider}/{league_id}",
     response_model=LeagueProfileResponse,

@@ -135,3 +135,14 @@ This is an implementation inventory, not proof that every integration is live or
 - The dedicated PostgreSQL 16 immutability job passed, and the dependency audit passed.
 - The run failed at Ruff lint because the new import ordering and two pre-existing/newly exposed line lengths in the Yahoo integration changes needed correction. Those source formatting corrections were committed as `17f34652763d0c73d0ea87912db1138a7d42ef5e` and `ebec429e74dd2cfc1048c0bf95bfe41d4d809bc1`.
 - A fresh workflow was triggered for `ebec429e74dd2cfc1048c0bf95bfe41d4d809bc1`; its result is pending. No full CI pass is claimed until that run completes.
+
+
+## 2026-12-07 Decision Safety Gate enforcement
+
+- Added a persisted-evidence adapter that evaluates each canonical player independently against current verified player identity, team assignment, injury, game status, transaction, depth-chart, and projection evidence.
+- Evidence can satisfy the gate only when its provider is present in the source registry, the source is enabled, and the source explicitly supports that evidence category. Unregistered, disabled, or out-of-scope sources are downgraded to unknown and cannot satisfy a required category.
+- Wired the gate into start/sit and waiver decision capture endpoints. Both compared players must pass; otherwise the endpoint returns HTTP 409 with player-specific blocking reasons and does not capture the decision.
+- The immutable decision evidence snapshot now includes the gate results and evaluation timestamps.
+- Added persistence-level tests for complete evidence, missing categories, cross-player isolation, stale evidence, inferred evidence, conflicting verified claims, and disabled sources.
+- Important limitation: Yahoo imports still remain `partial`, and there is no live NFL evidence ingestion pipeline connected yet. Therefore the gate is intentionally expected to block real decision capture until trusted, enabled sources populate the required evidence. The existing recommendation-explanation coverage is a separate check and does not independently verify source truth.
+- Implementation is committed on the acceptance branch; CI for the newest commit is not yet confirmed. No merge or deployment occurred.

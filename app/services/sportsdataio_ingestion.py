@@ -2,6 +2,7 @@
 Only documented provider IDs are used. A provider PlayerID must already have an
 explicit PlayerCrosswalkRow; the adapter never guesses identity from a name.
 """
+
 from __future__ import annotations
 
 import hashlib

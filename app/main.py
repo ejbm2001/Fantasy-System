@@ -70,6 +70,8 @@ app = FastAPI(
     version="0.1.0",
     description="Evidence-led fantasy football decision support.",
 )
+
+
 @app.get("/health", response_model=HealthResponse, tags=["operations"])
 def health_check() -> HealthResponse:
     """Process-level health only; external providers are not checked."""

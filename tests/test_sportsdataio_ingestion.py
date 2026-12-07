@@ -339,6 +339,7 @@ def test_disabled_or_incomplete_source_registry_blocks_before_fetch(session):
         )
     assert client.calls == []
 
+
 def test_settings_backed_sync_fails_closed_without_api_key(session):
     from types import SimpleNamespace
 

@@ -12,6 +12,7 @@ from app.services.sportsdataio_api import (
 
 def make_client(handler, *, sleep=lambda _: None):
     requests = []
+
     def wrapped(request):
         requests.append(request)
         return handler(request)
@@ -58,11 +59,13 @@ def test_feed_methods_use_fixed_https_host_and_subscription_header(method, args,
 def test_retries_rate_limit_then_succeeds():
     calls = []
     delays = []
+
     def handler(request):
         calls.append(request)
         if len(calls) == 1:
             return httpx.Response(429, headers={"Retry-After": "0"})
         return httpx.Response(200, json=[{"id": 1}])
+
     client, _ = make_client(handler, sleep=delays.append)
     assert client.fetch_player_profiles() == [{"id": 1}]
     assert len(calls) == 2

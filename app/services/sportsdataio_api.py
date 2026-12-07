@@ -92,10 +92,8 @@ class SportsDataIOClient:
                     break
                 except httpx.HTTPStatusError as exc:
                     raise SportsDataIOError(
-                        (
-                            "SportsDataIO request failed with HTTP "
-                            f"{exc.response.status_code}"
-                        )
+                        "SportsDataIO request failed with HTTP "
+                        f"{exc.response.status_code}"
                     ) from exc
         raise SportsDataIOError(
             "SportsDataIO request failed after bounded retries"

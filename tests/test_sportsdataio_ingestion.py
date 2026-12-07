@@ -13,7 +13,7 @@ from app.db.models import (
     SourceRegistryRow,
 )
 from app.db.repositories import register_source
-from app.services.integrity_firewall import EvidenceCategory
+from app.services.integrity_firewall import EvidenceCategory, EvidenceState
 from app.services.sportsdataio_ingestion import (
     SOURCE_KEY,
     SportsDataIOMappingError,

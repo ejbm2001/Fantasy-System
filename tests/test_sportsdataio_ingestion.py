@@ -77,7 +77,7 @@ class FakeSportsDataIO:
 
     def fetch_weekly_projections(self, season, week):
         self.calls.append(("projections", season, week))
-        row = {"PlayerID": 123, "PlayerGameID": 99}
+        row = {"PlayerID": 123, "DeclaredInactive": True}
         if not self.bad_projection:
             row["FantasyPoints"] = 15.2
         return [row]
@@ -166,6 +166,7 @@ def test_unknown_provider_player_id_is_not_guessed_or_persisted(session):
 
 def test_optional_bootstrap_creates_internal_id_without_name_based_crosswalk(session):
     session.query(PlayerCrosswalkRow).delete()
+    session.query(NFLPlayerRow).delete()
     session.flush()
     result = ingest_sportsdataio_feeds(
         session,

@@ -365,6 +365,13 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
         database_session,
         ["canonical-player-a", "canonical-player-b"],
     )
+    unconfigured_slot = client.post(
+        "/v1/decisions/start-sit",
+        json={**payload, "decision_key": "league-131831-week14-qb", "lineup_slot": "QB"},
+        headers=headers,
+    )
+    assert unconfigured_slot.status_code == 409
+    assert "not configured" in unconfigured_slot.json()["detail"]
     response = client.post("/v1/decisions/start-sit", json=payload, headers=headers)
     assert response.status_code == 200
     assert response.json()["status"] == "captured_pre_kickoff"
@@ -376,6 +383,7 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
     assert stored.alternative_eligibility_verified is True
     assert stored.recommended_position == "RB"
     assert stored.alternative_position == "WR"
+    assert stored.roster_snapshot["source"] == "authenticated_yahoo_roster"
     assert stored.evidence_snapshot["roster_eligibility"]["canonical-player-a"]["status"] == "allow"
     assert stored.evidence_snapshot["recommendation_explanation"]["advantages"]
     assert all(

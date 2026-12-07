@@ -27,6 +27,7 @@ def make_client(handler, *, sleep=lambda _: None):
     ("method", "args", "expected_path"),
     [
         ("fetch_player_profiles", (), "/scores/json/PlayersByAvailable"),
+        ("fetch_player_details", (), "/scores/json/Players"),
         ("fetch_depth_charts", (), "/scores/json/DepthChartsAll"),
         ("fetch_injuries", ("2026REG", 14), "/stats/json/Injuries/2026REG/14"),
         (

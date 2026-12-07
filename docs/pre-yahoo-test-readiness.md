@@ -13,6 +13,7 @@ Complete and verify as much of D.N.A. as possible without Yahoo developer approv
 - Work remains on development/acceptance branches. Do not merge or deploy without explicit authorization.
 - Last fully green acceptance baseline: commit `341fb64ec21bde9e99b6966a0cd41411b6fcb1d4`, GitHub Actions run [47866478758](https://github.com/ejbm2001/Fantasy-System/actions/runs/47866478758): 185 tests passed on Python 3.11 and 3.12; migrations, Ruff, dependency audit and a separate PostgreSQL 16 immutability job passed.
 - A later Yahoo endpoint run [47872598939](https://github.com/ejbm2001/Fantasy-System/actions/runs/47872598939) ran tests and migrations successfully on both Python versions, and its PostgreSQL and dependency-audit jobs passed, but both Python jobs failed Ruff lint. The formatting correction commit `ebec429e74dd2cfc1048c0bf95bfe41d4d809bc1` then had workflow run [47872822884](https://github.com/ejbm2001/Fantasy-System/actions/runs/47872822884) cancelled. Therefore the newest Yahoo integration changes are NOT yet fully CI-verified. Rerun the complete workflow on the latest branch head before treating it as green.
+- New synthetic cross-position scenario tests were added on 2026-12-07 in commit `a653168ec105bb73929118bde03b5a1a9ab30539`. They cover QB/RB/WR/TE/K/DST/FLEX comparison outputs, supported scoring labels, correlation effects on uncertainty, and fail-closed missing-weather / missing-context gates. They are committed but have not yet been confirmed by a completed CI run.
 - Yahoo OAuth authorization-code flow, one-time state, PKCE, OIDC ID-token validation, encrypted token storage, refresh-token rotation, logged-in-user league/team discovery, and authenticated league import are implemented with fixture tests. No real Yahoo app authorization or live Yahoo account import has been performed. Imported league profiles remain partial until authoritative settings are reconciled.
 
 ## Work that can be completed without Yahoo
@@ -40,11 +41,12 @@ Create clearly labeled synthetic fixtures, never represented as live NFL data, f
 
 ### C. Decision-engine acceptance
 
-- [ ] Test every position: QB, RB, WR, TE, K and D/ST, including flex and superflex eligibility where configured.
+- [x] Add synthetic start/sit calculation coverage for QB, RB, WR, TE, K, D/ST and FLEX, plus all supported scoring-format labels. Added in `tests/test_decision_scenarios.py`; this tests the comparison layer, not complete roster/eligibility workflows.
+- [ ] Add full superflex eligibility, roster-construction and waiver add/drop scenario tests; the cross-position comparison test does not prove those workflows.
 - [ ] Test start/sit decisions using same-league scoring, verified eligibility, role/usage, matchup, injury/availability, supporting personnel, game script and uncertainty.
 - [ ] Test waiver recommendations using roster fit, acquisition likelihood, add/drop replacement value, short/long horizons and claim priority.
-- [ ] Test kicker gates for weather, kicker status, quarterback/offensive-line/scoring-weapon availability and opponent context.
-- [ ] Test D/ST gates for opposing QB/offensive-line availability, pressure and turnover opportunity, opponent scoring environment and defensive injuries.
+- [ ] Test kicker gates for weather, kicker status, quarterback/offensive-line/scoring-weapon availability and opponent context. Initial synthetic tests now prove missing weather blocks and current verified weather plus health can pass; personnel and opponent-context requirements still need end-to-end coverage.
+- [ ] Test D/ST gates for opposing QB/offensive-line availability, pressure and turnover opportunity, opponent scoring environment and defensive injuries. Initial synthetic coverage confirms missing required context blocks; full D/ST matchup requirements remain open.
 - [ ] Test league separation with two independent league profiles; settings, rosters, waiver priority and proof records must never cross.
 - [ ] Verify missing, stale, inferred or conflicting critical evidence blocks a recommendation instead of silently filling gaps.
 - [ ] Ensure every recommendation explanation records evidence/source/time, advantages, disadvantages, risks, uncertainty, and alternatives.

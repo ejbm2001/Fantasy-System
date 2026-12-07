@@ -158,3 +158,15 @@ This is an implementation inventory, not proof that every integration is live or
 - This remains a guarded persistence service, not a live NFL provider adapter: no provider API is currently authenticated or connected, and no NFL data is being fetched automatically. A source must be enabled and explicitly authorized for each category. Real recommendations remain blocked until trusted current evidence is populated.
 - Latest implementation commit at this point: `1cf308c9f573cf699ddd9bfa55a9c3c947c8f9ec`. CI was queued/pending; no passing result is claimed yet.
 - No merge or deployment occurred.
+
+
+## 2026-12-07 NFL provider operational-control update
+
+- Added a SportsDataIO source-registration helper and operations-only registration endpoint. A newly registered provider remains disabled; the helper validates existing category coverage and does not silently change an existing enabled state.
+- Added a bounded one-batch NFL sync endpoint protected by the dedicated `DNA_OPERATIONS_KEY` header. Ordinary fantasy-user authentication is not sufficient to trigger global ingestion.
+- The sync endpoint requires an explicit season, week and transaction date, commits only after the full ingestion service returns, and rolls back on provider, mapping, registry or configuration failures. Provider diagnostics and credentials are not returned to callers.
+- Added endpoint tests for missing/wrong operations credentials, disabled-by-default registration, preservation of an already enabled registry entry, season validation, successful one-batch execution, disabled-source rejection and sanitized rollback behavior.
+- Added a non-confirming evidence-state regression: `not_reported` and `not_declared_inactive` are stored with non-verified evidence states and cannot satisfy the persisted Decision Safety Gate.
+- CI workflow runs for the latest operations changes are pending at the time of this note. No full CI pass is claimed until both Python versions, migrations, PostgreSQL immutability and dependency audit complete successfully on the exact latest commit.
+- The endpoint is not a scheduled job and does not prove a live SportsDataIO connection. Live operation still requires a suitable NFL subscription, protected `SPORTSDATAIO_API_KEY`, a reviewed and explicitly enabled source-registry entry, canonical provider-ID crosswalk coverage, and a valid `DNA_OPERATIONS_KEY`.
+- No merge, deployment, provider activation, live API request or production data operation occurred.

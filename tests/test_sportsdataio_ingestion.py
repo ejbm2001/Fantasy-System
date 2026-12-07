@@ -356,7 +356,6 @@ def test_settings_backed_sync_fails_closed_without_api_key(session):
         )
 
 
-
 class RecordedSportsDataIO:
     """Deterministic provider replay backed by sanitized, versioned JSON fixtures."""
 

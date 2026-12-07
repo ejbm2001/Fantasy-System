@@ -231,8 +231,6 @@ def finish_yahoo_authorization(
     return {"provider": "yahoo", "status": "connected"}
 
 
-
-
 @app.post("/v1/yahoo/leagues/import", tags=["leagues"])
 def import_authenticated_yahoo_leagues(
     game_key: str = Query(default="nfl", min_length=1, max_length=12),

@@ -436,7 +436,6 @@ def ingest_sportsdataio_feeds(
     }
 
 
-
 def sync_sportsdataio_nfl(
     session: Session,
     *,

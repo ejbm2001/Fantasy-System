@@ -16,6 +16,7 @@ def make_client(handler, *, sleep=lambda _: None):
     def wrapped(request):
         requests.append(request)
         return handler(request)
+
     client = SportsDataIOClient(
         "test-secret-key",
         transport=httpx.MockTransport(wrapped),

@@ -262,7 +262,6 @@ def test_authorization_requires_https_redirect_and_encryption_key(session):
         build_yahoo_authorization_url(session, owner_id="dna-user-1", settings=insecure)
 
 
-
 def test_refresh_rotates_refresh_token_and_persists_new_access_token(session, settings):
     store_oauth_tokens(
         session,

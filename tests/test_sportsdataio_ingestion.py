@@ -1,0 +1,241 @@
+from datetime import UTC, datetime, date
+
+import pytest
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+
+from app.db.base import Base
+from app.db.models import EvidenceRow, NFLPlayerRow, PlayerCrosswalkRow, SourceRegistryRow
+from app.db.repositories import register_source
+from app.services.integrity_firewall import EvidenceCategory
+from app.services.sportsdataio_ingestion import (
+    SOURCE_KEY,
+    SportsDataIOMappingError,
+    ingest_sportsdataio_feeds,
+)
+
+NOW = datetime(2026, 12, 7, 12, tzinfo=UTC)
+ALL_CATEGORIES = [category.value for category in (
+    EvidenceCategory.PLAYER_IDENTITY,
+    EvidenceCategory.TEAM_ASSIGNMENT,
+    EvidenceCategory.INJURY,
+    EvidenceCategory.GAME_STATUS,
+    EvidenceCategory.TRANSACTION,
+    EvidenceCategory.DEPTH_CHART,
+    EvidenceCategory.PROJECTION,
+)]
+
+
+class FakeSportsDataIO:
+    def __init__(self, *, bad_projection=False):
+        self.bad_projection = bad_projection
+        self.calls = []
+
+    def fetch_player_profiles(self):
+        self.calls.append("profiles")
+        return [{
+            "PlayerID": 123,
+            "FirstName": "Test",
+            "LastName": "Player",
+            "Position": "WR",
+            "Team": "KC",
+        }]
+
+    def fetch_injuries(self, season, week):
+        self.calls.append(("injuries", season, week))
+        return [{
+            "PlayerID": 123,
+            "InjuryID": 45,
+            "Status": "Questionable",
+            "DeclaredInactive": True,
+        }]
+
+    def fetch_depth_charts(self):
+        self.calls.append("depth")
+        return [{
+            "TeamID": 12,
+            "Offense": [{
+                "DepthChartID": 9,
+                "PlayerID": 123,
+                "DepthOrder": 1,
+                "Position": "WR",
+            }],
+            "Defense": [],
+            "SpecialTeams": [],
+        }]
+
+    def fetch_transactions(self, transaction_date):
+        self.calls.append(("transactions", transaction_date))
+        return [{
+            "PlayerID": 123,
+            "Type": "Traded",
+            "Team": "NYJ",
+            "FormerTeam": "KC",
+            "Date": "2026-12-07T10:00:00",
+            "Note": "Test Player traded",
+        }]
+
+    def fetch_weekly_projections(self, season, week):
+        self.calls.append(("projections", season, week))
+        row = {"PlayerID": 123, "PlayerGameID": 99}
+        if not self.bad_projection:
+            row["FantasyPoints"] = 15.2
+        return [row]
+
+
+@pytest.fixture
+def session():
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        db.add(NFLPlayerRow(
+            canonical_player_id="nfl:player:test",
+            full_name="Test Player",
+            position="WR",
+            current_team="KC",
+            roster_status="active",
+            source_provider="seed",
+            source_record_id="seed-1",
+            retrieved_at=NOW,
+        ))
+        db.add(PlayerCrosswalkRow(
+            provider=SOURCE_KEY,
+            provider_player_id="123",
+            canonical_player_id="nfl:player:test",
+        ))
+        register_source(
+            db,
+            provider_key=SOURCE_KEY,
+            display_name="SportsDataIO NFL",
+            source_type="commercial_api",
+            supported_categories=ALL_CATEGORIES,
+            enabled=True,
+        )
+        db.flush()
+        yield db
+    engine.dispose()
+
+
+def test_ingests_documented_provider_feeds_through_crosswalk_and_safety_store(session):
+    client = FakeSportsDataIO()
+    result = ingest_sportsdataio_feeds(
+        session,
+        client,
+        season="2026REG",
+        week=14,
+        transaction_date=date(2026, 12, 7),
+        retrieved_at=NOW,
+    )
+    rows = session.scalars(select(EvidenceRow)).all()
+    by_category = {row.category: row for row in rows}
+    assert set(by_category) == set(ALL_CATEGORIES)
+    assert all(row.entity_id == "nfl:player:test" for row in rows)
+    assert all(row.provider == SOURCE_KEY and row.state == "verified" for row in rows)
+    assert by_category["player_identity"].value == "Test Player"
+    assert by_category["team_assignment"].value == "KC"
+    assert by_category["injury"].value == "questionable"
+    assert by_category["game_status"].value == "inactive"
+    assert by_category["depth_chart"].value == "starter"
+    assert by_category["transaction"].value == "completed:traded:NYJ"
+    assert by_category["projection"].value == "15.2"
+    assert result["status"] == "ingested"
+    assert result["unmapped_count"] == 0
+
+
+def test_unknown_provider_player_id_is_not_guessed_or_persisted(session):
+    session.execute(
+        select(PlayerCrosswalkRow).where(
+            PlayerCrosswalkRow.provider == SOURCE_KEY,
+            PlayerCrosswalkRow.provider_player_id == "123",
+        )
+    )
+    session.query(PlayerCrosswalkRow).delete()
+    session.flush()
+    result = ingest_sportsdataio_feeds(
+        session,
+        FakeSportsDataIO(),
+        season="2026REG",
+        week=14,
+        transaction_date=date(2026, 12, 7),
+        retrieved_at=NOW,
+    )
+    assert result["status"] == "ingested_with_unmapped_players"
+    assert result["unmapped_count"] == 5
+    assert session.query(EvidenceRow).count() == 0
+
+
+def test_optional_bootstrap_creates_internal_id_without_name_based_crosswalk(session):
+    session.query(PlayerCrosswalkRow).delete()
+    session.flush()
+    result = ingest_sportsdataio_feeds(
+        session,
+        FakeSportsDataIO(),
+        season="2026REG",
+        week=14,
+        transaction_date=date(2026, 12, 7),
+        retrieved_at=NOW,
+        bootstrap_new_players=True,
+    )
+    mapping = session.scalar(
+        select(PlayerCrosswalkRow).where(
+            PlayerCrosswalkRow.provider == SOURCE_KEY,
+            PlayerCrosswalkRow.provider_player_id == "123",
+        )
+    )
+    assert mapping is not None
+    assert mapping.canonical_player_id.startswith("nfl:player:")
+    assert mapping.canonical_player_id != "nfl:player:test"
+    assert result["unmapped_count"] == 0
+
+
+def test_bootstrap_refuses_ambiguous_existing_name_and_position(session):
+    session.query(PlayerCrosswalkRow).delete()
+    session.add(NFLPlayerRow(
+        canonical_player_id="nfl:player:duplicate",
+        full_name="Test Player",
+        position="WR",
+        current_team="NYJ",
+        roster_status="unknown",
+        source_provider="other",
+        source_record_id="other-1",
+        retrieved_at=NOW,
+    ))
+    session.flush()
+    result = ingest_sportsdataio_feeds(
+        session,
+        FakeSportsDataIO(),
+        season="2026REG",
+        week=14,
+        transaction_date=date(2026, 12, 7),
+        retrieved_at=NOW,
+        bootstrap_new_players=True,
+    )
+    assert result["unmapped_count"] == 5
+    assert session.query(EvidenceRow).count() == 0
+
+
+def test_invalid_feed_payload_rolls_back_entire_ingestion_batch(session):
+    with pytest.raises(SportsDataIOMappingError, match="FantasyPoints"):
+        ingest_sportsdataio_feeds(
+            session,
+            FakeSportsDataIO(bad_projection=True),
+            season="2026REG",
+            week=14,
+            transaction_date=date(2026, 12, 7),
+            retrieved_at=NOW,
+        )
+    assert session.query(EvidenceRow).count() == 0
+
+
+def test_disabled_or_incomplete_source_registry_blocks_before_fetch(session):
+    source = session.scalar(
+        select(SourceRegistryRow).where(SourceRegistryRow.provider_key == SOURCE_KEY)
+    )
+    source.enabled = False
+    client = FakeSportsDataIO()
+    with pytest.raises(PermissionError, match="not enabled"):
+        ingest_sportsdataio_feeds(
+            session, client, season="2026REG", week=14,
+            transaction_date=date(2026, 12, 7), retrieved_at=NOW,
+        )
+    assert client.calls == []

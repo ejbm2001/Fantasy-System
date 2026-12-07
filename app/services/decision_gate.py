@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import EvidenceRow
+from app.db.models import EvidenceRow, SourceRegistryRow
 
 from app.services.integrity_firewall import (
     DEFAULT_FRESHNESS,
@@ -115,8 +115,18 @@ def evaluate_persisted_player_evidence(
             EvidenceRow.entity_id.in_(normalized_ids),
         )
     ).all()
+    source_rows = session.scalars(
+        select(SourceRegistryRow).where(
+            SourceRegistryRow.provider_key.in_(
+                {row.provider.strip().lower() for row in rows}
+            )
+        )
+    ).all()
+    enabled_sources = {row.provider_key: row for row in source_rows if row.enabled}
     records = []
     for row in rows:
+        source = enabled_sources.get(row.provider.strip().lower())
+        source_is_authorized = source is not None and row.category in source.supported_categories
         retrieved_at = row.retrieved_at
         if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
             retrieved_at = retrieved_at.replace(tzinfo=UTC)
@@ -128,7 +138,7 @@ def evaluate_persisted_player_evidence(
                 value=row.value,
                 provider=row.provider,
                 provider_record_id=row.provider_record_id,
-                state=row.state,
+                state=row.state if source_is_authorized else EvidenceState.UNKNOWN,
                 retrieved_at=retrieved_at,
                 source_url=row.source_url,
                 payload_sha256=row.payload_sha256,

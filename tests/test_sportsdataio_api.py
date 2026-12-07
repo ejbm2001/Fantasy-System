@@ -26,7 +26,7 @@ def make_client(handler, *, sleep=lambda _: None):
 @pytest.mark.parametrize(
     ("method", "args", "expected_path"),
     [
-        ("fetch_player_profiles", (), "/scores/json/Players"),
+        ("fetch_player_profiles", (), "/scores/json/PlayersByAvailable"),
         ("fetch_depth_charts", (), "/scores/json/DepthChartsAll"),
         ("fetch_injuries", ("2026REG", 14), "/stats/json/Injuries/2026REG/14"),
         (
@@ -50,7 +50,8 @@ def test_feed_methods_use_fixed_https_host_and_subscription_header(
     assert requests[0].method == "GET"
     assert requests[0].url.scheme == "https"
     assert requests[0].url.host == "api.sportsdata.io"
-    assert requests[0].url.path == f"{SPORTSDATAIO_NFL_API.removeprefix('https://api.sportsdata.io')}{expected_path}"
+    api_path = SPORTSDATAIO_NFL_API.removeprefix("https://api.sportsdata.io")
+    assert requests[0].url.path == f"{api_path}{expected_path}"
     assert requests[0].headers["Ocp-Apim-Subscription-Key"] == "test-secret-key"
     assert "test-secret-key" not in str(requests[0].url)
 

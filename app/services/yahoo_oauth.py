@@ -221,7 +221,6 @@ def complete_yahoo_oauth_callback(
     return provider_user_id
 
 
-
 def refresh_yahoo_access_token(
     session: Session,
     *,

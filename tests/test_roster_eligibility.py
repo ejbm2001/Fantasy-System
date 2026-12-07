@@ -5,8 +5,12 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
-from app.db.models import LeagueRosterPlayerRow
-from app.services.roster_eligibility import evaluate_lineup_eligibility
+from app.db.models import LeagueProfileRow, LeagueRosterPlayerRow
+from app.services.roster_eligibility import (
+    evaluate_lineup_eligibility,
+    persist_authenticated_yahoo_roster,
+)
+from app.services.yahoo_roster import YahooRosterPlayer
 
 NOW = datetime(2026, 12, 7, 12, tzinfo=UTC)
 
@@ -113,3 +117,70 @@ def test_roster_eligibility_never_crosses_owner_or_league(session, owner_id, lea
 
     assert result["status"] == "block"
     assert "player is not present in the authenticated league roster snapshot" in result["reasons"]
+
+
+def test_authenticated_roster_refresh_removes_players_no_longer_on_team(session):
+    profile = LeagueProfileRow(
+        owner_id="alice",
+        provider="yahoo",
+        provider_user_id="yahoo-user-alice",
+        provider_league_id="league-a",
+        provider_team_id="team-a",
+        season=2026,
+        configuration={"roster": {"WR": 2}},
+        configuration_hash="a" * 64,
+        verification_state="verified",
+        retrieved_at=NOW,
+    )
+    session.add(profile)
+    session.flush()
+    first_snapshot = [
+        YahooRosterPlayer(
+            provider_player_id="yahoo-1",
+            canonical_player_id="nfl:player:1",
+            full_name="Receiver One",
+            position="WR",
+            eligible_positions=("WR", "W/R/T"),
+            eligibility_state="provider_observed_unverified",
+        ),
+        YahooRosterPlayer(
+            provider_player_id="yahoo-2",
+            canonical_player_id="nfl:player:2",
+            full_name="Receiver Two",
+            position="WR",
+            eligible_positions=("WR", "W/R/T"),
+            eligibility_state="provider_observed_unverified",
+        ),
+    ]
+    persist_authenticated_yahoo_roster(
+        session,
+        owner_id="alice",
+        profile=profile,
+        players=first_snapshot,
+        retrieved_at=NOW,
+    )
+    assert evaluate(session, player_id="nfl:player:2")["status"] == "allow"
+
+    persist_authenticated_yahoo_roster(
+        session,
+        owner_id="alice",
+        profile=profile,
+        players=first_snapshot[:1],
+        retrieved_at=NOW + timedelta(minutes=1),
+    )
+    result = evaluate_lineup_eligibility(
+        session,
+        owner_id="alice",
+        provider="yahoo",
+        league_id="league-a",
+        season=2026,
+        player_ids=["nfl:player:2"],
+        lineup_slot="FLEX",
+        now=NOW + timedelta(minutes=1),
+    )
+
+    assert result["nfl:player:2"]["status"] == "block"
+    assert (
+        "player is not present in the authenticated league roster snapshot"
+        in result["nfl:player:2"]["reasons"]
+    )

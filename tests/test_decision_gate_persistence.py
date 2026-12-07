@@ -5,7 +5,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
-from app.db.models import EvidenceRow
+from app.db.models import EvidenceRow, SourceRegistryRow
 from app.services.decision_gate import (
     REQUIRED_PLAYER_DECISION_CATEGORIES,
     GateStatus,
@@ -25,6 +25,20 @@ def session():
 
 def add_complete_evidence(session, player_id, *, retrieved_at=None, prefix="feed"):
     timestamp = retrieved_at or datetime.now(UTC)
+    if session.get(SourceRegistryRow, "trusted-feed") is None:
+        session.add(
+            SourceRegistryRow(
+                provider_key="trusted-feed",
+                display_name="Trusted Feed",
+                source_type="api",
+                supported_categories=sorted(
+                    category.value for category in REQUIRED_PLAYER_DECISION_CATEGORIES
+                ),
+                authority_notes="Enabled test source",
+                enabled=True,
+            )
+        )
+        session.flush()
     for index, category in enumerate(sorted(REQUIRED_PLAYER_DECISION_CATEGORIES, key=lambda x: x.value)):
         session.add(
             EvidenceRow(
@@ -102,6 +116,16 @@ def test_persisted_gate_blocks_stale_and_unverified_evidence(session):
 def test_persisted_gate_blocks_conflicting_verified_claims(session):
     add_complete_evidence(session, "nfl:player:1")
     session.add(
+        SourceRegistryRow(
+            provider_key="second-trusted-feed",
+            display_name="Second Trusted Feed",
+            source_type="api",
+            supported_categories=["team_assignment"],
+            authority_notes="Enabled conflict test source",
+            enabled=True,
+        )
+    )
+    session.add(
         EvidenceRow(
             entity_type="player",
             entity_id="nfl:player:1",
@@ -125,3 +149,18 @@ def test_persisted_gate_blocks_conflicting_verified_claims(session):
 def test_persisted_gate_rejects_empty_or_duplicate_player_ids(session, player_ids):
     with pytest.raises(ValueError, match="valid canonical player IDs"):
         evaluate_persisted_player_evidence(session, player_ids)
+
+
+def test_disabled_or_unregistered_source_cannot_supply_verified_evidence(session):
+    add_complete_evidence(session, "nfl:player:1")
+    session.execute(
+        SourceRegistryRow.__table__.update()
+        .where(SourceRegistryRow.provider_key == "trusted-feed")
+        .values(enabled=False)
+    )
+    session.commit()
+
+    result = evaluate_persisted_player_evidence(session, ["nfl:player:1"])["nfl:player:1"]
+
+    assert result.status == GateStatus.BLOCK
+    assert len(result.reasons) == len(REQUIRED_PLAYER_DECISION_CATEGORIES)

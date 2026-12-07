@@ -80,7 +80,7 @@ This is an implementation inventory, not proof that every integration is live or
 | Projection/ranking proof | PARTIAL | Reporting and result adapter exist; actual pre-kickoff forecast capture pipeline, live collection, adequate samples and calibration must be demonstrated. |
 | Start/sit proof | PARTIAL | Paired decision capture/scoring exists; verified league profiles and authoritative eligibility/outcome feeds are prerequisites for real decisions. |
 | Waiver proof | PARTIAL | Add/drop capture and horizon outcomes exist; live waiver pool, acquisition and verified league/result feeds remain. |
-| Live NFL data | BLOCKED | No activated live NFL provider with verified source authenticity, injury/practice/inactive, depth-chart, usage and transaction feeds. |
+| Live NFL data | BLOCKED | No activated live NFL provider with verified source authenticity, injury/practice/inactive, depth-chart, usage and transaction feeds. |\n| Yahoo league discovery/import | IMPLEMENTED; CI PENDING | Added GET-only logged-in-user league/team API clients, strict game-key validation, extraction of league/team IDs, and authenticated `POST /v1/yahoo/leagues/import`. Imported profiles remain `partial`; this is not live-provider verification until Yahoo approval and end-to-end tests. |
 | Weather/kicker gate | BLOCKED for live recommendations | The explanation contract can require weather evidence, but no live stadium-specific weather integration is activated. |
 | PostgreSQL migrations / immutable proof records | PASS in disposable CI database | PostgreSQL 16 migrations through revision 0008 pass; a dedicated test verifies all six proof-table triggers reject UPDATE and DELETE. Production hosting, concurrency/load, backup/restore and operational database controls remain unverified. |
 | Security acceptance | NOT COMPLETE | No independent penetration test, complete authorization audit, production KMS/key rotation, rate limiting, audit logging or production secret management evidence. |
@@ -90,7 +90,7 @@ This is an implementation inventory, not proof that every integration is live or
 
 1. Add an explicit adversarial tenant-isolation test matrix: cross-user reads/writes, cross-league access, token ownership, forged owner IDs, and concurrent requests.
 2. Extend PostgreSQL acceptance to concurrent scoring, rollback/recovery, backup/restore and production-like operational controls; migrations and six immutable proof-table triggers now pass disposable PostgreSQL CI.
-3. Complete Yahoo OAuth authorization-code flow, exact redirect validation, state/PKCE lifecycle as supported, verified Yahoo identity binding, refresh rotation and read-only league/settings/roster import.
+3. Complete live Yahoo authorization validation and end-to-end league/settings/roster import. The authorization-code flow, state/PKCE, ID-token validation, encrypted token storage and refresh rotation are implemented; authenticated logged-in-user league/team discovery and a tenant-scoped import endpoint are now wired, but the latest CI run is pending and no live Yahoo authorization has been performed.
 4. Add provider-backed NFL data adapters with source authenticity, source timestamps, freshness limits, retries/backoff, durable raw provenance and conflict handling.
 5. Wire the Decision Safety Gate to verified league truth and current football evidence; fail closed on missing or stale critical facts.
 6. Demonstrate pre-kickoff capture for projection, ranking, start/sit and waiver decisions, then independently score finalized outcomes.
@@ -105,3 +105,14 @@ This is an implementation inventory, not proof that every integration is live or
 - A forecast metric is not evidence of decision improvement without verified pre-event predictions and independent outcomes.
 - No phase is marked complete without implementation evidence and executed acceptance tests.
 - Do not merge or deploy without explicit authorization.
+
+
+## 2026-12-07 implementation update
+
+- Added adversarial Yahoo OIDC tests for wrong issuer, expired ID token, untrusted signing key, and tenant binding.
+- Added Yahoo logged-in-user league and team discovery API clients using the documented user-scoped endpoints.
+- Added strict extraction of Yahoo league keys and team keys; malformed identifiers are ignored/rejected.
+- Added authenticated tenant-scoped `POST /v1/yahoo/leagues/import`. It discovers the connected Yahoo account's leagues and teams, fetches each league's settings, and stores profiles as `partial`, never `verified`.
+- The latest CI workflow for this code change is pending at the time of this update. No test pass is claimed for these newest changes.
+- Yahoo's current developer documentation says private Fantasy API access must be enabled through the application's Fantasy Sports API permission selection. The OAuth implementation retains `openid` for ID-token identity; it does not guess an undocumented Fantasy API scope string.
+- No Yahoo live authorization has been tested because application approval/credentials are not yet confirmed.

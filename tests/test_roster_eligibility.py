@@ -8,6 +8,7 @@ from app.db.base import Base
 from app.db.models import LeagueProfileRow, LeagueRosterPlayerRow
 from app.services.roster_eligibility import (
     evaluate_lineup_eligibility,
+    is_lineup_slot_configured,
     persist_authenticated_yahoo_roster,
 )
 from app.services.yahoo_roster import YahooRosterPlayer
@@ -183,4 +184,20 @@ def test_authenticated_roster_refresh_removes_players_no_longer_on_team(session)
     assert (
         "player is not present in the authenticated league roster snapshot"
         in result["nfl:player:2"]["reasons"]
+    )
+
+
+def test_requested_slot_must_exist_in_verified_league_settings():
+    configuration = {
+        "roster_positions": [
+            {"position": "QB", "count": 1},
+            {"position": "W/R/T", "count": 1},
+        ]
+    }
+
+    assert is_lineup_slot_configured(configuration, "FLEX")
+    assert is_lineup_slot_configured(configuration, "QB")
+    assert not is_lineup_slot_configured(configuration, "K")
+    assert not is_lineup_slot_configured(
+        {"roster_positions": [{"position": "K", "count": None}]}, "K"
     )

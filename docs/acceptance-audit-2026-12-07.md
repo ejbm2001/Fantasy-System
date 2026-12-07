@@ -126,3 +126,12 @@ This is an implementation inventory, not proof that every integration is live or
 - Added regression coverage for malformed game-key segments.
 - These are committed tests, not yet executed evidence. The latest exact commit is `aff7b1f0395732fa11436140d1ee7f5cb7eaf9b9`; no matching GitHub Actions run is currently visible. Do not claim this test set passes until CI executes successfully.
 - No merge, deployment, Yahoo account connection, or production data operation occurred.
+
+
+## 2026-12-07 CI results and lint correction
+
+- Workflow run `47872584023` executed the new endpoint suite at commit `4c88dc6854c4cda41b3e693c85360c11a108c986`.
+- Python 3.11 and Python 3.12 test steps both completed successfully; the Python 3.11 log reports **214 passed, 1 skipped**. Both migration steps passed.
+- The dedicated PostgreSQL 16 immutability job passed, and the dependency audit passed.
+- The run failed at Ruff lint because the new import ordering and two pre-existing/newly exposed line lengths in the Yahoo integration changes needed correction. Those source formatting corrections were committed as `17f34652763d0c73d0ea87912db1138a7d42ef5e` and `ebec429e74dd2cfc1048c0bf95bfe41d4d809bc1`.
+- A fresh workflow was triggered for `ebec429e74dd2cfc1048c0bf95bfe41d4d809bc1`; its result is pending. No full CI pass is claimed until that run completes.

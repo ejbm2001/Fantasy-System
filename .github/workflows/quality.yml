@@ -2,7 +2,7 @@ name: Python quality
 
 on:
   push:
-    branches: ["main", "foundation/**", "feature/**"]
+    branches: ["main", "foundation/**", "feature/**", "acceptance/**"]
   pull_request:
     branches: ["main", "foundation/**", "feature/**"]
 

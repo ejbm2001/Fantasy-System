@@ -60,6 +60,53 @@ def claim(category=EvidenceCategory.INJURY, value="questionable", **overrides):
     return NFLClaim(**data)
 
 
+@pytest.mark.parametrize(
+    ("category", "value"),
+    [
+        (EvidenceCategory.PLAYER_IDENTITY, "Test Player"),
+        (EvidenceCategory.TEAM_ASSIGNMENT, "NYJ"),
+        (EvidenceCategory.INJURY, "questionable"),
+        (EvidenceCategory.GAME_STATUS, "active"),
+        (EvidenceCategory.TRANSACTION, "completed"),
+        (EvidenceCategory.DEPTH_CHART, "starter"),
+        (EvidenceCategory.PROJECTION, "12.5"),
+    ],
+)
+def test_all_required_player_evidence_categories_are_validated_and_persisted(
+    session, category, value
+):
+    add_source(session, enabled=True, categories=[category.value])
+    row = ingest_nfl_claim(
+        session,
+        source_key="trusted-feed",
+        claim=claim(category=category, value=value, provider_record_id=f"record-{category.value}"),
+        now=NOW,
+    )
+    assert row.category == category.value
+    assert row.state == EvidenceState.VERIFIED.value
+
+
+@pytest.mark.parametrize(
+    ("category", "value"),
+    [
+        (EvidenceCategory.TEAM_ASSIGNMENT, "NOT_A_TEAM"),
+        (EvidenceCategory.DEPTH_CHART, "maybe_starter"),
+        (EvidenceCategory.PROJECTION, "NaN"),
+        (EvidenceCategory.PROJECTION, "-1"),
+        (EvidenceCategory.PLAYER_IDENTITY, "Different Player"),
+    ],
+)
+def test_invalid_category_specific_values_are_rejected(session, category, value):
+    add_source(session, enabled=True, categories=[category.value])
+    with pytest.raises(ValueError):
+        ingest_nfl_claim(
+            session,
+            source_key="trusted-feed",
+            claim=claim(category=category, value=value),
+            now=NOW,
+        )
+
+
 def test_disabled_source_cannot_ingest(session):
     add_source(session)
     with pytest.raises(PermissionError, match="not enabled"):

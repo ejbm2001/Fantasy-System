@@ -8,7 +8,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import EvidenceRow, SourceRegistryRow
-
 from app.services.integrity_firewall import (
     DEFAULT_FRESHNESS,
     EvidenceCategory,

@@ -527,8 +527,10 @@ def test_two_leagues_for_one_tenant_keep_settings_and_teams_separate(client, dat
     database_session.commit()
     headers = {"Authorization": f"Bearer {make_token('alice')}"}
 
-    return_response = client.get("/v1/leagues/yahoo/synthetic-return-league?season=2026", headers=headers)
-    house_response = client.get("/v1/leagues/yahoo/synthetic-second-league?season=2026", headers=headers)
+    return_path = "/v1/leagues/yahoo/synthetic-return-league?season=2026"
+    house_path = "/v1/leagues/yahoo/synthetic-second-league?season=2026"
+    return_response = client.get(return_path, headers=headers)
+    house_response = client.get(house_path, headers=headers)
 
     assert return_response.status_code == house_response.status_code == 200
     assert return_response.json()["provider_team_id"] == "8"

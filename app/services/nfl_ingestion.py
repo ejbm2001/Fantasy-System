@@ -94,7 +94,10 @@ def _normalize_claim_value(
         if (
             len(parts) == 3
             and parts[0] == TransactionState.COMPLETED.value
-            and parts[1] in {"released", "waived", "signed", "promoted", "elevated", "demoted", "traded"}
+            and parts[1] in {
+                "released", "waived", "signed", "promoted",
+                "elevated", "demoted", "traded",
+            }
             and (parts[2] == "none" or parts[2].upper() in _NFL_TEAM_CODES)
         ):
             return f"completed:{parts[1]}:{parts[2].upper()}"

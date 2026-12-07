@@ -100,8 +100,7 @@ class SportsDataIOClient:
 
     def fetch_injuries(self, season: str, week: int) -> list[dict[str, Any]]:
         safe_season = _validate_season(season)
-        if not 0 <= week <= 22:
-            raise ValueError("NFL week must be between 0 and 22")
+        _validate_week(safe_season, week)
         return self._get_list(f"/stats/json/Injuries/{safe_season}/{week}")
 
     def fetch_transactions(self, transaction_date: date) -> list[dict[str, Any]]:
@@ -112,8 +111,7 @@ class SportsDataIOClient:
 
     def fetch_weekly_projections(self, season: str, week: int) -> list[dict[str, Any]]:
         safe_season = _validate_season(season)
-        if not 0 <= week <= 22:
-            raise ValueError("NFL week must be between 0 and 22")
+        _validate_week(safe_season, week)
         return self._get_list(
             f"/projections/json/PlayerGameProjectionStatsByWeek/{safe_season}/{week}"
         )
@@ -126,3 +124,13 @@ def _validate_season(season: str) -> str:
     if len(safe) == 7 and safe[4:] not in {"REG", "PRE", "POST"}:
         raise ValueError("season type must be REG, PRE or POST")
     return safe
+
+
+def _validate_week(season: str, week: int) -> None:
+    season_type = season[4:] if len(season) == 7 else "REG"
+    bounds = {"PRE": (0, 4), "REG": (1, 18), "POST": (1, 4)}
+    minimum, maximum = bounds[season_type]
+    if not minimum <= week <= maximum:
+        raise ValueError(
+            f"NFL {season_type.lower()}season week must be between {minimum} and {maximum}"
+        )

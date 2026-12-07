@@ -9,6 +9,7 @@ from app.db.models import LeagueProfileRow, LeagueRosterPlayerRow
 from app.services.yahoo_roster import YahooRosterPlayer
 
 ROSTER_ELIGIBILITY_MAX_AGE = timedelta(hours=6)
+SUPERFLEX_PLAYER_POSITIONS = {"QB", "RB", "WR", "TE", "W/R/T", "Q/W/R/T"}
 _SLOT_ALIASES = {
     "FLEX": "W/R/T",
     "SUPERFLEX": "Q/W/R/T",
@@ -162,7 +163,11 @@ def evaluate_lineup_eligibility(
             if age < timedelta(0) or age > ROSTER_ELIGIBILITY_MAX_AGE:
                 reasons.append("roster eligibility snapshot is stale or future-dated")
             eligible = {str(value).strip().upper() for value in row.eligible_positions}
-            if required_slot not in eligible:
+            if slot in {"SUPERFLEX", "SUPER_FLEX", "Q/W/R/T"}:
+                is_eligible = bool(eligible.intersection(SUPERFLEX_PLAYER_POSITIONS))
+            else:
+                is_eligible = required_slot in eligible
+            if not is_eligible:
                 reasons.append(f"player is not eligible for lineup slot {slot}")
         results[player_id] = {
             "status": "block" if reasons else "allow",

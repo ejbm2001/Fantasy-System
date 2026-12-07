@@ -170,3 +170,16 @@ This is an implementation inventory, not proof that every integration is live or
 - CI workflow runs for the latest operations changes are pending at the time of this note. No full CI pass is claimed until both Python versions, migrations, PostgreSQL immutability and dependency audit complete successfully on the exact latest commit.
 - The endpoint is not a scheduled job and does not prove a live SportsDataIO connection. Live operation still requires a suitable NFL subscription, protected `SPORTSDATAIO_API_KEY`, a reviewed and explicitly enabled source-registry entry, canonical provider-ID crosswalk coverage, and a valid `DNA_OPERATIONS_KEY`.
 - No merge, deployment, provider activation, live API request or production data operation occurred.
+
+
+## Recorded NFL feed replay harness — added 2026-12-07
+
+The acceptance branch now includes a deterministic, offline SportsDataIO-shaped replay test:
+
+- Six JSON fixtures under `tests/fixtures/sportsdataio/2026REG-week14/` cover player profiles, player details, injuries, depth charts, transactions, and weekly projections.
+- The fixture README explicitly labels the records synthetic. They are not captured NFL data and must not be used for fantasy recommendations.
+- `RecordedSportsDataIO` replays the fixtures through the production ingestion adapter without credentials or network access.
+- The test fixes the retrieval timestamp and checks fetch order, explicit player crosswalk resolution, all seven required evidence categories, normalized trade/injury/depth/status/projection values, source attribution, payload hashes, and zero conflicts/unmapped players.
+- Existing negative tests continue to cover unknown crosswalks, conflicting team claims, missing injury/inactive certainty, disabled sources, malformed feed rollback, and missing provider credentials.
+
+Verification boundary: the harness has been committed, but its newest commit's GitHub Actions run is still pending. It is not marked passed until both Python test/lint jobs, PostgreSQL immutability, and dependency audit complete successfully. This is replay-based adapter validation only—not a live SportsDataIO subscription/API test, not production NFL data validation, and not evidence of calibrated fantasy projections.

@@ -2,10 +2,10 @@ from datetime import UTC, datetime
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import RedirectResponse
-from sqlalchemy.orm import Session
+from sqlalchemy import select\nfrom sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.db.predictions import WaiverDecisionRow
+from app.db.models import OAuthTokenRow\nfrom app.db.predictions import WaiverDecisionRow
 from app.db.repositories import get_league_profile
 from app.db.session import get_db_session
 from app.schemas.health import HealthResponse
@@ -36,7 +36,7 @@ from app.services.waiver_accuracy import (
     record_waiver_outcome,
     waiver_accuracy_report,
 )
-from app.services.yahoo_api import YahooAPIError, fetch_yahoo_team_roster
+from app.services.yahoo_api import (\n    YahooAPIError,\n    fetch_yahoo_league,\n    fetch_yahoo_team_roster,\n    fetch_yahoo_user_leagues,\n    fetch_yahoo_user_teams,\n)
 from app.services.yahoo_oauth import (
     YahooOAuthError,
     build_yahoo_authorization_url,
@@ -44,7 +44,7 @@ from app.services.yahoo_oauth import (
     consume_denied_yahoo_authorization,
     refresh_yahoo_access_token,
 )
-from app.services.yahoo_roster import parse_yahoo_roster_players
+from app.services.yahoo_roster import parse_yahoo_roster_players\nfrom app.services.yahoo_import import (\n    extract_yahoo_league_refs,\n    extract_yahoo_user_team_ids,\n)\nfrom app.services.yahoo_league_import import import_yahoo_league_snapshot
 
 settings = get_settings()
 app = FastAPI(

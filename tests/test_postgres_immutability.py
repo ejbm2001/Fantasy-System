@@ -47,11 +47,11 @@ def test_postgres_migrations_install_working_immutability_triggers():
             connection.scalars(
                 text(
                     """
-                    SELECT trigger.tgname
-                    FROM pg_trigger AS trigger
-                    JOIN pg_class AS table_name ON table_name.oid = trigger.tgrelid
-                    WHERE NOT trigger.tgisinternal
-                      AND trigger.tgname LIKE 'dna_%_immutable'
+                    SELECT trg.tgname
+                    FROM pg_trigger AS trg
+                    JOIN pg_class AS tbl ON tbl.oid = trg.tgrelid
+                    WHERE NOT trg.tgisinternal
+                      AND trg.tgname LIKE 'dna_%_immutable'
                     """
                 )
             ).all()

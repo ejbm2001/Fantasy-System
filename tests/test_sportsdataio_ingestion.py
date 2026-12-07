@@ -198,6 +198,7 @@ def test_no_injury_report_is_not_mislabeled_as_healthy(session):
     )
     assert injury is not None
     assert injury.value == "not_reported"
+    assert injury.state == EvidenceState.NOT_REPORTED.value
 
 
 def test_not_declared_inactive_is_not_claimed_as_confirmed_active(session):
@@ -215,6 +216,7 @@ def test_not_declared_inactive_is_not_claimed_as_confirmed_active(session):
     )
     assert status is not None
     assert status.value == "not_declared_inactive"
+    assert status.state == EvidenceState.NOT_DECLARED_INACTIVE.value
 
 
 def test_unknown_provider_player_id_is_not_guessed_or_persisted(session):

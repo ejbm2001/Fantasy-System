@@ -28,6 +28,10 @@ from app.services.accuracy_reports import (
 from app.services.auth import get_authenticated_user
 from app.services.data_integrity import INTEGRITY_POLICY_VERSION
 from app.services.decision_gate import GateStatus, evaluate_persisted_player_evidence
+from app.services.roster_eligibility import (
+    evaluate_lineup_eligibility,
+    persist_authenticated_yahoo_roster,
+)
 from app.services.oauth_state import InvalidOAuthState
 from app.services.oauth_token_vault import TokenVaultUnavailable, load_oauth_tokens
 from app.services.recommendation_explanation import build_recommendation_explanation
@@ -417,25 +421,46 @@ def read_yahoo_team_roster(
             profile.provider_team_id,
         )
         players = parse_yahoo_roster_players(session, provider_payload)
+        retrieved_at = datetime.now(UTC)
+        persisted = persist_authenticated_yahoo_roster(
+            session,
+            owner_id=user.user_id,
+            profile=profile,
+            players=players,
+            retrieved_at=retrieved_at,
+        )
+        session.commit()
     except LookupError as exc:
+        session.rollback()
         raise HTTPException(
             status_code=409,
             detail="Yahoo roster contains player IDs without canonical crosswalks",
         ) from exc
     except ValueError as exc:
+        session.rollback()
         raise HTTPException(status_code=422, detail="Yahoo roster data failed validation") from exc
     except YahooAPIError as exc:
+        session.rollback()
         raise HTTPException(status_code=502, detail="Yahoo roster request failed") from exc
 
-    retrieved_at = datetime.now(UTC)
+    persisted_by_player = {row.canonical_player_id: row for row in persisted}
+    response_players = []
+    for player in players:
+        record = persisted_by_player[player.canonical_player_id]
+        response_player = player.model_dump()
+        response_player["eligibility_state"] = record.verification_state
+        response_players.append(response_player)
+    all_eligibility_verified = bool(response_players) and all(
+        player["eligibility_state"] == "verified" for player in response_players
+    )
     return {
         "provider": "yahoo",
         "league_id": profile.provider_league_id,
         "team_id": profile.provider_team_id,
         "retrieved_at": retrieved_at,
         "roster_identity_state": "canonical_crosswalk_resolved",
-        "eligibility_state": "provider_observed_unverified",
-        "players": [player.model_dump() for player in players],
+        "eligibility_state": "verified" if all_eligibility_verified else "partial",
+        "players": response_players,
     }
 
 
@@ -520,6 +545,28 @@ def create_start_sit_decision(
             status_code=422,
             detail="start/sit capture requires a start_sit explanation",
         )
+    eligibility_results = evaluate_lineup_eligibility(
+        session,
+        owner_id=user.user_id,
+        provider=payload.provider,
+        league_id=payload.league_id,
+        season=payload.season,
+        player_ids=[payload.recommended_player_id, payload.alternative_player_id],
+        lineup_slot=payload.lineup_slot,
+    )
+    blocked_eligibility = {
+        player_id: result["reasons"]
+        for player_id, result in eligibility_results.items()
+        if result["status"] == "block"
+    }
+    if blocked_eligibility:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "message": "Server-verified roster eligibility blocked start/sit capture",
+                "blocked_players": blocked_eligibility,
+            },
+        )
     safety_results = evaluate_persisted_player_evidence(
         session,
         [payload.recommended_player_id, payload.alternative_player_id],
@@ -551,8 +598,13 @@ def create_start_sit_decision(
         decision_payload = payload.model_dump(
             exclude={"provider", "explanation", "evidence_snapshot"}
         )
+        decision_payload["recommended_eligibility_verified"] = True
+        decision_payload["alternative_eligibility_verified"] = True
+        decision_payload["recommended_position"] = eligibility_results[payload.recommended_player_id]["verified_position"]
+        decision_payload["alternative_position"] = eligibility_results[payload.alternative_player_id]["verified_position"]
         decision_payload["evidence_snapshot"] = {
             **payload.evidence_snapshot,
+            "roster_eligibility": eligibility_results,
             "recommendation_explanation": explanation_report,
             "decision_safety_gate": {
                 player_id: result.model_dump(mode="json")

@@ -106,3 +106,40 @@ def test_fetch_yahoo_team_roster_uses_fixed_host_and_team_key():
 def test_fetch_yahoo_team_roster_rejects_invalid_team_ids(team_id):
     with pytest.raises(ValueError, match="team ID"):
         fetch_yahoo_team_roster("token", "470.l.131831", team_id)
+
+
+@pytest.mark.parametrize(
+    ("function_name", "expected_path"),
+    [
+        ("leagues", "/users;use_login=1/games;game_keys=nfl/leagues"),
+        ("teams", "/users;use_login=1/games;game_keys=nfl/teams"),
+    ],
+)
+def test_fetch_logged_in_user_collections_use_fixed_yahoo_host(
+    function_name, expected_path
+):
+    from app.services.yahoo_api import fetch_yahoo_user_leagues, fetch_yahoo_user_teams
+
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(200, json={"fantasy_content": {}})
+
+    fetcher = {
+        "leagues": fetch_yahoo_user_leagues,
+        "teams": fetch_yahoo_user_teams,
+    }[function_name]
+    fetcher("opaque-token", transport=httpx.MockTransport(handler))
+    assert requests[0].url.host == "fantasysports.yahooapis.com"
+    assert requests[0].method == "GET"
+    assert requests[0].headers["Authorization"] == "Bearer opaque-token"
+    assert requests[0].url.path.endswith(expected_path)
+
+
+@pytest.mark.parametrize("game_key", ["", "../nfl", "nfl/teams", "https://evil"])
+def test_user_collection_rejects_untrusted_game_key(game_key):
+    from app.services.yahoo_api import fetch_yahoo_user_leagues
+
+    with pytest.raises(ValueError, match="game key"):
+        fetch_yahoo_user_leagues("token", game_key=game_key)

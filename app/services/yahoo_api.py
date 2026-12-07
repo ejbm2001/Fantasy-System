@@ -151,3 +151,108 @@ def fetch_yahoo_team_roster(
                 status_code = exc.response.status_code
                 raise YahooAPIError(f"Yahoo request failed with HTTP {status_code}") from exc
     raise YahooAPIError("Yahoo request failed after bounded retries") from last_error
+
+
+def _validate_game_key(game_key: str) -> str:
+    safe_key = game_key.strip().lower()
+    if safe_key != "nfl" and not safe_key.isdigit():
+        raise ValueError("Yahoo game key must be nfl or a numeric game ID")
+    return safe_key
+
+
+def _fetch_user_collection(
+    access_token: str,
+    resource_path: str,
+    *,
+    timeout_seconds: float = 8.0,
+    max_attempts: int = 3,
+    transport: httpx.BaseTransport | None = None,
+    sleep=time.sleep,
+) -> dict[str, Any]:
+    if not access_token.strip():
+        raise ValueError("Yahoo access token is required")
+    if not 0 < timeout_seconds <= 20:
+        raise ValueError("Yahoo request timeout must be greater than zero and at most 20s")
+    if not 1 <= max_attempts <= 3:
+        raise ValueError("Yahoo request attempts must be between 1 and 3")
+    url = f"{YAHOO_FANTASY_API}/{resource_path}"
+    headers = {
+        "Authorization": f"Bearer {access_token}",
+        "Accept": "application/json",
+        "User-Agent": "DNA-Fantasy/0.1 read-only",
+    }
+    last_error: Exception | None = None
+    with httpx.Client(timeout=timeout_seconds, transport=transport, follow_redirects=False) as client:
+        for attempt in range(max_attempts):
+            try:
+                response = client.get(url, headers=headers)
+                if response.status_code in _RETRYABLE_STATUS:
+                    if attempt + 1 < max_attempts:
+                        retry_after = response.headers.get("Retry-After", "")
+                        try:
+                            delay = min(max(float(retry_after), 0.0), 2.0)
+                        except ValueError:
+                            delay = min(0.25 * (2**attempt), 1.0)
+                        sleep(delay)
+                        continue
+                response.raise_for_status()
+                try:
+                    payload = response.json()
+                except ValueError as exc:
+                    raise YahooAPIError("Yahoo returned a non-JSON response") from exc
+                if not isinstance(payload, dict):
+                    raise YahooAPIError("Yahoo returned an unexpected response shape")
+                return payload
+            except (httpx.TimeoutException, httpx.NetworkError) as exc:
+                last_error = exc
+                if attempt + 1 < max_attempts:
+                    sleep(min(0.25 * (2**attempt), 1.0))
+                    continue
+                break
+            except httpx.HTTPStatusError as exc:
+                raise YahooAPIError(
+                    f"Yahoo request failed with HTTP {exc.response.status_code}"
+                ) from exc
+    raise YahooAPIError("Yahoo request failed after bounded retries") from last_error
+
+
+def fetch_yahoo_user_leagues(
+    access_token: str,
+    *,
+    game_key: str = "nfl",
+    timeout_seconds: float = 8.0,
+    max_attempts: int = 3,
+    transport: httpx.BaseTransport | None = None,
+    sleep=time.sleep,
+) -> dict[str, Any]:
+    """Fetch leagues belonging to the authenticated Yahoo user for one game."""
+    safe_game_key = _validate_game_key(game_key)
+    return _fetch_user_collection(
+        access_token,
+        f"users;use_login=1/games;game_keys={safe_game_key}/leagues",
+        timeout_seconds=timeout_seconds,
+        max_attempts=max_attempts,
+        transport=transport,
+        sleep=sleep,
+    )
+
+
+def fetch_yahoo_user_teams(
+    access_token: str,
+    *,
+    game_key: str = "nfl",
+    timeout_seconds: float = 8.0,
+    max_attempts: int = 3,
+    transport: httpx.BaseTransport | None = None,
+    sleep=time.sleep,
+) -> dict[str, Any]:
+    """Fetch teams owned by the authenticated Yahoo user for one game."""
+    safe_game_key = _validate_game_key(game_key)
+    return _fetch_user_collection(
+        access_token,
+        f"users;use_login=1/games;game_keys={safe_game_key}/teams",
+        timeout_seconds=timeout_seconds,
+        max_attempts=max_attempts,
+        transport=transport,
+        sleep=sleep,
+    )

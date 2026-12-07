@@ -221,9 +221,7 @@ def ingest_nfl_claim(
         )
     ).all()
     if record.state == EvidenceState.VERIFIED:
-        disagreements = [
-            row for row in prior if row.value != record.value and row.provider != record.provider
-        ]
+        disagreements = [row for row in prior if row.value != record.value]
         if disagreements:
             store_conflict(
                 session,

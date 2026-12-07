@@ -25,7 +25,7 @@ def session():
 
 def add_complete_evidence(session, player_id, *, retrieved_at=None, prefix="feed"):
     timestamp = retrieved_at or datetime.now(UTC)
-    if session.get(SourceRegistryRow, "trusted-feed") is None:
+    if session.scalar(select(SourceRegistryRow).where(SourceRegistryRow.provider_key == "trusted-feed")) is None:
         session.add(
             SourceRegistryRow(
                 provider_key="trusted-feed",

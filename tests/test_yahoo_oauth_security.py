@@ -7,9 +7,7 @@ from urllib.parse import parse_qs, urlparse
 import httpx
 import jwt
 import pytest
-from cryptography import x509
 from cryptography.fernet import Fernet
-from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import rsa
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
@@ -69,7 +67,7 @@ def run_callback(session, settings, *, claims, signing_key, verification_key=Non
     )
     query = parse_qs(urlparse(authorization_url).query)
     state = query["state"][0]
-    claims = {
+    token_claims = {
         "iss": YAHOO_ISSUER,
         "aud": settings.yahoo_client_id,
         "sub": "yahoo-user-a",
@@ -78,7 +76,9 @@ def run_callback(session, settings, *, claims, signing_key, verification_key=Non
         "exp": int((NOW + timedelta(minutes=5)).timestamp()),
         **claims,
     }
-    id_token = jwt.encode(claims, signing_key, algorithm="RS256", headers={"kid": "test-key"})
+    id_token = jwt.encode(
+        token_claims, signing_key, algorithm="RS256", headers={"kid": "test-key"}
+    )
 
     def token_endpoint(request):
         assert request.url.host == "api.login.yahoo.com"
@@ -93,19 +93,15 @@ def run_callback(session, settings, *, claims, signing_key, verification_key=Non
             },
         )
 
-    try:
-        return complete_yahoo_oauth_callback(
-            session,
-            state=state,
-            code="single-use-code",
-            settings=settings,
-            now=NOW,
-            transport=httpx.MockTransport(token_endpoint),
-            jwks_client_factory=fake_jwks(verification_key or signing_key.public_key()),
-        )
-    except Exception:
-        session.expire_all()
-        raise
+    return complete_yahoo_oauth_callback(
+        session,
+        state=state,
+        code="single-use-code",
+        settings=settings,
+        now=NOW,
+        transport=httpx.MockTransport(token_endpoint),
+        jwks_client_factory=fake_jwks(verification_key or signing_key.public_key()),
+    )
 
 
 def test_callback_rejects_wrong_issuer_and_does_not_store_tokens(session, settings):

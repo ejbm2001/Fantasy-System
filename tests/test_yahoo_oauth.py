@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.db.base import Base
-from app.db.models import OAuthStateRow
+from app.db.models import OAuthStateRow, OAuthTokenRow
 from app.services import oauth_token_vault
 from app.services.oauth_state import InvalidOAuthState
 from app.services.oauth_token_vault import load_oauth_tokens
@@ -167,9 +167,10 @@ def test_callback_exchanges_code_validates_identity_and_encrypts_tokens(
     assert tokens["scopes"] == ["openid"]
     stored = session.scalar(select(OAuthStateRow))
     assert stored.consumed_at is not None
-    assert "access-secret" not in session.execute(
-        select(OAuthStateRow.code_verifier_ciphertext)
-    ).scalar_one()
+    token_row = session.scalar(select(OAuthTokenRow))
+    assert token_row is not None
+    assert "access-secret" not in token_row.access_token_ciphertext
+    assert "refresh-secret" not in token_row.refresh_token_ciphertext
 
 
 def test_callback_rejects_nonce_mismatch_and_consumes_state(session, settings):

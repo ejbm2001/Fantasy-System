@@ -1,0 +1,241 @@
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+
+from app.db.base import Base
+from app.db.models import LeagueProfileRow, OAuthTokenRow
+from app.db.session import get_db_session
+from app.main import app
+from app.schemas.identity import AuthenticatedUser
+from app.services.auth import get_authenticated_user
+from app.services.yahoo_api import YahooAPIError
+
+
+@pytest.fixture
+def session():
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    with Session(engine, expire_on_commit=False) as db:
+        yield db
+        db.rollback()
+    engine.dispose()
+
+
+@pytest.fixture
+def api_client(session):
+    def override_user():
+        return AuthenticatedUser(user_id="tenant-a")
+
+    def override_session():
+        yield session
+
+    app.dependency_overrides[get_authenticated_user] = override_user
+    app.dependency_overrides[get_db_session] = override_session
+    with TestClient(app) as client:
+        yield client
+    app.dependency_overrides.clear()
+
+
+def add_yahoo_token(session, *, owner_id="tenant-a", provider_user_id="yahoo-user-1"):
+    session.add(
+        OAuthTokenRow(
+            owner_id=owner_id,
+            provider="yahoo",
+            provider_user_id=provider_user_id,
+            access_token_ciphertext="encrypted-placeholder",
+            refresh_token_ciphertext="encrypted-refresh-placeholder",
+            token_type="Bearer",
+            scopes=["openid"],
+        )
+    )
+    session.commit()
+
+
+def league_payload(league_id="131831", season="2026"):
+    return {
+        "fantasy_content": {
+            "league": [
+                {
+                    "league_key": f"470.l.{league_id}",
+                    "league_id": league_id,
+                    "name": "Return of the Masters",
+                    "season": season,
+                },
+                {
+                    "settings": {
+                        "roster_positions": {
+                            "roster_position": [
+                                {"position": "QB", "count": "1"},
+                                {"position": "RB", "count": "2"},
+                            ]
+                        },
+                        "scoring_type": "head",
+                        "num_teams": "12",
+                    }
+                },
+            ]
+        }
+    }
+
+
+def test_import_rejects_token_owned_by_another_tenant(api_client, session, monkeypatch):
+    add_yahoo_token(session, owner_id="tenant-b")
+
+    def must_not_load(*args, **kwargs):
+        pytest.fail("cross-tenant token lookup must not reach token decryption")
+
+    monkeypatch.setattr("app.main.load_oauth_tokens", must_not_load)
+    response = api_client.post("/v1/yahoo/leagues/import")
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Yahoo account is not connected"
+    assert session.scalars(select(LeagueProfileRow)).all() == []
+
+
+def test_import_requires_one_connected_yahoo_account(api_client, session, monkeypatch):
+    add_yahoo_token(session, provider_user_id="yahoo-user-1")
+    add_yahoo_token(session, provider_user_id="yahoo-user-2")
+
+    def must_not_load(*args, **kwargs):
+        pytest.fail("ambiguous accounts must be rejected before token decryption")
+
+    monkeypatch.setattr("app.main.load_oauth_tokens", must_not_load)
+    response = api_client.post("/v1/yahoo/leagues/import")
+
+    assert response.status_code == 409
+    assert "Multiple Yahoo accounts" in response.json()["detail"]
+    assert session.scalars(select(LeagueProfileRow)).all() == []
+
+
+def test_import_discovers_league_and_owned_team_but_keeps_profile_partial(
+    api_client, session, monkeypatch
+):
+    add_yahoo_token(session)
+    monkeypatch.setattr(
+        "app.main.load_oauth_tokens",
+        lambda *args, **kwargs: {
+            "access_token": "access-token",
+            "refresh_token": "refresh-token",
+            "expires_at": datetime.now(UTC) + timedelta(hours=1),
+        },
+    )
+    monkeypatch.setattr(
+        "app.main.fetch_yahoo_user_leagues",
+        lambda *args, **kwargs: {
+            "fantasy_content": {
+                "league": [
+                    {
+                        "league_key": "470.l.131831",
+                        "league_id": "131831",
+                        "name": "Return of the Masters",
+                        "season": "2026",
+                    }
+                ]
+            }
+        },
+    )
+    monkeypatch.setattr(
+        "app.main.fetch_yahoo_user_teams",
+        lambda *args, **kwargs: {
+            "fantasy_content": {
+                "team": [{"team_key": "470.l.131831.t.8"}]
+            }
+        },
+    )
+    monkeypatch.setattr(
+        "app.main.fetch_yahoo_league",
+        lambda *args, **kwargs: league_payload(),
+    )
+
+    response = api_client.post("/v1/yahoo/leagues/import")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["imported_count"] == 1
+    assert body["leagues"][0]["league_id"] == "131831"
+    assert body["leagues"][0]["team_id"] == "8"
+    assert body["leagues"][0]["verification_state"] == "partial"
+    profile = session.scalar(select(LeagueProfileRow))
+    assert profile is not None
+    assert profile.owner_id == "tenant-a"
+    assert profile.provider_user_id == "yahoo-user-1"
+    assert profile.provider_team_id == "8"
+    assert profile.verification_state == "partial"
+
+
+def test_import_without_owned_team_id_stays_partial(
+    api_client, session, monkeypatch
+):
+    add_yahoo_token(session)
+    monkeypatch.setattr(
+        "app.main.load_oauth_tokens",
+        lambda *args, **kwargs: {
+            "access_token": "access-token",
+            "refresh_token": "refresh-token",
+            "expires_at": datetime.now(UTC) + timedelta(hours=1),
+        },
+    )
+    monkeypatch.setattr(
+        "app.main.fetch_yahoo_user_leagues",
+        lambda *args, **kwargs: {
+            "fantasy_content": {
+                "league": [
+                    {
+                        "league_key": "470.l.131831",
+                        "league_id": "131831",
+                        "name": "Return of the Masters",
+                        "season": "2026",
+                    }
+                ]
+            }
+        },
+    )
+    monkeypatch.setattr(
+        "app.main.fetch_yahoo_user_teams",
+        lambda *args, **kwargs: {"fantasy_content": {"team": []}},
+    )
+    monkeypatch.setattr(
+        "app.main.fetch_yahoo_league",
+        lambda *args, **kwargs: league_payload(),
+    )
+
+    response = api_client.post("/v1/yahoo/leagues/import")
+
+    assert response.status_code == 200
+    assert response.json()["leagues"][0]["team_id"] is None
+    profile = session.scalar(select(LeagueProfileRow))
+    assert profile is not None
+    assert profile.provider_team_id is None
+    assert profile.verification_state == "partial"
+
+
+def test_import_provider_failure_rolls_back_and_hides_provider_details(
+    api_client, session, monkeypatch
+):
+    add_yahoo_token(session)
+    monkeypatch.setattr(
+        "app.main.load_oauth_tokens",
+        lambda *args, **kwargs: {
+            "access_token": "access-token",
+            "refresh_token": "refresh-token",
+            "expires_at": datetime.now(UTC) + timedelta(hours=1),
+        },
+    )
+
+    def provider_failure(*args, **kwargs):
+        raise YahooAPIError("private upstream diagnostic")
+
+    monkeypatch.setattr("app.main.fetch_yahoo_user_leagues", provider_failure)
+    response = api_client.post("/v1/yahoo/leagues/import")
+
+    assert response.status_code == 502
+    assert "private upstream diagnostic" not in response.text
+    assert session.scalars(select(LeagueProfileRow)).all() == []

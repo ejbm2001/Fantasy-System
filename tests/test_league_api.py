@@ -333,7 +333,7 @@ def test_waiver_decision_capture_is_authenticated_tenant_scoped_and_requires_ver
         "roster_snapshot": {"bench": ["canonical-drop"]},
         "evidence_snapshot": {"role": "verified"},
         "explanation": explanation_payload("waiver"),
-        "waiver_deadline_at": "2026-12-07T12:00:00Z",
+        "waiver_deadline_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
     }
     headers = {"Authorization": f"Bearer {make_token('alice')}"}
     blocked = client.post("/v1/decisions/waiver", json=payload, headers=headers)

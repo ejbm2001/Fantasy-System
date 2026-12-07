@@ -263,9 +263,7 @@ def test_authorization_requires_https_redirect_and_encryption_key(session):
 
 
 
-def test_refresh_rotates_refresh_token_and_persists_new_access_token(
-    session, settings
-):
+def test_refresh_rotates_refresh_token_and_persists_new_access_token(session, settings):
     store_oauth_tokens(
         session,
         owner_id="dna-user-1",
@@ -305,9 +303,7 @@ def test_refresh_rotates_refresh_token_and_persists_new_access_token(
     assert refreshed["expires_at"].replace(tzinfo=UTC) == NOW + timedelta(hours=1)
 
 
-def test_refresh_keeps_existing_refresh_token_when_provider_does_not_rotate(
-    session, settings
-):
+def test_refresh_keeps_existing_refresh_token_when_provider_does_not_rotate(session, settings):
     store_oauth_tokens(
         session,
         owner_id="dna-user-1",

@@ -10,11 +10,10 @@ Last updated: 2026-12-07
 - No production deployment is claimed.
 
 ## Latest verification
-- Latest acceptance CI passed on exact branch head `341fb64ec21bde9e99b6966a0cd41411b6fcb1d4` (GitHub Actions run 47866478758).
-- Python 3.11 and 3.12: 185 tests passed and one PostgreSQL-only test was skipped in each standard matrix job; Alembic, Ruff lint and formatting passed.
-- Dependency audit passed; 81 files passed Ruff formatting.
-- Dedicated PostgreSQL 16 CI job migrated through revision 0008 and passed a test confirming all six immutable prediction/start-sit/waiver proof-table triggers reject UPDATE and DELETE.
-- This verifies disposable CI PostgreSQL behavior, not production hosting, load/concurrency, backup/restore or operational controls. Live provider feeds remain unverified.
+- Last fully green acceptance baseline: commit `341fb64ec21bde9e99b6966a0cd41411b6fcb1d4` (run 47866478758): 185 tests passed on Python 3.11 and 3.12; migrations, Ruff lint/format, dependency audit and a separate PostgreSQL 16 immutable-proof-trigger job passed.
+- Later Yahoo endpoint changes ran in workflow 47872598939: tests and migrations passed on both Python versions, PostgreSQL 16 and dependency audit passed, but Ruff lint failed on both Python jobs.
+- Formatting correction commit `ebec429e74dd2cfc1048c0bf95bfe41d4d809bc1` was followed by workflow 47872822884, which was cancelled. The latest Yahoo integration changes therefore do NOT yet have a complete green CI run; rerun the full workflow on the latest branch head.
+- PostgreSQL verification is disposable CI only; production hosting, concurrency/load, backup/restore and operational controls remain unverified. Live provider feeds remain unverified.
 - A start/sit comparison calculation service is now implemented and tested; its probability estimate is explicitly uncalibrated and is not team win probability.
 
 ## Phase status
@@ -22,10 +21,10 @@ Last updated: 2026-12-07
 |---|---|---|
 | 0 — Access and baseline audit | Baseline inspected | Repository, branches, PR and CI inspected; main untouched. |
 | 1 — Data Integrity Firewall | Guarded ingestion foundation implemented; not production complete | Evidence records, provenance, category freshness, provider-ID crosswalk, collision rejection, durable conflicts, canonical player master, source registry and migrations. Live NFL provider authenticity, retries/backoff, practice participation and inactive feeds remain. |
-| 2 — League Truth Lock | Domain schema, scoped repository and authenticated read endpoint implemented; provider integration not started | League profiles carry owner/provider/user/league/team/season, config JSON/hash, verification state and retrieval timestamp. Yahoo OAuth/import and authoritative config reconciliation remain. |
+| 2 — League Truth Lock | Import/OAuth implementation present; live verification blocked | League profiles carry owner/provider/user/league/team/season, config JSON/hash, verification state and retrieval timestamp. Yahoo authorization-code flow, one-time state, PKCE, OIDC ID-token validation, encrypted token vault, refresh rotation, league/team discovery and authenticated league import have fixture coverage. No real Yahoo authorization/import has occurred; imported profiles remain partial until authoritative settings are reconciled. |
 | 3 — Decision Safety Gate | Partial | Evidence-category gate blocks missing, stale, inferred and conflicting critical evidence. The start/sit calculator requires a passed gate, but the API must derive gate results and eligibility from trusted server-side evidence. |
-| 4 — Continuous Regression Lab | PASS for current acceptance head | GitHub Actions run 47866478758 passed 185 tests on Python 3.11 and 3.12, Alembic, Ruff lint/format, dependency audit, and a separate PostgreSQL 16 migration/immutability test on exact head 341fb64. |
-| 5 — Integration Resilience | Partial | Yahoo league/roster GET clients use a fixed HTTPS host, bounded timeout/retries and redirect refusal. OAuth authorization/callback/refresh and live NFL provider ingestion remain. |
+| 4 — Continuous Regression Lab | Prior baseline PASS; latest endpoint changes need rerun | Run 47866478758 passed 185 tests on Python 3.11/3.12 plus migrations, Ruff, dependency audit and PostgreSQL 16 immutability. Run 47872598939 passed tests/migrations, PostgreSQL and audit but failed Ruff; correction run 47872822884 was cancelled. Do not mark the current branch head green until a complete rerun passes. |
+| 5 — Integration Resilience | Partial | Yahoo league/roster GET clients use a fixed HTTPS host, bounded timeout/retries and redirect refusal. OAuth authorization/callback, PKCE/OIDC validation, encrypted token storage/refresh rotation and authenticated league discovery/import are implemented with fixtures; live Yahoo authorization and live NFL provider ingestion remain unverified. |
 | 6 — Prediction Proof and Calibration | Partial; current proof stack passes CI | Immutable forecasts/outcomes, PPR results adapter, tenant-scoped MAE/RMSE, Spearman and top-K reports, paired start/sit counterfactual capture/scoring, and waiver add/drop outcomes exist. New comparison calculation returns expected edge, uncertainty bounds and an uncalibrated player-vs-player probability. Live feed capture, production database operations, adequate samples and calibration remain; disposable PostgreSQL migrations and immutable proof triggers now pass CI. |
 | 7 — Autonomous Remediation | Not started | Not implemented. |
 | 8 — Controlled Release and Monitoring | Not started | No production hosting, monitoring or release pipeline. |
@@ -75,17 +74,17 @@ Last updated: 2026-12-07
 - Acquisition success reporting currently derives from the one-week horizon record; callers should record the acquisition status at horizon 1 even when later horizons are also scored.
 
 ## Yahoo integration safety contract and current implementation
-- First provider target is Yahoo, but no Yahoo account is connected and no OAuth flow has been run.
-- Authorization must use the official OAuth authorization-code flow with server-generated, single-use, short-lived state; PKCE where supported; exact registered redirect URI matching; and CSRF protection.
+- First provider target is Yahoo. No Yahoo account is connected and no live OAuth flow has been run.
+- The server-side authorization-code flow, server-generated single-use state, PKCE S256, exact HTTPS redirect URI binding, and CSRF/replay protection are implemented and covered by mocked/fixture tests.
 - Request only minimum read scopes for initial league/team/roster/settings import. No lineup or transaction write scopes initially.
 - Authorization codes and tokens must never be logged, committed, returned to the browser, or stored in plaintext.
-- OAuth callback must bind provider identity to the already-authenticated D.N.A. user; never accept a caller-supplied owner ID.
+- OAuth callback validates Yahoo's signed OIDC ID token (issuer, audience, signature, expiry and nonce) and stores provider identity against the tenant bound to the consumed state; ordinary API identity is derived from the authenticated D.N.A. user, never a caller-supplied owner ID.
 - A Yahoo roster payload parser resolves player IDs only through exact `provider=yahoo` crosswalk entries and requires an existing canonical NFL player. It rejects unknown IDs and position conflicts; player names are display-only and never used for identity matching.
 - A tenant-scoped `GET /v1/leagues/yahoo/{league_id}/roster` endpoint now loads the authenticated user's encrypted Yahoo token and fetches the stored team roster through the fixed-host read-only client. Unknown crosswalks fail closed; eligible positions remain `provider_observed_unverified`.
 - The API route has fixture tests for tenant isolation, auth, token absence, team-key construction and canonical mapping. The current acceptance CI passes on the latest branch head; live OAuth authorization and provider identity binding are still not implemented.
-- Still required: Yahoo authorization URL/callback, code exchange, refresh-token rotation, independent Yahoo user identity confirmation, immutable roster snapshot persistence, server-side eligibility verification, and a registered Yahoo app with configured client credentials/redirect URI.
+- Implemented with fixture tests: authorization URL/callback, authorization-code exchange, PKCE verifier, OIDC identity validation, encrypted token storage, refresh-token rotation, logged-in-user league/team discovery and authenticated league import. Still required: registered/approved Yahoo app with configured credentials/redirect URI, real user consent, live identity/import verification, immutable roster snapshot persistence, authoritative settings reconciliation, and server-side eligibility verification.
 - Import Return of the Masters (Yahoo league 131831) only after explicit Yahoo consent. House of Pain (1308208) must remain a separate tenant-scoped league profile.
-- The parser is implemented but not yet a live Yahoo integration.
+- The parser/import endpoints are implemented but remain unverified against a real Yahoo account. Imported league profiles deliberately remain `partial` until required truth fields are reconciled.
 
 ## Next build order
 1. Expand adversarial tenant-isolation tests and PostgreSQL concurrency, rollback/recovery and backup/restore acceptance.
@@ -98,3 +97,12 @@ Last updated: 2026-12-07
 8. Complete security review, controlled release and monitoring.
 
 A committed test is not a passing test. A passing CI run is not a production deployment. A schema migration file is not proof of production database execution. A ranking report is not meaningful until ranking snapshots are actually captured before kickoff and results are independently verified.
+
+
+## 2026-12-07 pre-Yahoo test readiness
+
+The detailed offline acceptance checklist is maintained in [pre-yahoo-test-readiness.md](pre-yahoo-test-readiness.md). It separates tests that can be completed with synthetic fixtures from the small set that genuinely require Yahoo approval.
+
+Critical current correction: the fully green baseline at commit `341fb64` does not include the latest Yahoo discovery/import endpoint changes. Run `47872598939` passed tests and migrations but failed Ruff; the formatting correction's run `47872822884` was cancelled. A fresh complete CI run is required before the latest branch is called green.
+
+No Yahoo live authorization, real NFL provider activation, production database, production deployment, merge, or production-data operation is claimed.

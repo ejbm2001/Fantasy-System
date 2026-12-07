@@ -17,7 +17,7 @@ from app.db.base import Base
 from app.db.models import OAuthStateRow, OAuthTokenRow
 from app.services import oauth_token_vault
 from app.services.oauth_state import InvalidOAuthState
-from app.services.oauth_token_vault import load_oauth_tokens
+from app.services.oauth_token_vault import load_oauth_tokens, store_oauth_tokens
 from app.services.yahoo_oauth import (
     YAHOO_ISSUER,
     YAHOO_JWKS_URI,
@@ -25,6 +25,7 @@ from app.services.yahoo_oauth import (
     YahooOAuthError,
     build_yahoo_authorization_url,
     complete_yahoo_oauth_callback,
+    refresh_yahoo_access_token,
 )
 
 NOW = datetime.now(UTC)
@@ -259,3 +260,98 @@ def test_authorization_requires_https_redirect_and_encryption_key(session):
     )
     with pytest.raises(YahooOAuthError, match="HTTPS"):
         build_yahoo_authorization_url(session, owner_id="dna-user-1", settings=insecure)
+
+
+
+def test_refresh_rotates_refresh_token_and_persists_new_access_token(
+    session, settings
+):
+    store_oauth_tokens(
+        session,
+        owner_id="dna-user-1",
+        provider="yahoo",
+        provider_user_id="yahoo-subject-123",
+        access_token="expired-access",
+        refresh_token="old-refresh",
+        scopes=["openid"],
+        expires_at=NOW - timedelta(minutes=1),
+    )
+    captured = {}
+
+    def token_endpoint(request):
+        captured["body"] = parse_qs(request.content.decode())
+        return httpx.Response(
+            200,
+            json={
+                "access_token": "new-access",
+                "refresh_token": "rotated-refresh",
+                "token_type": "bearer",
+                "expires_in": 3600,
+            },
+        )
+
+    refreshed = refresh_yahoo_access_token(
+        session,
+        owner_id="dna-user-1",
+        provider_user_id="yahoo-subject-123",
+        settings=settings,
+        now=NOW,
+        transport=httpx.MockTransport(token_endpoint),
+    )
+    assert captured["body"]["grant_type"] == ["refresh_token"]
+    assert captured["body"]["refresh_token"] == ["old-refresh"]
+    assert refreshed["access_token"] == "new-access"
+    assert refreshed["refresh_token"] == "rotated-refresh"
+    assert refreshed["expires_at"] == NOW + timedelta(hours=1)
+
+
+def test_refresh_keeps_existing_refresh_token_when_provider_does_not_rotate(
+    session, settings
+):
+    store_oauth_tokens(
+        session,
+        owner_id="dna-user-1",
+        provider="yahoo",
+        provider_user_id="yahoo-subject-123",
+        access_token="expired-access",
+        refresh_token="stable-refresh",
+        scopes=["openid"],
+        expires_at=NOW - timedelta(minutes=1),
+    )
+
+    def token_endpoint(request):
+        return httpx.Response(
+            200,
+            json={"access_token": "new-access", "expires_in": 1800},
+        )
+
+    refreshed = refresh_yahoo_access_token(
+        session,
+        owner_id="dna-user-1",
+        provider_user_id="yahoo-subject-123",
+        settings=settings,
+        now=NOW,
+        transport=httpx.MockTransport(token_endpoint),
+    )
+    assert refreshed["access_token"] == "new-access"
+    assert refreshed["refresh_token"] == "stable-refresh"
+    assert refreshed["expires_at"] == NOW + timedelta(minutes=30)
+
+
+def test_refresh_fails_closed_without_a_stored_refresh_token(session, settings):
+    store_oauth_tokens(
+        session,
+        owner_id="dna-user-1",
+        provider="yahoo",
+        provider_user_id="yahoo-subject-123",
+        access_token="expired-access",
+        refresh_token=None,
+    )
+    with pytest.raises(YahooOAuthError, match="refresh token is not available"):
+        refresh_yahoo_access_token(
+            session,
+            owner_id="dna-user-1",
+            provider_user_id="yahoo-subject-123",
+            settings=settings,
+            now=NOW,
+        )

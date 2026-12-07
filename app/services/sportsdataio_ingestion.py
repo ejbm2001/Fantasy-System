@@ -1,0 +1,300 @@
+"""SportsDataIO-to-D.N.A. NFL evidence adapter.
+
+Only documented provider IDs are used. A provider PlayerID must already have an
+explicit PlayerCrosswalkRow; the adapter never guesses identity from a name.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from datetime import UTC, date, datetime
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db.models import NFLPlayerRow, PlayerCrosswalkRow, SourceRegistryRow
+from app.services.integrity_firewall import EvidenceCategory, EvidenceState, hash_payload
+from app.services.nfl_ingestion import NFLClaim, ingest_nfl_claim
+from app.services.sportsdataio_api import SportsDataIOClient
+
+SOURCE_KEY = "sportsdataio"
+SOURCE_DOCS = "https://sportsdata.io/developers/api-documentation/nfl"
+_REQUIRED_CATEGORIES = {
+    EvidenceCategory.PLAYER_IDENTITY.value,
+    EvidenceCategory.TEAM_ASSIGNMENT.value,
+    EvidenceCategory.INJURY.value,
+    EvidenceCategory.GAME_STATUS.value,
+    EvidenceCategory.TRANSACTION.value,
+    EvidenceCategory.DEPTH_CHART.value,
+    EvidenceCategory.PROJECTION.value,
+}
+_INJURY_STATUS = {
+    "probable": "probable",
+    "questionable": "questionable",
+    "doubtful": "doubtful",
+    "out": "out",
+}
+_TRANSACTION_TYPES = {"released", "waived", "signed", "promoted", "elevated", "demoted", "traded"}
+
+
+class SportsDataIOMappingError(ValueError):
+    """Provider payload cannot safely be normalized to the D.N.A. evidence contract."""
+
+
+def _required_id(row: dict[str, Any], key: str) -> str:
+    value = row.get(key)
+    if isinstance(value, bool) or value is None or str(value).strip() == "":
+        raise SportsDataIOMappingError(f"provider record is missing {key}")
+    return str(value).strip()
+
+
+def _payload_hash(row: dict[str, Any]) -> str:
+    try:
+        serialized = json.dumps(row, sort_keys=True, separators=(",", ":"), default=str)
+    except (TypeError, ValueError) as exc:
+        raise SportsDataIOMappingError("provider record cannot be fingerprinted") from exc
+    return hash_payload(serialized.encode("utf-8"))
+
+
+def _crosswalk(
+    session: Session, provider_player_id: str
+) -> str | None:
+    mapping = session.scalar(
+        select(PlayerCrosswalkRow).where(
+            PlayerCrosswalkRow.provider == SOURCE_KEY,
+            PlayerCrosswalkRow.provider_player_id == provider_player_id,
+        )
+    )
+    if mapping is None:
+        return None
+    if session.get(NFLPlayerRow, mapping.canonical_player_id) is None:
+        raise SportsDataIOMappingError("player crosswalk points to an unknown canonical player")
+    return mapping.canonical_player_id
+
+
+def _claim(
+    *,
+    canonical_id: str,
+    category: EvidenceCategory,
+    value: str,
+    record_id: str,
+    retrieved_at: datetime,
+    row: dict[str, Any],
+) -> NFLClaim:
+    return NFLClaim(
+        canonical_player_id=canonical_id,
+        category=category,
+        value=value,
+        provider_record_id=record_id[:160],
+        state=EvidenceState.VERIFIED,
+        retrieved_at=retrieved_at,
+        source_url=SOURCE_DOCS,
+        payload_sha256=_payload_hash(row),
+    )
+
+
+def ingest_sportsdataio_feeds(
+    session: Session,
+    client: SportsDataIOClient,
+    *,
+    season: str,
+    week: int,
+    transaction_date: date,
+    retrieved_at: datetime | None = None,
+) -> dict[str, Any]:
+    """Fetch and persist authorized provider evidence atomically; leave unmapped IDs visible.
+
+    Source registration and category authorization must be configured out-of-band.
+    This function deliberately does not auto-enable the provider or auto-create crosswalks.
+    """
+    current = retrieved_at or datetime.now(UTC)
+    if current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("retrieved_at must include a timezone")
+    current = current.astimezone(UTC)
+
+    source = session.scalar(
+        select(SourceRegistryRow).where(SourceRegistryRow.provider_key == SOURCE_KEY)
+    )
+    if source is None or not source.enabled:
+        raise PermissionError("SportsDataIO source is not enabled in the source registry")
+    missing = sorted(_REQUIRED_CATEGORIES - set(source.supported_categories))
+    if missing:
+        raise PermissionError(f"SportsDataIO source lacks required categories: {', '.join(missing)}")
+
+    # Fetch every feed before opening the persistence savepoint. A failed provider
+    # request therefore cannot leave a partial batch in the caller's transaction.
+    profiles = client.fetch_player_profiles()
+    injuries = client.fetch_injuries(season, week)
+    depth_charts = client.fetch_depth_charts()
+    transactions = client.fetch_transactions(transaction_date)
+    projections = client.fetch_weekly_projections(season, week)
+
+    counts = {
+        "player_identity": 0,
+        "team_assignment": 0,
+        "injury": 0,
+        "game_status": 0,
+        "transaction": 0,
+        "depth_chart": 0,
+        "projection": 0,
+    }
+    unmapped: dict[str, list[str]] = {
+        "profiles": [], "injuries": [], "depth_charts": [],
+        "transactions": [], "projections": [],
+    }
+
+    def resolve(row: dict[str, Any], feed: str) -> str | None:
+        provider_id = _required_id(row, "PlayerID")
+        canonical_id = _crosswalk(session, provider_id)
+        if canonical_id is None:
+            if provider_id not in unmapped[feed]:
+                unmapped[feed].append(provider_id)
+            return None
+        return canonical_id
+
+    def persist(claim: NFLClaim) -> None:
+        ingest_nfl_claim(session, source_key=SOURCE_KEY, claim=claim, now=current)
+        counts[claim.category.value] += 1
+
+    with session.begin_nested():
+        for row in profiles:
+            provider_id = _required_id(row, "PlayerID")
+            canonical_id = resolve(row, "profiles")
+            if canonical_id is None:
+                continue
+            first = str(row.get("FirstName") or "").strip()
+            last = str(row.get("LastName") or "").strip()
+            if not first or not last:
+                raise SportsDataIOMappingError("player profile lacks FirstName or LastName")
+            full_name = f"{first} {last}"
+            persist(_claim(
+                canonical_id=canonical_id,
+                category=EvidenceCategory.PLAYER_IDENTITY,
+                value=full_name,
+                record_id=f"profile:{provider_id}",
+                retrieved_at=current,
+                row=row,
+            ))
+            team = row.get("Team")
+            if team:
+                persist(_claim(
+                    canonical_id=canonical_id,
+                    category=EvidenceCategory.TEAM_ASSIGNMENT,
+                    value=str(team),
+                    record_id=f"profile-team:{provider_id}:{team}",
+                    retrieved_at=current,
+                    row=row,
+                ))
+
+        for row in injuries:
+            canonical_id = resolve(row, "injuries")
+            if canonical_id is None:
+                continue
+            status = str(row.get("Status") or "").strip().lower()
+            if status in _INJURY_STATUS:
+                injury_id = _required_id(row, "InjuryID")
+                persist(_claim(
+                    canonical_id=canonical_id,
+                    category=EvidenceCategory.INJURY,
+                    value=_INJURY_STATUS[status],
+                    record_id=f"injury:{injury_id}",
+                    retrieved_at=current,
+                    row=row,
+                ))
+            if row.get("DeclaredInactive") is True:
+                injury_id = _required_id(row, "InjuryID")
+                persist(_claim(
+                    canonical_id=canonical_id,
+                    category=EvidenceCategory.GAME_STATUS,
+                    value="inactive",
+                    record_id=f"inactive:{injury_id}",
+                    retrieved_at=current,
+                    row=row,
+                ))
+
+        for team_row in depth_charts:
+            if not isinstance(team_row, dict):
+                raise SportsDataIOMappingError("depth chart team record must be an object")
+            for section in ("Offense", "Defense", "SpecialTeams"):
+                entries = team_row.get(section) or []
+                if not isinstance(entries, list):
+                    raise SportsDataIOMappingError(f"depth chart {section} must be a list")
+                for row in entries:
+                    if not isinstance(row, dict):
+                        raise SportsDataIOMappingError("depth chart player record must be an object")
+                    canonical_id = resolve(row, "depth_charts")
+                    if canonical_id is None:
+                        continue
+                    order = row.get("DepthOrder")
+                    if isinstance(order, bool) or not isinstance(order, int) or order < 1:
+                        raise SportsDataIOMappingError("depth chart DepthOrder must be a positive integer")
+                    role = {1: "starter", 2: "backup", 3: "third_string"}.get(order, "rotational")
+                    depth_id = _required_id(row, "DepthChartID")
+                    persist(_claim(
+                        canonical_id=canonical_id,
+                        category=EvidenceCategory.DEPTH_CHART,
+                        value=role,
+                        record_id=f"depth:{depth_id}",
+                        retrieved_at=current,
+                        row=row,
+                    ))
+
+        for row in transactions:
+            canonical_id = resolve(row, "transactions")
+            if canonical_id is None:
+                continue
+            transaction_type = str(row.get("Type") or "").strip().lower()
+            if transaction_type not in _TRANSACTION_TYPES:
+                raise SportsDataIOMappingError("unrecognized SportsDataIO transaction type")
+            player_id = _required_id(row, "PlayerID")
+            transaction_fingerprint = hashlib.sha256(
+                f"{player_id}|{row.get('Date')}|{transaction_type}|{row.get('Team')}|{row.get('FormerTeam')}|{row.get('Note')}".encode()
+            ).hexdigest()[:32]
+            persist(_claim(
+                canonical_id=canonical_id,
+                category=EvidenceCategory.TRANSACTION,
+                value="completed",
+                record_id=f"transaction:{transaction_fingerprint}",
+                retrieved_at=current,
+                row=row,
+            ))
+            new_team = row.get("Team")
+            if transaction_type in {"signed", "promoted", "elevated", "traded"} and new_team:
+                persist(_claim(
+                    canonical_id=canonical_id,
+                    category=EvidenceCategory.TEAM_ASSIGNMENT,
+                    value=str(new_team),
+                    record_id=f"transaction-team:{transaction_fingerprint}",
+                    retrieved_at=current,
+                    row=row,
+                ))
+
+        for row in projections:
+            canonical_id = resolve(row, "projections")
+            if canonical_id is None:
+                continue
+            fantasy_points = row.get("FantasyPoints")
+            if fantasy_points is None:
+                raise SportsDataIOMappingError("projection record lacks FantasyPoints")
+            projection_id = row.get("PlayerGameID")
+            if projection_id is None:
+                projection_id = f"{season}:{week}:{_required_id(row, 'PlayerID')}"
+            persist(_claim(
+                canonical_id=canonical_id,
+                category=EvidenceCategory.PROJECTION,
+                value=str(fantasy_points),
+                record_id=f"projection:{projection_id}",
+                retrieved_at=current,
+                row=row,
+            ))
+
+    return {
+        "provider": SOURCE_KEY,
+        "retrieved_at": current.isoformat(),
+        "counts": counts,
+        "unmapped_provider_player_ids": unmapped,
+        "unmapped_count": sum(len(items) for items in unmapped.values()),
+        "status": "ingested_with_unmapped_players" if any(unmapped.values()) else "ingested",
+        "note": "Unmapped provider IDs were not guessed or promoted; affected players remain ineligible for gated decisions.",
+    }

@@ -1,6 +1,7 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+import hmac
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -30,6 +31,8 @@ from app.services.decision_gate import GateStatus, evaluate_persisted_player_evi
 from app.services.oauth_state import InvalidOAuthState
 from app.services.oauth_token_vault import TokenVaultUnavailable, load_oauth_tokens
 from app.services.recommendation_explanation import build_recommendation_explanation
+from app.services.sportsdataio_api import SportsDataIOError
+from app.services.sportsdataio_ingestion import sync_sportsdataio_nfl
 from app.services.start_sit_accuracy import (
     record_start_sit_decision,
     start_sit_accuracy_report,
@@ -82,6 +85,47 @@ def health_check() -> HealthResponse:
 @app.get("/", tags=["operations"])
 def root() -> dict[str, str]:
     return {"service": settings.app_name, "health": "/health"}
+
+
+@app.post("/v1/operations/sportsdataio/nfl/sync", tags=["operations"])
+def run_sportsdataio_nfl_sync(
+    season: str = Query(pattern=r"^\\d{4}(REG|PRE|POST)$"),
+    week: int = Query(ge=0, le=18),
+    transaction_date: date = Query(),
+    operations_key: str | None = Header(default=None, alias="X-DNA-Operations-Key"),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Run one bounded NFL feed batch; never expose this to ordinary fantasy users."""
+    expected_key = settings.dna_operations_key
+    if not expected_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Operations sync is not configured",
+        )
+    if not operations_key or not hmac.compare_digest(operations_key, expected_key):
+        raise HTTPException(status_code=403, detail="Operations authorization failed")
+    try:
+        result = sync_sportsdataio_nfl(
+            session,
+            settings=settings,
+            season=season,
+            week=week,
+            transaction_date=transaction_date,
+        )
+        session.commit()
+    except PermissionError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="SportsDataIO source is not enabled or authorized",
+        ) from exc
+    except (SportsDataIOError, RuntimeError, ValueError) as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=502,
+            detail="NFL provider sync failed; no partial batch was committed",
+        ) from exc
+    return result
 
 
 @app.get("/v1/me", response_model=AuthenticatedUser, tags=["identity"])

@@ -359,19 +359,22 @@ class RecordedSportsDataIO:
         return self._load("player_details")
 
     def fetch_injuries(self, season, week):
-        self.calls.append(f"injuries:{season}:{week}")
-        return self._load("injuries")
+        payload = self._load("injuries")
+        self.calls[-1] = f"injuries:{season}:{week}"
+        return payload
 
     def fetch_depth_charts(self):
         return self._load("depth_charts")
 
     def fetch_transactions(self, transaction_date):
-        self.calls.append(f"transactions:{transaction_date.isoformat()}")
-        return self._load("transactions")
+        payload = self._load("transactions")
+        self.calls[-1] = f"transactions:{transaction_date.isoformat()}"
+        return payload
 
     def fetch_weekly_projections(self, season, week):
-        self.calls.append(f"weekly_projections:{season}:{week}")
-        return self._load("weekly_projections")
+        payload = self._load("weekly_projections")
+        self.calls[-1] = f"weekly_projections:{season}:{week}"
+        return payload
 
 
 def test_recorded_week_14_feed_replay_is_deterministic_and_safe(session):

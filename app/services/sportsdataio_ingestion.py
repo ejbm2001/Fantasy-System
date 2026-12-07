@@ -10,10 +10,16 @@ import json
 from datetime import UTC, date, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.db.models import NFLPlayerRow, PlayerCrosswalkRow, SourceRegistryRow, new_id
+from app.db.models import (
+    ConflictRow,
+    NFLPlayerRow,
+    PlayerCrosswalkRow,
+    SourceRegistryRow,
+    new_id,
+)
 from app.services.integrity_firewall import EvidenceCategory, EvidenceState, hash_payload
 from app.services.nfl_ingestion import NFLClaim, ingest_nfl_claim
 from app.services.sportsdataio_api import SportsDataIOClient
@@ -131,6 +137,7 @@ def ingest_sportsdataio_feeds(
     transactions = client.fetch_transactions(transaction_date)
     projections = client.fetch_weekly_projections(season, week)
 
+    conflicts_before = session.scalar(select(func.count()).select_from(ConflictRow)) or 0
     counts = {
         "player_identity": 0,
         "team_assignment": 0,
@@ -324,14 +331,25 @@ def ingest_sportsdataio_feeds(
                     row=row,
                 ))
 
+    conflicts_after = session.scalar(select(func.count()).select_from(ConflictRow)) or 0
+    new_conflicts = max(conflicts_after - conflicts_before, 0)
+    has_unmapped = any(unmapped.values())
+    status = "ingested"
+    if has_unmapped and new_conflicts:
+        status = "ingested_with_unmapped_players_and_conflicts"
+    elif has_unmapped:
+        status = "ingested_with_unmapped_players"
+    elif new_conflicts:
+        status = "ingested_with_conflicts"
     return {
         "provider": SOURCE_KEY,
         "retrieved_at": current.isoformat(),
         "counts": counts,
         "unmapped_provider_player_ids": unmapped,
         "unmapped_count": sum(len(items) for items in unmapped.values()),
-        "status": "ingested_with_unmapped_players" if any(unmapped.values()) else "ingested",
-        "note": "Unmapped provider IDs were not guessed or promoted; affected players remain ineligible for gated decisions.",
+        "new_conflict_count": new_conflicts,
+        "status": status,
+        "note": "Unmapped provider IDs were not guessed; conflicting verified claims remain blocked until reviewed.",
     }
 
 

@@ -46,6 +46,11 @@ from app.services.yahoo_api import (
     fetch_yahoo_user_leagues,
     fetch_yahoo_user_teams,
 )
+from app.services.yahoo_import import (
+    extract_yahoo_league_refs,
+    extract_yahoo_user_team_ids,
+)
+from app.services.yahoo_league_import import import_yahoo_league_snapshot
 from app.services.yahoo_oauth import (
     YahooOAuthError,
     build_yahoo_authorization_url,
@@ -53,11 +58,6 @@ from app.services.yahoo_oauth import (
     consume_denied_yahoo_authorization,
     refresh_yahoo_access_token,
 )
-from app.services.yahoo_import import (
-    extract_yahoo_league_refs,
-    extract_yahoo_user_team_ids,
-)
-from app.services.yahoo_league_import import import_yahoo_league_snapshot
 from app.services.yahoo_roster import parse_yahoo_roster_players
 
 settings = get_settings()

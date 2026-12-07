@@ -600,12 +600,12 @@ def create_start_sit_decision(
         )
         decision_payload["recommended_eligibility_verified"] = True
         decision_payload["alternative_eligibility_verified"] = True
-        decision_payload["recommended_position"] = (
-            eligibility_results[payload.recommended_player_id]["verified_position"]
-        )
-        decision_payload["alternative_position"] = (
-            eligibility_results[payload.alternative_player_id]["verified_position"]
-        )
+        decision_payload["recommended_position"] = eligibility_results[
+            payload.recommended_player_id
+        ]["verified_position"]
+        decision_payload["alternative_position"] = eligibility_results[
+            payload.alternative_player_id
+        ]["verified_position"]
         decision_payload["evidence_snapshot"] = {
             **payload.evidence_snapshot,
             "roster_eligibility": eligibility_results,

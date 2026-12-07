@@ -146,3 +146,15 @@ This is an implementation inventory, not proof that every integration is live or
 - Added persistence-level tests for complete evidence, missing categories, cross-player isolation, stale evidence, inferred evidence, conflicting verified claims, and disabled sources.
 - Important limitation: Yahoo imports still remain `partial`, and there is no live NFL evidence ingestion pipeline connected yet. Therefore the gate is intentionally expected to block real decision capture until trusted, enabled sources populate the required evidence. The existing recommendation-explanation coverage is a separate check and does not independently verify source truth.
 - Implementation is committed on the acceptance branch; CI for the newest commit is not yet confirmed. No merge or deployment occurred.
+
+
+## 2026-12-07 NFL evidence ingestion expansion
+
+- Expanded the guarded NFL evidence normalizer to support all seven player decision categories required by the Decision Safety Gate: player identity, team assignment, injury, game status, transaction, depth chart and projection.
+- Added category-specific validation for canonical player-name agreement, recognized NFL team codes, availability/game-status enums, transaction states, depth-chart roles, and finite non-negative numeric projections.
+- Freshness now uses the shared category policy in `integrity_firewall.py`, rather than a separate two-category hard-coded window.
+- Added positive coverage for all seven categories and rejection tests for invalid team, depth-chart, identity and projection claims.
+- Added an assertion that successful waiver decisions retain the gate results for both compared players in their immutable evidence snapshot.
+- This remains a guarded persistence service, not a live NFL provider adapter: no provider API is currently authenticated or connected, and no NFL data is being fetched automatically. A source must be enabled and explicitly authorized for each category. Real recommendations remain blocked until trusted current evidence is populated.
+- Latest implementation commit at this point: `1cf308c9f573cf699ddd9bfa55a9c3c947c8f9ec`. CI was queued/pending; no passing result is claimed yet.
+- No merge or deployment occurred.

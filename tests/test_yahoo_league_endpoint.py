@@ -239,3 +239,45 @@ def test_import_provider_failure_rolls_back_and_hides_provider_details(
     assert response.status_code == 502
     assert "private upstream diagnostic" not in response.text
     assert session.scalars(select(LeagueProfileRow)).all() == []
+
+
+def test_import_refreshes_expired_access_token_before_discovery(
+    api_client, session, monkeypatch
+):
+    add_yahoo_token(session)
+    monkeypatch.setattr(
+        "app.main.load_oauth_tokens",
+        lambda *args, **kwargs: {
+            "access_token": "expired-access",
+            "refresh_token": "refresh-token",
+            "expires_at": datetime.now(UTC) - timedelta(minutes=1),
+        },
+    )
+    refresh_calls = []
+
+    def refresh(session_arg, *, owner_id, provider_user_id, settings):
+        refresh_calls.append((owner_id, provider_user_id))
+        return {
+            "access_token": "fresh-access",
+            "refresh_token": "rotated-refresh",
+            "expires_at": datetime.now(UTC) + timedelta(hours=1),
+        }
+
+    monkeypatch.setattr("app.main.refresh_yahoo_access_token", refresh)
+    league_calls = []
+    monkeypatch.setattr(
+        "app.main.fetch_yahoo_user_leagues",
+        lambda access_token, **kwargs: (
+            league_calls.append(access_token) or {"fantasy_content": {"league": []}}
+        ),
+    )
+    monkeypatch.setattr(
+        "app.main.fetch_yahoo_user_teams",
+        lambda *args, **kwargs: {"fantasy_content": {"team": []}},
+    )
+
+    response = api_client.post("/v1/yahoo/leagues/import")
+
+    assert response.status_code == 200
+    assert refresh_calls == [("tenant-a", "yahoo-user-1")]
+    assert league_calls == ["fresh-access"]

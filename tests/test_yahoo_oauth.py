@@ -302,7 +302,7 @@ def test_refresh_rotates_refresh_token_and_persists_new_access_token(
     assert captured["body"]["refresh_token"] == ["old-refresh"]
     assert refreshed["access_token"] == "new-access"
     assert refreshed["refresh_token"] == "rotated-refresh"
-    assert refreshed["expires_at"] == NOW + timedelta(hours=1)
+    assert refreshed["expires_at"].replace(tzinfo=UTC) == NOW + timedelta(hours=1)
 
 
 def test_refresh_keeps_existing_refresh_token_when_provider_does_not_rotate(
@@ -335,7 +335,7 @@ def test_refresh_keeps_existing_refresh_token_when_provider_does_not_rotate(
     )
     assert refreshed["access_token"] == "new-access"
     assert refreshed["refresh_token"] == "stable-refresh"
-    assert refreshed["expires_at"] == NOW + timedelta(minutes=30)
+    assert refreshed["expires_at"].replace(tzinfo=UTC) == NOW + timedelta(minutes=30)
 
 
 def test_refresh_fails_closed_without_a_stored_refresh_token(session, settings):

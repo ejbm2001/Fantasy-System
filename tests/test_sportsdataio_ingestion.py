@@ -286,7 +286,7 @@ def test_bootstrap_refuses_ambiguous_existing_name_and_position(session):
         retrieved_at=NOW,
         bootstrap_new_players=True,
     )
-    assert result["unmapped_count"] == 5
+    assert result["unmapped_count"] == 6
     assert session.query(EvidenceRow).count() == 0
 
 

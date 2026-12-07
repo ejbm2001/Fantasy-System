@@ -130,7 +130,10 @@ def explanation_payload(recommendation_type: str, *, overrides: dict | None = No
 
     return {
         "recommendation_type": recommendation_type,
-        "why": "The synthetic role, matchup, availability and league context support review of this option.",
+        "why": (
+            "The synthetic role, matchup, availability and league context "
+            "support review of this option."
+        ),
         "evidence": evidence,
         "alternatives": [
             {

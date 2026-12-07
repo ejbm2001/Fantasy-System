@@ -33,6 +33,7 @@ from app.services.oauth_token_vault import TokenVaultUnavailable, load_oauth_tok
 from app.services.recommendation_explanation import build_recommendation_explanation
 from app.services.roster_eligibility import (
     evaluate_lineup_eligibility,
+    is_lineup_slot_configured,
     persist_authenticated_yahoo_roster,
 )
 from app.services.sportsdataio_api import SportsDataIOError
@@ -540,6 +541,11 @@ def create_start_sit_decision(
                 "League configuration changed; refresh league truth before capturing this decision"
             ),
         )
+    if not is_lineup_slot_configured(profile.configuration, payload.lineup_slot):
+        raise HTTPException(
+            status_code=409,
+            detail="Requested lineup slot is not configured in verified league settings",
+        )
     if payload.explanation.recommendation_type != "start_sit":
         raise HTTPException(
             status_code=422,
@@ -598,6 +604,12 @@ def create_start_sit_decision(
         decision_payload = payload.model_dump(
             exclude={"provider", "explanation", "evidence_snapshot"}
         )
+        decision_payload["roster_snapshot"] = {
+            "source": "authenticated_yahoo_roster",
+            "league_id": profile.provider_league_id,
+            "season": profile.season,
+            "players": eligibility_results,
+        }
         decision_payload["recommended_eligibility_verified"] = True
         decision_payload["alternative_eligibility_verified"] = True
         decision_payload["recommended_position"] = eligibility_results[

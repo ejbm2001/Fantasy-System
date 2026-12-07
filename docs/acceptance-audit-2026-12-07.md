@@ -33,9 +33,10 @@ The foundation, proof, recommendation-explanation and acceptance-audit heads hav
 | Foundation PR #1 | `2a19cf7683e48b5613469d1d22928d5a18ca3e06` | 46946888658 | PASS |
 | Prediction proof PR #2 | `8f1d18c0a7fae647009f00deb2effb0faea452c9` | 46975049237 | PASS |
 | Recommendation explanation PR #5 | `8c83e93c2276fbfd205b01d0d59183549954f5e4` | 47652681658 | PASS |
-| Acceptance audit PR #6 | `812d72ab32e06c967137bf53b2c2d3332b3ea4af` | 47864610603 | PASS |
+| Acceptance audit PR #6 baseline | `812d72ab32e06c967137bf53b2c2d3332b3ea4af` | 47864610603 | PASS |
+| Decision engine + acceptance branch PR #6 | `dacb1f97b8c14648f825b0f069f4caaed8078f98` | 47865827958 | PASS |
 
-For PR #5, all three jobs completed successfully: Python 3.11 test-and-lint, Python 3.12 test-and-lint, and dependency audit. Both Python jobs completed the test, Alembic upgrade/current, Ruff lint, and Ruff formatting steps. The run is tied to the exact PR #5 head SHA above. For acceptance PR #6, run `47864610603` completed successfully on exact head `812d72ab32e06c967137bf53b2c2d3332b3ea4af`: 173 tests passed on Python 3.11 and 3.12, Alembic migration checks passed, Ruff lint and formatting passed, and dependency audit passed. This run verifies the test-fixture corrections and audited feature stack on that exact commit.
+For PR #5, all three jobs completed successfully: Python 3.11 test-and-lint, Python 3.12 test-and-lint, and dependency audit. Both Python jobs completed the test, Alembic upgrade/current, Ruff lint, and Ruff formatting steps. The run is tied to the exact PR #5 head SHA above. The earlier acceptance baseline run `47864610603` passed 173 tests on both Python versions. The latest acceptance run `47865827958` completed successfully on exact branch head `dacb1f97b8c14648f825b0f069f4caaed8078f98`: 185 tests passed on Python 3.11 and 3.12, Alembic migrations passed, Ruff lint and formatting passed (80 files), and dependency audit passed. The latest run includes the start/sit decision calculation service and its safety/uncertainty tests.
 
 Important verification boundary: the foundation and proof runs verify their respective commits, not the combined PR #5 head. PR #5 is based on the proof branch, so a green run on its exact head provides the strongest current combined-feature CI evidence. CI uses SQLite; it is not production PostgreSQL verification.
 
@@ -52,7 +53,8 @@ The audited commit contains:
 - Start/sit counterfactual capture and scoring.
 - Waiver add/drop decision capture and horizon-based outcome reporting.
 - Recommendation explanation schema/service and start/sit/waiver capture enforcement.
-- Automated test modules covering these components.
+- A pure start/sit comparison service that calculates expected point differential, P10/P90 uncertainty bounds and an explicitly uncalibrated player-versus-player outscoring probability; it refuses stale projections, stale league truth, unverified eligibility, failed safety gate, or post-lock comparisons.
+- Automated test modules covering these components; current suite has 185 passing tests on Python 3.11 and 3.12.
 - Alembic migrations through revision 0008 in the audited feature tree.
 
 A separate `feature/comprehensive-football-intelligence` branch contains an earlier pure-Python evidence/report builder and unit tests. It is not integrated into the FastAPI decision flow and does not fetch live NFL, weather, roster, standings or waiver data. It is therefore treated as a prototype/specification reference, not as a live intelligence engine or verified part of this acceptance stack.
@@ -73,6 +75,7 @@ This is an implementation inventory, not proof that every integration is live or
 | Yahoo integration | BLOCKED for live use | Read-only client/parser and token vault primitives exist; no registered/approved app credentials or completed live authorization/import. |
 | Decision Safety Gate | PARTIAL | Evidence-category gate exists; must be connected to authoritative current injuries, inactives, transactions, roles, matchups and league truth before recommendations can be considered live-safe. |
 | Recommendation explanation | PASS for captured start/sit/waiver API contract in CI | This is a reporting/validation layer; it is not a live data collector or full recommendation engine. |
+| Start/sit comparison calculation | PASS for isolated calculation and safety tests | Expected points edge, uncertainty interval and uncalibrated head-to-head probability are implemented; not yet wired to a server-derived evidence/eligibility pipeline or historical calibration. |
 | Projection/ranking proof | PARTIAL | Reporting and result adapter exist; actual pre-kickoff forecast capture pipeline, live collection, adequate samples and calibration must be demonstrated. |
 | Start/sit proof | PARTIAL | Paired decision capture/scoring exists; verified league profiles and authoritative eligibility/outcome feeds are prerequisites for real decisions. |
 | Waiver proof | PARTIAL | Add/drop capture and horizon outcomes exist; live waiver pool, acquisition and verified league/result feeds remain. |

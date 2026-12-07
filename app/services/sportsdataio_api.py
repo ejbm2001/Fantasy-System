@@ -92,7 +92,7 @@ class SportsDataIOClient:
 
     def fetch_player_profiles(self) -> list[dict[str, Any]]:
         """Fetch the all-player roster/profile feed."""
-        return self._get_list("/scores/json/Players")
+        return self._get_list("/scores/json/PlayersByAvailable")
 
     def fetch_depth_charts(self) -> list[dict[str, Any]]:
         """Fetch depth charts for all teams, including eligible non-active players."""

@@ -4,6 +4,10 @@ from datetime import UTC, datetime
 from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db.models import EvidenceRow
 
 from app.services.integrity_firewall import (
     DEFAULT_FRESHNESS,
@@ -78,3 +82,65 @@ def evaluate_decision_safety(
         entity_type=normalized_type,
         entity_id=normalized_id,
     )
+
+
+REQUIRED_PLAYER_DECISION_CATEGORIES = {
+    EvidenceCategory.PLAYER_IDENTITY,
+    EvidenceCategory.TEAM_ASSIGNMENT,
+    EvidenceCategory.INJURY,
+    EvidenceCategory.GAME_STATUS,
+    EvidenceCategory.TRANSACTION,
+    EvidenceCategory.DEPTH_CHART,
+    EvidenceCategory.PROJECTION,
+}
+
+
+def evaluate_persisted_player_evidence(
+    session: Session,
+    player_ids: list[str],
+    *,
+    now: datetime | None = None,
+) -> dict[str, GateResult]:
+    """Evaluate persisted sourced evidence for each canonical player, failing closed.
+
+    Evidence is read by exact canonical identity. Records for another player can
+    never satisfy this player's required categories.
+    """
+    normalized_ids = sorted({player_id.strip() for player_id in player_ids if player_id.strip()})
+    if not normalized_ids or len(normalized_ids) != len(set(player_ids)):
+        raise ValueError("one or more valid canonical player IDs are required")
+    rows = session.scalars(
+        select(EvidenceRow).where(
+            EvidenceRow.entity_type == "player",
+            EvidenceRow.entity_id.in_(normalized_ids),
+        )
+    ).all()
+    records = []
+    for row in rows:
+        retrieved_at = row.retrieved_at
+        if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
+            retrieved_at = retrieved_at.replace(tzinfo=UTC)
+        records.append(
+            EvidenceRecord(
+                entity_type=row.entity_type,
+                entity_id=row.entity_id,
+                category=row.category,
+                value=row.value,
+                provider=row.provider,
+                provider_record_id=row.provider_record_id,
+                state=row.state,
+                retrieved_at=retrieved_at,
+                source_url=row.source_url,
+                payload_sha256=row.payload_sha256,
+            )
+        )
+    return {
+        player_id: evaluate_decision_safety(
+            records,
+            entity_type="player",
+            entity_id=player_id,
+            required_categories=REQUIRED_PLAYER_DECISION_CATEGORIES,
+            now=now,
+        )
+        for player_id in normalized_ids
+    }

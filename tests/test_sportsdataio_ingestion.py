@@ -33,9 +33,20 @@ ALL_CATEGORIES = [category.value for category in (
 
 
 class FakeSportsDataIO:
-    def __init__(self, *, bad_projection=False, profile_team="NYJ"):
+    def __init__(
+        self,
+        *,
+        bad_projection=False,
+        profile_team="NYJ",
+        injury_status="Questionable",
+        include_injury=True,
+        declared_inactive=True,
+    ):
         self.bad_projection = bad_projection
         self.profile_team = profile_team
+        self.injury_status = injury_status
+        self.include_injury = include_injury
+        self.declared_inactive = declared_inactive
         self.calls = []
 
     def fetch_player_profiles(self):
@@ -48,13 +59,18 @@ class FakeSportsDataIO:
             "Team": self.profile_team,
         }]
 
+    def fetch_player_details(self):
+        self.calls.append("player_details")
+        return [{"PlayerID": 123, "InjuryStatus": self.injury_status}]
+
     def fetch_injuries(self, season, week):
         self.calls.append(("injuries", season, week))
+        if not self.include_injury:
+            return []
         return [{
             "PlayerID": 123,
             "InjuryID": 45,
             "Status": "Questionable",
-            "DeclaredInactive": True,
         }]
 
     def fetch_depth_charts(self):
@@ -84,7 +100,7 @@ class FakeSportsDataIO:
 
     def fetch_weekly_projections(self, season, week):
         self.calls.append(("projections", season, week))
-        row = {"PlayerID": 123, "DeclaredInactive": True}
+        row = {"PlayerID": 123, "DeclaredInactive": self.declared_inactive}
         if not self.bad_projection:
             row["FantasyPoints"] = 15.2
         return [row]
@@ -167,6 +183,40 @@ def test_inconsistent_profile_and_transaction_team_claims_create_conflict(sessio
     assert result["status"] == "ingested_with_conflicts"
 
 
+def test_no_injury_report_is_not_mislabeled_as_healthy(session):
+    client = FakeSportsDataIO(injury_status=None, include_injury=False)
+    ingest_sportsdataio_feeds(
+        session,
+        client,
+        season="2026REG",
+        week=14,
+        transaction_date=date(2026, 12, 7),
+        retrieved_at=NOW,
+    )
+    injury = session.scalar(
+        select(EvidenceRow).where(EvidenceRow.category == "injury")
+    )
+    assert injury is not None
+    assert injury.value == "not_reported"
+
+
+def test_not_declared_inactive_is_not_claimed_as_confirmed_active(session):
+    client = FakeSportsDataIO(declared_inactive=False)
+    ingest_sportsdataio_feeds(
+        session,
+        client,
+        season="2026REG",
+        week=14,
+        transaction_date=date(2026, 12, 7),
+        retrieved_at=NOW,
+    )
+    status = session.scalar(
+        select(EvidenceRow).where(EvidenceRow.category == "game_status")
+    )
+    assert status is not None
+    assert status.value == "not_declared_inactive"
+
+
 def test_unknown_provider_player_id_is_not_guessed_or_persisted(session):
     session.execute(
         select(PlayerCrosswalkRow).where(
@@ -185,7 +235,7 @@ def test_unknown_provider_player_id_is_not_guessed_or_persisted(session):
         retrieved_at=NOW,
     )
     assert result["status"] == "ingested_with_unmapped_players"
-    assert result["unmapped_count"] == 5
+    assert result["unmapped_count"] == 6
     assert session.query(EvidenceRow).count() == 0
 
 

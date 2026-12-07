@@ -5,7 +5,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
-from app.db.models import EvidenceRow, NFLPlayerRow, PlayerCrosswalkRow, SourceRegistryRow
+from app.db.models import ConflictRow, EvidenceRow, NFLPlayerRow, PlayerCrosswalkRow, SourceRegistryRow
 from app.db.repositories import register_source
 from app.services.integrity_firewall import EvidenceCategory
 from app.services.sportsdataio_ingestion import (
@@ -27,8 +27,9 @@ ALL_CATEGORIES = [category.value for category in (
 
 
 class FakeSportsDataIO:
-    def __init__(self, *, bad_projection=False):
+    def __init__(self, *, bad_projection=False, profile_team="NYJ"):
         self.bad_projection = bad_projection
+        self.profile_team = profile_team
         self.calls = []
 
     def fetch_player_profiles(self):
@@ -38,7 +39,7 @@ class FakeSportsDataIO:
             "FirstName": "Test",
             "LastName": "Player",
             "Position": "WR",
-            "Team": "KC",
+            "Team": self.profile_team,
         }]
 
     def fetch_injuries(self, season, week):
@@ -132,7 +133,7 @@ def test_ingests_documented_provider_feeds_through_crosswalk_and_safety_store(se
     assert all(row.entity_id == "nfl:player:test" for row in rows)
     assert all(row.provider == SOURCE_KEY and row.state == "verified" for row in rows)
     assert by_category["player_identity"].value == "Test Player"
-    assert by_category["team_assignment"].value == "KC"
+    assert by_category["team_assignment"].value == "NYJ"
     assert by_category["injury"].value == "questionable"
     assert by_category["game_status"].value == "inactive"
     assert by_category["depth_chart"].value == "starter"
@@ -140,6 +141,24 @@ def test_ingests_documented_provider_feeds_through_crosswalk_and_safety_store(se
     assert by_category["projection"].value == "15.2"
     assert result["status"] == "ingested"
     assert result["unmapped_count"] == 0
+    assert result["new_conflict_count"] == 0
+
+
+def test_inconsistent_profile_and_transaction_team_claims_create_conflict(session):
+    result = ingest_sportsdataio_feeds(
+        session,
+        FakeSportsDataIO(profile_team="KC"),
+        season="2026REG",
+        week=14,
+        transaction_date=date(2026, 12, 7),
+        retrieved_at=NOW,
+    )
+    conflicts = session.query(ConflictRow).filter_by(category="team_assignment").all()
+    assert len(conflicts) == 1
+    assert conflicts[0].values == ["KC", "NYJ"]
+    assert conflicts[0].providers == [SOURCE_KEY]
+    assert result["new_conflict_count"] == 1
+    assert result["status"] == "ingested_with_conflicts"
 
 
 def test_unknown_provider_player_id_is_not_guessed_or_persisted(session):

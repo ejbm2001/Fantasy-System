@@ -64,7 +64,9 @@ def authorization(session, settings):
     return url, query
 
 
-def signed_id_token(private_key, *, nonce, subject="yahoo-subject-123", audience="test-yahoo-client"):
+def signed_id_token(
+    private_key, *, nonce, subject="yahoo-subject-123", audience="test-yahoo-client"
+):
     return jwt.encode(
         {
             "iss": YAHOO_ISSUER,

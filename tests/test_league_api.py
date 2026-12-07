@@ -487,7 +487,6 @@ def test_waiver_outcome_endpoint_cannot_access_another_tenant(client, database_s
     assert response.status_code == 404
 
 
-
 def test_two_leagues_for_one_tenant_keep_settings_and_teams_separate(client, database_session):
     return_config = {
         "roster": {"QB": 1, "RB": 2, "WR": 2, "TE": 1, "FLEX": 1, "K": 1, "DEF": 1},
@@ -527,22 +526,15 @@ def test_two_leagues_for_one_tenant_keep_settings_and_teams_separate(client, dat
     database_session.commit()
     headers = {"Authorization": f"Bearer {make_token('alice')}"}
 
-    return_response = client.get(
-        "/v1/leagues/yahoo/131831?season=2026", headers=headers
-    )
-    house_response = client.get(
-        "/v1/leagues/yahoo/1308208?season=2026", headers=headers
-    )
+    return_response = client.get("/v1/leagues/yahoo/131831?season=2026", headers=headers)
+    house_response = client.get("/v1/leagues/yahoo/1308208?season=2026", headers=headers)
 
     assert return_response.status_code == house_response.status_code == 200
     assert return_response.json()["provider_team_id"] == "8"
     assert house_response.json()["provider_team_id"] == "2"
     assert return_response.json()["configuration"] == return_config
     assert house_response.json()["configuration"] == house_config
-    assert (
-        return_response.json()["configuration_hash"]
-        != house_response.json()["configuration_hash"]
-    )
+    assert return_response.json()["configuration_hash"] != house_response.json()["configuration_hash"]
 
 
 def test_waiver_add_drop_capture_is_bound_to_verified_league_and_immutable(

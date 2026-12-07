@@ -534,10 +534,9 @@ def test_two_leagues_for_one_tenant_keep_settings_and_teams_separate(client, dat
     assert house_response.json()["provider_team_id"] == "2"
     assert return_response.json()["configuration"] == return_config
     assert house_response.json()["configuration"] == house_config
-    assert (
-        return_response.json()["configuration_hash"]
-        != house_response.json()["configuration_hash"]
-    )
+    return_hash = return_response.json()["configuration_hash"]
+    house_hash = house_response.json()["configuration_hash"]
+    assert return_hash != house_hash
 
 
 def test_waiver_add_drop_capture_is_bound_to_verified_league_and_immutable(

@@ -185,7 +185,12 @@ def extract_yahoo_league_refs(payload: dict[str, Any]) -> list[dict[str, str | N
         if not isinstance(key, str) or not key.strip():
             continue
         parts = key.strip().split(".")
-        if len(parts) != 3 or parts[1] != "l" or not parts[2].isdigit():
+        if (
+            len(parts) != 3
+            or parts[1] != "l"
+            or not parts[2].isdigit()
+            or (not parts[0].isdigit() and parts[0] != "nfl")
+        ):
             continue
         league_id = str(node.get("league_id") or parts[2]).strip()
         name = node.get("name")
@@ -211,6 +216,7 @@ def extract_yahoo_user_team_ids(payload: dict[str, Any]) -> dict[str, str]:
         parts = key.strip().split(".")
         if (
             len(parts) == 5
+            and (parts[0].isdigit() or parts[0] == "nfl")
             and parts[1] == "l"
             and parts[2].isdigit()
             and parts[3] == "t"

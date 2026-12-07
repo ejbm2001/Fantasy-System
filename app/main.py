@@ -26,6 +26,7 @@ from app.services.accuracy_reports import (
 )
 from app.services.auth import get_authenticated_user
 from app.services.data_integrity import INTEGRITY_POLICY_VERSION
+from app.services.decision_gate import GateStatus, evaluate_persisted_player_evidence
 from app.services.oauth_state import InvalidOAuthState
 from app.services.oauth_token_vault import TokenVaultUnavailable, load_oauth_tokens
 from app.services.recommendation_explanation import build_recommendation_explanation
@@ -445,6 +446,23 @@ def create_start_sit_decision(
             status_code=422,
             detail="start/sit capture requires a start_sit explanation",
         )
+    safety_results = evaluate_persisted_player_evidence(
+        session,
+        [payload.recommended_player_id, payload.alternative_player_id],
+    )
+    blocked_players = {
+        player_id: result.reasons
+        for player_id, result in safety_results.items()
+        if result.status == GateStatus.BLOCK
+    }
+    if blocked_players:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "message": "Decision Safety Gate blocked start/sit capture",
+                "blocked_players": blocked_players,
+            },
+        )
     explanation_report = build_recommendation_explanation(payload.explanation)
     if explanation_report["decision_status"] != "ready_for_human_review":
         raise HTTPException(
@@ -461,7 +479,10 @@ def create_start_sit_decision(
         )
         decision_payload["evidence_snapshot"] = {
             **payload.evidence_snapshot,
-            "recommendation_explanation": explanation_report,
+            "recommendation_explanation": explanation_report,            "decision_safety_gate": {
+                player_id: result.model_dump(mode="json")
+                for player_id, result in safety_results.items()
+            },
         }
         decision = record_start_sit_decision(
             session,
@@ -534,6 +555,23 @@ def create_waiver_decision(
         raise HTTPException(
             status_code=422,
             detail="waiver capture requires a waiver explanation",
+        )
+    safety_results = evaluate_persisted_player_evidence(
+        session,
+        [payload.add_player_id, payload.drop_player_id],
+    )
+    blocked_players = {
+        player_id: result.reasons
+        for player_id, result in safety_results.items()
+        if result.status == GateStatus.BLOCK
+    }
+    if blocked_players:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "message": "Decision Safety Gate blocked waiver capture",
+                "blocked_players": blocked_players,
+            },
         )
     explanation_report = build_recommendation_explanation(payload.explanation)
     if explanation_report["decision_status"] != "ready_for_human_review":

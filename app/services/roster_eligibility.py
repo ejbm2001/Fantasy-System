@@ -125,11 +125,11 @@ def evaluate_lineup_eligibility(
                 reasons.append("roster eligibility is not verified")
             retrieved = row.retrieved_at
             if retrieved.tzinfo is None or retrieved.utcoffset() is None:
-                reasons.append("roster eligibility timestamp is invalid")
-            else:
-                age = checked_at - retrieved.astimezone(UTC)
-                if age < timedelta(0) or age > ROSTER_ELIGIBILITY_MAX_AGE:
-                    reasons.append("roster eligibility snapshot is stale or future-dated")
+                # SQLite drops timezone metadata; snapshots are normalized to UTC on write.
+                retrieved = retrieved.replace(tzinfo=UTC)
+            age = checked_at - retrieved.astimezone(UTC)
+            if age < timedelta(0) or age > ROSTER_ELIGIBILITY_MAX_AGE:
+                reasons.append("roster eligibility snapshot is stale or future-dated")
             eligible = {str(value).strip().upper() for value in row.eligible_positions}
             if required_slot not in eligible:
                 reasons.append(f"player is not eligible for lineup slot {slot}")
@@ -140,6 +140,6 @@ def evaluate_lineup_eligibility(
             "required_provider_slot": required_slot,
             "verified_position": row.position if row else None,
             "eligible_positions": list(row.eligible_positions) if row else [],
-            "retrieved_at": row.retrieved_at.isoformat() if row else None,
+            "retrieved_at": retrieved.isoformat() if row else None,
         }
     return results

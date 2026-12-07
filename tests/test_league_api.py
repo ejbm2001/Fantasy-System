@@ -328,7 +328,8 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
     stored = database_session.query(StartSitDecisionRow).one()
     assert stored.owner_id == "alice"
     assert stored.league_id == "131831"
-    assert stored.evidence_snapshot["recommendation_explanation"]["advantages"]    assert all(
+    assert stored.evidence_snapshot["recommendation_explanation"]["advantages"]
+    assert all(
         result["status"] == "allow"
         for result in stored.evidence_snapshot["decision_safety_gate"].values()
     )

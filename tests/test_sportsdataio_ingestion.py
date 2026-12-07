@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, date
+from datetime import UTC, date, datetime
 
 import pytest
 from sqlalchemy import create_engine, select

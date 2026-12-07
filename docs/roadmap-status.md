@@ -1,21 +1,21 @@
 # D.N.A. Development Status
 
-Last updated: 2026-12-02
+Last updated: 2026-12-07
 
 ## Repository controls
 - Repository: ejbm2001/Fantasy-System (public; privacy decision remains open).
 - Default branch: main.
-- Active development branch: feature/prediction-proof-ledger (PR #2 targets foundation/phase-0-1).
-- Prediction-proof work remains isolated on feature/prediction-proof-ledger and is tracked in draft PR #2.
-- No changes have been merged to main and no production deployment is claimed.
+- Active acceptance branch: `acceptance/phase-0-audit-2026-12-07` (draft PR #6, unmerged).
+- PRs #1, #2, #5 and #6 remain open and unmerged; `main` remains untouched.
+- No production deployment is claimed.
 
 ## Latest verification
-- Earlier baseline CI passed Python 3.11/3.12 tests, Alembic migration, Ruff lint/format and dependency audit.
-- Those baseline results predate the prediction-proof branch and do not verify its latest code.
-- Full CI passed on commit 8acbb20cea2907e6f254578411d970b257744e77: Python 3.11/3.12 tests, Alembic upgrade, Ruff lint/format and dependency audit.
-- Yahoo roster identity resolver and parser tests were then added. On commit 9e6761a, 156 tests passed on both Python versions and migrations passed, but Ruff formatting/lint checks caught issues subsequently corrected.
-- Yahoo API roster read route and request tests were added after the parser. On the subsequent PR run, 165 tests passed on Python 3.11 and 3.12, Alembic migrations passed, Ruff lint passed, and dependency audit passed; Ruff formatting failed only on one line in `app/main.py`. That formatting issue was corrected in commit `bd4c612f6ffb91dc014fa350aca77f003ac8e44c`. The corrected commit still requires a fresh full CI run; do not mark the Yahoo API endpoint verified until that run is green.
-- CI passing on SQLite does not constitute production database verification.
+- Latest acceptance CI passed on exact branch head `dacb1f97b8c14648f825b0f069f4caaed8078f98` (GitHub Actions run 47865827958).
+- Python 3.11: 185 tests passed; Alembic upgrade/current, Ruff lint and formatting passed.
+- Python 3.12: 185 tests passed; Alembic upgrade/current, Ruff lint and formatting passed.
+- Dependency audit passed; 80 files passed Ruff formatting.
+- CI runs against SQLite. PostgreSQL, live provider feeds and production behavior remain unverified.
+- A start/sit comparison calculation service is now implemented and tested; its probability estimate is explicitly uncalibrated and is not team win probability.
 
 ## Phase status
 | Phase | Status | Current evidence / remaining boundary |
@@ -23,10 +23,10 @@ Last updated: 2026-12-02
 | 0 — Access and baseline audit | Baseline inspected | Repository, branches, PR and CI inspected; main untouched. |
 | 1 — Data Integrity Firewall | Guarded ingestion foundation implemented; not production complete | Evidence records, provenance, category freshness, provider-ID crosswalk, collision rejection, durable conflicts, canonical player master, source registry and migrations. Live NFL provider authenticity, retries/backoff, practice participation and inactive feeds remain. |
 | 2 — League Truth Lock | Domain schema, scoped repository and authenticated read endpoint implemented; provider integration not started | League profiles carry owner/provider/user/league/team/season, config JSON/hash, verification state and retrieval timestamp. Yahoo OAuth/import and authoritative config reconciliation remain. |
-| 3 — Decision Safety Gate | Initial evidence-category gate implemented | Blocks missing, stale, inferred and conflicting critical evidence. League scoring/eligibility, game lock, inactive status and confidence integration remain. |
-| 4 — Continuous Regression Lab | Prior proof stack verified; Yahoo API route awaits fresh green CI | GitHub Actions passed Python 3.11/3.12 tests, Alembic, Ruff and dependency audit on commit 8acbb20. New roster parser tests passed in the first run (156 per Python version), but lint/format corrections require a fresh full green run on current head. |
+| 3 — Decision Safety Gate | Partial | Evidence-category gate blocks missing, stale, inferred and conflicting critical evidence. The start/sit calculator requires a passed gate, but the API must derive gate results and eligibility from trusted server-side evidence. |
+| 4 — Continuous Regression Lab | PASS for current acceptance head | GitHub Actions run 47865827958 passed 185 tests on Python 3.11 and 3.12, Alembic, Ruff lint/format and dependency audit on exact head dacb1f97. |
 | 5 — Integration Resilience | Partial | Yahoo league/roster GET clients use a fixed HTTPS host, bounded timeout/retries and redirect refusal. OAuth authorization/callback/refresh and live NFL provider ingestion remain. |
-| 6 — Prediction Proof and Calibration | Projection/ranking proof verified in CI; start/sit extension committed, CI pending | Immutable forecasts/outcomes, PPR results adapter, tenant-scoped MAE/RMSE, Spearman and top-K reports. Start/sit paired counterfactual capture, immutable outcomes, authenticated API and PPR scoring integration are committed but awaiting CI. No live feed run, production DB verification, confidence calibration or waiver scoring is complete. |
+| 6 — Prediction Proof and Calibration | Partial; current proof stack passes CI | Immutable forecasts/outcomes, PPR results adapter, tenant-scoped MAE/RMSE, Spearman and top-K reports, paired start/sit counterfactual capture/scoring, and waiver add/drop outcomes exist. New comparison calculation returns expected edge, uncertainty bounds and an uncalibrated player-vs-player probability. Live feed capture, PostgreSQL verification, adequate samples and calibration remain. |
 | 7 — Autonomous Remediation | Not started | Not implemented. |
 | 8 — Controlled Release and Monitoring | Not started | No production hosting, monitoring or release pipeline. |
 
@@ -49,14 +49,21 @@ Last updated: 2026-12-02
 - Authenticated endpoint: GET /v1/accuracy/rankings.
 - Tests added for perfect rank ordering, top-five hits, tenant isolation and empty samples. These tests have not yet run in GitHub Actions.
 
-### Start/sit counterfactual proof (implementation committed; latest CI pending)
+### Start/sit counterfactual proof (implementation and CI verified; live integration pending)
 - Immutable start/sit decisions capture the recommended player, one alternative with both players' lineup eligibility asserted, lineup slot, both projected point values, decision/lock/kickoff timestamps, league scoring format and configuration hash, roster snapshot, evidence snapshot, model version and digest.
 - The API verifies the authenticated user's stored league profile is marked verified and that its configuration hash matches the submitted decision. Current Yahoo profile ingestion cannot yet create verified profiles, so live capture remains fail-closed until that integration exists.
 - Eligibility flags are preserved as upstream verification assertions with the roster/evidence snapshots; authoritative roster import and server-side eligibility resolution remain an integration gap.
 - Both players must have verified final PPR outcomes before the decision is scored. Exact retries are idempotent; changed finalized results are rejected.
 - The authenticated POST /v1/decisions/start-sit captures decisions; GET /v1/accuracy/start-sit reports recommendation wins/losses/ties, win rates and actual point differential.
 - Weekly finalized-results scoring invokes the paired decision scorer. Non-PPR/custom scoring is excluded until a league-specific scoring calculator exists.
-- Tests cover pre-kickoff capture, lock validation, idempotency, missing alternative results, tenant/league isolation and paired point differential. Latest CI verification is pending.
+- Tests cover pre-kickoff capture, lock validation, idempotency, missing alternative results, tenant/league isolation and paired point differential. The current acceptance CI passed 185 tests on Python 3.11 and 3.12.
+
+### Start/sit decision calculation (implemented; integration and calibration pending)
+- The pure calculation service compares two same-format sourced projections after verified league truth, verified eligibility and a passed evidence gate are asserted.
+- It reports expected point differential, P10/P90 uncertainty bounds, decision value in points and a normal-approximation probability that the recommended candidate outscores the alternative.
+- The probability is explicitly marked uncalibrated and is not team win probability. Correlation is an explicit modeling assumption.
+- It rejects stale/future projections, stale/future league truth, post-lock calculations and failed prerequisites.
+- It is not yet wired to a server-derived evidence/eligibility pipeline or actual live projection sources. Do not expose caller-controlled gate/eligibility booleans as trusted authorization.
 
 ### Waiver decision proof (implementation committed; CI pending)
 - Waiver evaluation must preserve the recommended add, suggested drop, roster/league context, claim priority or acquisition result where known, and a pre-decision comparison horizon. It must compare replacement value over the chosen horizon and distinguish temporary from long-term roster value.

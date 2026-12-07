@@ -97,13 +97,14 @@ def _claim(
     record_id: str,
     retrieved_at: datetime,
     row: dict[str, Any],
+    state: EvidenceState = EvidenceState.VERIFIED,
 ) -> NFLClaim:
     return NFLClaim(
         canonical_player_id=canonical_id,
         category=category,
         value=value,
         provider_record_id=record_id[:160],
-        state=EvidenceState.VERIFIED,
+        state=state,
         retrieved_at=retrieved_at,
         source_url=SOURCE_DOCS,
         payload_sha256=_payload_hash(row),
@@ -275,6 +276,7 @@ def ingest_sportsdataio_feeds(
                     record_id=f"player-detail-injury:{provider_id}",
                     retrieved_at=current,
                     row=row,
+                    state=EvidenceState.NOT_REPORTED,
                 ))
             elif status:
                 raise SportsDataIOMappingError(
@@ -404,6 +406,11 @@ def ingest_sportsdataio_feeds(
                     record_id=f"game-status:{season}:{week}:{provider_player_id}",
                     retrieved_at=current,
                     row=row,
+                    state=(
+                        EvidenceState.VERIFIED
+                        if declared_inactive
+                        else EvidenceState.NOT_DECLARED_INACTIVE
+                    ),
                 ))
 
     conflicts_after = session.scalar(select(func.count()).select_from(ConflictRow)) or 0

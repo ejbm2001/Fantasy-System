@@ -324,3 +324,30 @@ def ingest_sportsdataio_feeds(
         "status": "ingested_with_unmapped_players" if any(unmapped.values()) else "ingested",
         "note": "Unmapped provider IDs were not guessed or promoted; affected players remain ineligible for gated decisions.",
     }
+
+
+
+def sync_sportsdataio_nfl(
+    session: Session,
+    *,
+    settings: Any,
+    season: str,
+    week: int,
+    transaction_date: date,
+    retrieved_at: datetime | None = None,
+    bootstrap_new_players: bool = False,
+) -> dict[str, Any]:
+    """Runtime entry point: read the protected app setting and execute one feed batch."""
+    api_key = getattr(settings, "sportsdataio_api_key", None)
+    if not isinstance(api_key, str) or not api_key.strip():
+        raise RuntimeError("SportsDataIO NFL API key is not configured")
+    client = SportsDataIOClient(api_key)
+    return ingest_sportsdataio_feeds(
+        session,
+        client,
+        season=season,
+        week=week,
+        transaction_date=transaction_date,
+        retrieved_at=retrieved_at,
+        bootstrap_new_players=bootstrap_new_players,
+    )

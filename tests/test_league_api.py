@@ -10,7 +10,7 @@ from sqlalchemy.pool import StaticPool
 from app.core.config import Settings
 from app.db.base import Base
 from app.db.models import EvidenceRow, LeagueProfileRow, SourceRegistryRow
-from app.db.predictions import StartSitDecisionRow
+from app.db.predictions import StartSitDecisionRow, WaiverDecisionRow
 from app.db.repositories import store_league_profile
 from app.db.session import get_db_session
 from app.main import app
@@ -485,3 +485,141 @@ def test_waiver_outcome_endpoint_cannot_access_another_tenant(client, database_s
         headers={"Authorization": f"Bearer {make_token('alice')}"},
     )
     assert response.status_code == 404
+
+
+
+def test_two_leagues_for_one_tenant_keep_settings_and_teams_separate(client, database_session):
+    return_config = {
+        "roster": {"QB": 1, "RB": 2, "WR": 2, "TE": 1, "FLEX": 1, "K": 1, "DEF": 1},
+        "scoring": {"format": "ppr", "pass_td": 6},
+        "playoffs": {"weeks": [15, 16, 17], "bye_weeks": [15]},
+    }
+    house_config = {
+        "roster": {"QB": 1, "RB": 2, "WR": 3, "TE": 1, "FLEX": 1, "K": 1, "DEF": 1},
+        "scoring": {"format": "half_ppr", "pass_td": 4},
+        "playoffs": {"weeks": [15, 16, 17], "bye_weeks": []},
+    }
+    retrieved = datetime(2026, 12, 1, 12, tzinfo=UTC)
+    store_league_profile(
+        database_session,
+        owner_id="alice",
+        provider="yahoo",
+        provider_user_id="yahoo-user-alice",
+        provider_league_id="131831",
+        provider_team_id="8",
+        season=2026,
+        configuration=return_config,
+        verification_state="partial",
+        retrieved_at=retrieved,
+    )
+    store_league_profile(
+        database_session,
+        owner_id="alice",
+        provider="yahoo",
+        provider_user_id="yahoo-user-alice",
+        provider_league_id="1308208",
+        provider_team_id="2",
+        season=2026,
+        configuration=house_config,
+        verification_state="partial",
+        retrieved_at=retrieved,
+    )
+    database_session.commit()
+    headers = {"Authorization": f"Bearer {make_token('alice')}"}
+
+    return_response = client.get(
+        "/v1/leagues/yahoo/131831?season=2026", headers=headers
+    )
+    house_response = client.get(
+        "/v1/leagues/yahoo/1308208?season=2026", headers=headers
+    )
+
+    assert return_response.status_code == house_response.status_code == 200
+    assert return_response.json()["provider_team_id"] == "8"
+    assert house_response.json()["provider_team_id"] == "2"
+    assert return_response.json()["configuration"] == return_config
+    assert house_response.json()["configuration"] == house_config
+    assert (
+        return_response.json()["configuration_hash"]
+        != house_response.json()["configuration_hash"]
+    )
+
+
+def test_waiver_add_drop_capture_is_bound_to_verified_league_and_immutable(
+    client, database_session
+):
+    league_hash = "c" * 64
+    database_session.add(
+        LeagueProfileRow(
+            owner_id="alice",
+            provider="yahoo",
+            provider_user_id="yahoo-user-alice",
+            provider_league_id="131831",
+            provider_team_id="8",
+            season=2026,
+            configuration={"roster": {"FLEX": 1}, "scoring": {"format": "ppr"}},
+            configuration_hash=league_hash,
+            verification_state="verified",
+            retrieved_at=datetime.now(UTC),
+        )
+    )
+    database_session.flush()
+    seed_player_decision_evidence(
+        database_session, ["canonical-waiver-add", "canonical-waiver-drop"]
+    )
+    deadline = (datetime.now(UTC) + timedelta(hours=2)).isoformat()
+    payload = {
+        "decision_key": "return-131831-week14-waiver-synthetic",
+        "provider": "yahoo",
+        "league_id": "131831",
+        "league_configuration_hash": league_hash,
+        "season": 2026,
+        "week": 14,
+        "add_player_id": "canonical-waiver-add",
+        "drop_player_id": "canonical-waiver-drop",
+        "waiver_priority": 1,
+        "move_intent": "temporary",
+        "short_term_weeks": 2,
+        "model_version": "dna-synthetic-waiver-1",
+        "add_projected_points": 12.5,
+        "drop_projected_points": 6.0,
+        "roster_snapshot": {
+            "league_id": "131831",
+            "roster_player_ids": ["canonical-waiver-drop"],
+            "add_drop_type": "temporary",
+        },
+        "evidence_snapshot": {"usage": "verified", "availability": "verified"},
+        "explanation": explanation_payload("waiver"),
+        "waiver_deadline_at": deadline,
+    }
+    headers = {"Authorization": f"Bearer {make_token('alice')}"}
+
+    wrong_league_truth = client.post(
+        "/v1/decisions/waiver",
+        json={**payload, "league_configuration_hash": "d" * 64},
+        headers=headers,
+    )
+    assert wrong_league_truth.status_code == 409
+
+    response = client.post("/v1/decisions/waiver", json=payload, headers=headers)
+    assert response.status_code == 200
+    assert response.json()["status"] == "captured_pre_waiver_deadline"
+    stored = database_session.get(WaiverDecisionRow, response.json()["decision_id"])
+    assert stored is not None
+    assert stored.owner_id == "alice"
+    assert stored.league_id == "131831"
+    assert stored.league_configuration_hash == league_hash
+    assert stored.add_player_id == "canonical-waiver-add"
+    assert stored.drop_player_id == "canonical-waiver-drop"
+    assert stored.waiver_priority == 1
+    assert stored.move_intent == "temporary"
+    assert stored.short_term_weeks == 2
+    assert stored.roster_snapshot["league_id"] == "131831"
+
+    changed_replay = client.post(
+        "/v1/decisions/waiver",
+        json={**payload, "add_projected_points": 99.0},
+        headers=headers,
+    )
+    assert changed_replay.status_code == 422
+    assert "different immutable snapshot" in changed_replay.json()["detail"]

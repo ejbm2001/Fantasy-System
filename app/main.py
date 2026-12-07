@@ -590,6 +590,10 @@ def create_waiver_decision(
         decision_payload["evidence_snapshot"] = {
             **payload.evidence_snapshot,
             "recommendation_explanation": explanation_report,
+            "decision_safety_gate": {
+                player_id: result.model_dump(mode="json")
+                for player_id, result in safety_results.items()
+            },
         }
         decision = record_waiver_decision(
             session,

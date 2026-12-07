@@ -42,6 +42,7 @@ from app.services.yahoo_oauth import (
     build_yahoo_authorization_url,
     complete_yahoo_oauth_callback,
     consume_denied_yahoo_authorization,
+    refresh_yahoo_access_token,
 )
 from app.services.yahoo_roster import parse_yahoo_roster_players
 
@@ -148,10 +149,20 @@ def read_yahoo_team_roster(
     if expires_at is not None and expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=UTC)
     if expires_at is not None and expires_at <= now:
-        raise HTTPException(
-            status_code=409,
-            detail="Yahoo access token has expired; reconnect the account before importing",
-        )
+        try:
+            tokens = refresh_yahoo_access_token(
+                session,
+                owner_id=user.user_id,
+                provider_user_id=profile.provider_user_id,
+                settings=settings,
+            )
+            session.commit()
+        except (YahooOAuthError, TokenVaultUnavailable, ValueError) as exc:
+            session.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail="Yahoo access token expired and could not be refreshed; reconnect the account",
+            ) from exc
 
     league_key = f"{game_key}.l.{league_id}"
     try:

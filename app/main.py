@@ -52,12 +52,12 @@ from app.services.yahoo_oauth import (
     consume_denied_yahoo_authorization,
     refresh_yahoo_access_token,
 )
-from app.services.yahoo_roster import parse_yahoo_roster_players
 from app.services.yahoo_import import (
     extract_yahoo_league_refs,
     extract_yahoo_user_team_ids,
 )
 from app.services.yahoo_league_import import import_yahoo_league_snapshot
+from app.services.yahoo_roster import parse_yahoo_roster_players
 
 settings = get_settings()
 app = FastAPI(
@@ -240,7 +240,9 @@ def import_authenticated_yahoo_leagues(
         "imported_count": len(imported),
         "leagues": imported,
         "verification_state": "partial",
-        "note": "League settings are imported as partial until all required truth fields are verified.",
+        "note": (
+            "League settings are imported as partial until all required truth fields are verified."
+        ),
     }
 
 

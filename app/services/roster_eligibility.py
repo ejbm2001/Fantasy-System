@@ -18,6 +18,44 @@ _SLOT_ALIASES = {
 }
 
 
+def is_lineup_slot_configured(configuration: dict, lineup_slot: str) -> bool:
+    """Check the requested slot exists in the verified league configuration."""
+    raw_slots = configuration.get("roster_positions")
+    if raw_slots is None:
+        raw_slots = configuration.get("roster")
+    configured = set()
+    if isinstance(raw_slots, dict):
+        for position, count in raw_slots.items():
+            if isinstance(count, dict):
+                count = count.get("count")
+            try:
+                active_count = int(count)
+            except (TypeError, ValueError):
+                continue
+            if active_count > 0:
+                configured.add(str(position).strip().upper())
+    elif isinstance(raw_slots, list):
+        for item in raw_slots:
+            if not isinstance(item, dict) or item.get("position") is None:
+                continue
+            try:
+                active_count = int(item.get("count"))
+            except (TypeError, ValueError):
+                continue
+            if active_count > 0:
+                configured.add(str(item["position"]).strip().upper())
+
+    slot = lineup_slot.strip().upper()
+    candidates = {slot, _SLOT_ALIASES.get(slot, slot)}
+    if slot in {"FLEX", "W/R/T"}:
+        candidates.update({"FLEX", "W/R/T"})
+    elif slot in {"SUPERFLEX", "SUPER_FLEX", "Q/W/R/T"}:
+        candidates.update({"SUPERFLEX", "SUPER_FLEX", "Q/W/R/T"})
+    elif slot in {"DST", "D/ST", "DEF"}:
+        candidates.update({"DST", "D/ST", "DEF"})
+    return bool(configured.intersection(candidates))
+
+
 def persist_authenticated_yahoo_roster(
     session: Session,
     *,

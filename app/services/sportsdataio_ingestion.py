@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import NFLPlayerRow, PlayerCrosswalkRow, SourceRegistryRow
+from app.db.models import NFLPlayerRow, PlayerCrosswalkRow, SourceRegistryRow, new_id
 from app.services.integrity_firewall import EvidenceCategory, EvidenceState, hash_payload
 from app.services.nfl_ingestion import NFLClaim, ingest_nfl_claim
 from app.services.sportsdataio_api import SportsDataIOClient
@@ -102,6 +102,7 @@ def ingest_sportsdataio_feeds(
     week: int,
     transaction_date: date,
     retrieved_at: datetime | None = None,
+    bootstrap_new_players: bool = False,
 ) -> dict[str, Any]:
     """Fetch and persist authorized provider evidence atomically; leave unmapped IDs visible.
 
@@ -160,14 +161,51 @@ def ingest_sportsdataio_feeds(
     with session.begin_nested():
         for row in profiles:
             provider_id = _required_id(row, "PlayerID")
-            canonical_id = resolve(row, "profiles")
-            if canonical_id is None:
-                continue
             first = str(row.get("FirstName") or "").strip()
             last = str(row.get("LastName") or "").strip()
-            if not first or not last:
-                raise SportsDataIOMappingError("player profile lacks FirstName or LastName")
+            position = str(row.get("Position") or "").strip().upper()
+            if not first or not last or not position:
+                raise SportsDataIOMappingError(
+                    "player profile lacks FirstName, LastName or Position"
+                )
             full_name = f"{first} {last}"
+            canonical_id = _crosswalk(session, provider_id)
+            if canonical_id is None and bootstrap_new_players:
+                possible_existing = session.scalars(
+                    select(NFLPlayerRow).where(
+                        NFLPlayerRow.full_name == full_name,
+                        NFLPlayerRow.position == position,
+                    )
+                ).all()
+                if possible_existing:
+                    if provider_id not in unmapped["profiles"]:
+                        unmapped["profiles"].append(provider_id)
+                    continue
+                canonical_id = f"nfl:player:{new_id()}"
+                session.add(
+                    NFLPlayerRow(
+                        canonical_player_id=canonical_id,
+                        full_name=full_name,
+                        position=position,
+                        current_team=str(row.get("Team") or "").strip().upper() or None,
+                        roster_status="unknown",
+                        source_provider=SOURCE_KEY,
+                        source_record_id=provider_id,
+                        retrieved_at=current,
+                    )
+                )
+                session.add(
+                    PlayerCrosswalkRow(
+                        provider=SOURCE_KEY,
+                        provider_player_id=provider_id,
+                        canonical_player_id=canonical_id,
+                    )
+                )
+                session.flush()
+            if canonical_id is None:
+                if provider_id not in unmapped["profiles"]:
+                    unmapped["profiles"].append(provider_id)
+                continue
             persist(_claim(
                 canonical_id=canonical_id,
                 category=EvidenceCategory.PLAYER_IDENTITY,
@@ -251,24 +289,15 @@ def ingest_sportsdataio_feeds(
             transaction_fingerprint = hashlib.sha256(
                 f"{player_id}|{row.get('Date')}|{transaction_type}|{row.get('Team')}|{row.get('FormerTeam')}|{row.get('Note')}".encode()
             ).hexdigest()[:32]
+            new_team = str(row.get("Team") or "none").strip().lower()
             persist(_claim(
                 canonical_id=canonical_id,
                 category=EvidenceCategory.TRANSACTION,
-                value="completed",
+                value=f"completed:{transaction_type}:{new_team}",
                 record_id=f"transaction:{transaction_fingerprint}",
                 retrieved_at=current,
                 row=row,
             ))
-            new_team = row.get("Team")
-            if transaction_type in {"signed", "promoted", "elevated", "traded"} and new_team:
-                persist(_claim(
-                    canonical_id=canonical_id,
-                    category=EvidenceCategory.TEAM_ASSIGNMENT,
-                    value=str(new_team),
-                    record_id=f"transaction-team:{transaction_fingerprint}",
-                    retrieved_at=current,
-                    row=row,
-                ))
 
         for row in projections:
             canonical_id = resolve(row, "projections")

@@ -86,7 +86,11 @@ def _normalize_claim_value(
             raise ValueError("team assignment must use a recognized NFL team code")
         return team
     if category in {EvidenceCategory.INJURY, EvidenceCategory.GAME_STATUS}:
-        if normalized in {EvidenceState.NOT_REPORTED.value, EvidenceState.NOT_DECLARED_INACTIVE.value}:
+        non_confirming_states = {
+            EvidenceState.NOT_REPORTED.value,
+            EvidenceState.NOT_DECLARED_INACTIVE.value,
+        }
+        if normalized in non_confirming_states:
             return normalized
         return AvailabilityState(normalized).value
     if category == EvidenceCategory.TRANSACTION:

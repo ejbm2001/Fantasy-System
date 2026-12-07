@@ -1,0 +1,108 @@
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from app.db.base import Base
+from app.db.models import LeagueRosterPlayerRow
+from app.services.roster_eligibility import evaluate_lineup_eligibility
+
+NOW = datetime(2026, 12, 7, 12, tzinfo=UTC)
+
+
+@pytest.fixture
+def session():
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        yield db
+    engine.dispose()
+
+
+def add_roster_player(
+    session,
+    *,
+    owner_id="alice",
+    league_id="league-a",
+    player_id="nfl:player:1",
+    eligible_positions=None,
+    verification_state="verified",
+    retrieved_at=NOW,
+):
+    positions = eligible_positions or ["WR", "W/R/T"]
+    session.add(
+        LeagueRosterPlayerRow(
+            owner_id=owner_id,
+            provider="yahoo",
+            provider_user_id=f"yahoo-user-{owner_id}",
+            provider_league_id=league_id,
+            season=2026,
+            canonical_player_id=player_id,
+            position=positions[0],
+            eligible_positions=positions,
+            verification_state=verification_state,
+            source_provider="yahoo",
+            source_record_id=f"roster:{player_id}",
+            retrieved_at=retrieved_at,
+        )
+    )
+    session.flush()
+
+
+def evaluate(session, *, owner_id="alice", league_id="league-a", player_id="nfl:player:1", slot="FLEX"):
+    return evaluate_lineup_eligibility(
+        session,
+        owner_id=owner_id,
+        provider="yahoo",
+        league_id=league_id,
+        season=2026,
+        player_ids=[player_id],
+        lineup_slot=slot,
+        now=NOW,
+    )[player_id]
+
+
+def test_verified_provider_roster_eligibility_allows_flex_slot(session):
+    add_roster_player(session)
+    result = evaluate(session)
+
+    assert result["status"] == "allow"
+    assert result["required_provider_slot"] == "W/R/T"
+    assert result["verified_position"] == "WR"
+
+
+def test_client_cannot_claim_a_player_is_eligible_for_an_unlisted_slot(session):
+    add_roster_player(session, eligible_positions=["WR", "W/R/T"])
+    result = evaluate(session, slot="QB")
+
+    assert result["status"] == "block"
+    assert "player is not eligible for lineup slot QB" in result["reasons"]
+
+
+def test_missing_or_unverified_roster_snapshot_blocks(session):
+    add_roster_player(session, verification_state="unknown")
+    result = evaluate(session)
+
+    assert result["status"] == "block"
+    assert "roster eligibility is not verified" in result["reasons"]
+
+
+def test_stale_roster_eligibility_snapshot_blocks(session):
+    add_roster_player(session, retrieved_at=NOW - timedelta(hours=7))
+    result = evaluate(session)
+
+    assert result["status"] == "block"
+    assert "roster eligibility snapshot is stale or future-dated" in result["reasons"]
+
+
+@pytest.mark.parametrize(
+    ("owner_id", "league_id"),
+    [("bob", "league-a"), ("alice", "league-b")],
+)
+def test_roster_eligibility_never_crosses_owner_or_league(session, owner_id, league_id):
+    add_roster_player(session, owner_id="alice", league_id="league-a")
+    result = evaluate(session, owner_id=owner_id, league_id=league_id)
+
+    assert result["status"] == "block"
+    assert "player is not present in the authenticated league roster snapshot" in result["reasons"]

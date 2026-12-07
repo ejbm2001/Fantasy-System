@@ -88,7 +88,17 @@ def _normalize_claim_value(
     if category in {EvidenceCategory.INJURY, EvidenceCategory.GAME_STATUS}:
         return AvailabilityState(normalized).value
     if category == EvidenceCategory.TRANSACTION:
-        return TransactionState(normalized).value
+        if normalized in {item.value for item in TransactionState}:
+            return TransactionState(normalized).value
+        parts = normalized.split(":")
+        if (
+            len(parts) == 3
+            and parts[0] == TransactionState.COMPLETED.value
+            and parts[1] in {"released", "waived", "signed", "promoted", "elevated", "demoted", "traded"}
+            and (parts[2] == "none" or parts[2].upper() in _NFL_TEAM_CODES)
+        ):
+            return f"completed:{parts[1]}:{parts[2].upper()}"
+        raise ValueError("transaction evidence must be a recognized completed transaction")
     if category == EvidenceCategory.DEPTH_CHART:
         if normalized not in _DEPTH_CHART_ROLES:
             raise ValueError("depth chart value must be a recognized role")

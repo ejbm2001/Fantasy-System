@@ -2,10 +2,12 @@ from datetime import UTC, datetime
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import RedirectResponse
-from sqlalchemy import select\nfrom sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.db.models import OAuthTokenRow\nfrom app.db.predictions import WaiverDecisionRow
+from app.db.models import OAuthTokenRow
+from app.db.predictions import WaiverDecisionRow
 from app.db.repositories import get_league_profile
 from app.db.session import get_db_session
 from app.schemas.health import HealthResponse
@@ -36,7 +38,13 @@ from app.services.waiver_accuracy import (
     record_waiver_outcome,
     waiver_accuracy_report,
 )
-from app.services.yahoo_api import (\n    YahooAPIError,\n    fetch_yahoo_league,\n    fetch_yahoo_team_roster,\n    fetch_yahoo_user_leagues,\n    fetch_yahoo_user_teams,\n)
+from app.services.yahoo_api import (
+    YahooAPIError,
+    fetch_yahoo_league,
+    fetch_yahoo_team_roster,
+    fetch_yahoo_user_leagues,
+    fetch_yahoo_user_teams,
+)
 from app.services.yahoo_oauth import (
     YahooOAuthError,
     build_yahoo_authorization_url,
@@ -44,7 +52,12 @@ from app.services.yahoo_oauth import (
     consume_denied_yahoo_authorization,
     refresh_yahoo_access_token,
 )
-from app.services.yahoo_roster import parse_yahoo_roster_players\nfrom app.services.yahoo_import import (\n    extract_yahoo_league_refs,\n    extract_yahoo_user_team_ids,\n)\nfrom app.services.yahoo_league_import import import_yahoo_league_snapshot
+from app.services.yahoo_roster import parse_yahoo_roster_players
+from app.services.yahoo_import import (
+    extract_yahoo_league_refs,
+    extract_yahoo_user_team_ids,
+)
+from app.services.yahoo_league_import import import_yahoo_league_snapshot
 
 settings = get_settings()
 app = FastAPI(
@@ -139,6 +152,96 @@ def finish_yahoo_authorization(
             detail="Yahoo authorization could not be completed",
         ) from exc
     return {"provider": "yahoo", "status": "connected"}
+
+
+
+
+@app.post("/v1/yahoo/leagues/import", tags=["leagues"])
+def import_authenticated_yahoo_leagues(
+    game_key: str = Query(default="nfl", min_length=1, max_length=12),
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Discover and import only leagues/teams returned for this authenticated Yahoo user."""
+    token_rows = list(
+        session.scalars(
+            select(OAuthTokenRow).where(
+                OAuthTokenRow.owner_id == user.user_id,
+                OAuthTokenRow.provider == "yahoo",
+            )
+        ).all()
+    )
+    if not token_rows:
+        raise HTTPException(status_code=409, detail="Yahoo account is not connected")
+    if len(token_rows) != 1:
+        raise HTTPException(
+            status_code=409,
+            detail="Multiple Yahoo accounts are connected; account selection is required",
+        )
+    provider_user_id = token_rows[0].provider_user_id
+    try:
+        tokens = load_oauth_tokens(
+            session,
+            owner_id=user.user_id,
+            provider="yahoo",
+            provider_user_id=provider_user_id,
+        )
+        if tokens is None:
+            raise HTTPException(status_code=409, detail="Yahoo account is not connected")
+        expires_at = tokens.get("expires_at")
+        if expires_at is not None and expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=UTC)
+        if expires_at is not None and expires_at <= datetime.now(UTC):
+            tokens = refresh_yahoo_access_token(
+                session,
+                owner_id=user.user_id,
+                provider_user_id=provider_user_id,
+                settings=settings,
+            )
+            session.commit()
+        league_payload = fetch_yahoo_user_leagues(tokens["access_token"], game_key=game_key)
+        team_payload = fetch_yahoo_user_teams(tokens["access_token"], game_key=game_key)
+        league_refs = extract_yahoo_league_refs(league_payload)
+        team_ids = extract_yahoo_user_team_ids(team_payload)
+        imported = []
+        for league_ref in league_refs:
+            league_key = league_ref["league_key"]
+            league_id = league_ref["league_id"]
+            settings_payload = fetch_yahoo_league(tokens["access_token"], league_key)
+            profile = import_yahoo_league_snapshot(
+                session,
+                owner_id=user.user_id,
+                provider_user_id=provider_user_id,
+                payload=settings_payload,
+                retrieved_at=datetime.now(UTC),
+                provider_team_id=team_ids.get(league_id),
+            )
+            imported.append(
+                {
+                    "league_id": profile.provider_league_id,
+                    "name": league_ref["name"],
+                    "season": profile.season,
+                    "team_id": profile.provider_team_id,
+                    "verification_state": profile.verification_state,
+                    "configuration_hash": profile.configuration_hash,
+                }
+            )
+        session.commit()
+    except (YahooOAuthError, YahooAPIError, TokenVaultUnavailable, ValueError) as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=502,
+            detail="Yahoo league discovery or import failed; no unverified data was promoted",
+        ) from exc
+    return {
+        "provider": "yahoo",
+        "provider_user_id": provider_user_id,
+        "game_key": game_key,
+        "imported_count": len(imported),
+        "leagues": imported,
+        "verification_state": "partial",
+        "note": "League settings are imported as partial until all required truth fields are verified.",
+    }
 
 
 @app.get(

@@ -1,4 +1,6 @@
+import json
 from datetime import UTC, date, datetime
+from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine, select
@@ -332,3 +334,85 @@ def test_settings_backed_sync_fails_closed_without_api_key(session):
             transaction_date=date(2026, 12, 7),
             retrieved_at=NOW,
         )
+
+
+
+class RecordedSportsDataIO:
+    """Deterministic provider replay backed by sanitized, versioned JSON fixtures."""
+
+    def __init__(self, fixture_dir: Path):
+        self.fixture_dir = fixture_dir
+        self.calls = []
+
+    def _load(self, name: str):
+        self.calls.append(name)
+        with (self.fixture_dir / f"{name}.json").open(encoding="utf-8") as fixture:
+            payload = json.load(fixture)
+        if not isinstance(payload, list):
+            raise ValueError(f"{name} replay fixture must contain a JSON array")
+        return payload
+
+    def fetch_player_profiles(self):
+        return self._load("player_profiles")
+
+    def fetch_player_details(self):
+        return self._load("player_details")
+
+    def fetch_injuries(self, season, week):
+        self.calls.append(f"injuries:{season}:{week}")
+        return self._load("injuries")
+
+    def fetch_depth_charts(self):
+        return self._load("depth_charts")
+
+    def fetch_transactions(self, transaction_date):
+        self.calls.append(f"transactions:{transaction_date.isoformat()}")
+        return self._load("transactions")
+
+    def fetch_weekly_projections(self, season, week):
+        self.calls.append(f"weekly_projections:{season}:{week}")
+        return self._load("weekly_projections")
+
+
+def test_recorded_week_14_feed_replay_is_deterministic_and_safe(session):
+    fixture_dir = (
+        Path(__file__).parent
+        / "fixtures"
+        / "sportsdataio"
+        / "2026REG-week14"
+    )
+    client = RecordedSportsDataIO(fixture_dir)
+
+    result = ingest_sportsdataio_feeds(
+        session,
+        client,
+        season="2026REG",
+        week=14,
+        transaction_date=date(2026, 12, 7),
+        retrieved_at=NOW,
+    )
+
+    rows = session.scalars(select(EvidenceRow).order_by(EvidenceRow.category)).all()
+    by_category = {row.category: row for row in rows}
+
+    assert client.calls == [
+        "player_profiles",
+        "player_details",
+        "injuries:2026REG:14",
+        "depth_charts",
+        "transactions:2026-12-07",
+        "weekly_projections:2026REG:14",
+    ]
+    assert set(by_category) == set(ALL_CATEGORIES)
+    assert all(row.entity_id == "nfl:player:test" for row in rows)
+    assert all(row.provider == SOURCE_KEY for row in rows)
+    assert by_category["team_assignment"].value == "NYJ"
+    assert by_category["injury"].value == "questionable"
+    assert by_category["game_status"].value == "inactive"
+    assert by_category["transaction"].value == "completed:traded:NYJ"
+    assert by_category["depth_chart"].value == "starter"
+    assert by_category["projection"].value == "15.2"
+    assert all(len(row.payload_sha256) == 64 for row in rows)
+    assert result["status"] == "ingested"
+    assert result["unmapped_count"] == 0
+    assert result["new_conflict_count"] == 0

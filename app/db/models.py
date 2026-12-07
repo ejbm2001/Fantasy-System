@@ -144,6 +144,8 @@ class OAuthStateRow(Base):
     owner_id: Mapped[str] = mapped_column(String(160), nullable=False)
     provider: Mapped[str] = mapped_column(String(40), nullable=False)
     redirect_uri: Mapped[str] = mapped_column(String(500), nullable=False)
+    nonce_sha256: Mapped[str | None] = mapped_column(String(64))
+    code_verifier_ciphertext: Mapped[str | None] = mapped_column(Text)
     issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

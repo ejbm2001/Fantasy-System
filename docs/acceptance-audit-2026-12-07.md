@@ -35,8 +35,9 @@ The foundation, proof, recommendation-explanation and acceptance-audit heads hav
 | Recommendation explanation PR #5 | `8c83e93c2276fbfd205b01d0d59183549954f5e4` | 47652681658 | PASS |
 | Acceptance audit PR #6 baseline | `812d72ab32e06c967137bf53b2c2d3332b3ea4af` | 47864610603 | PASS |
 | Decision engine + acceptance branch PR #6 | `dacb1f97b8c14648f825b0f069f4caaed8078f98` | 47865827958 | PASS |
+| PostgreSQL acceptance + final formatting PR #6 | `341fb64ec21bde9e99b6966a0cd41411b6fcb1d4` | 47866478758 | PASS |
 
-For PR #5, all three jobs completed successfully: Python 3.11 test-and-lint, Python 3.12 test-and-lint, and dependency audit. Both Python jobs completed the test, Alembic upgrade/current, Ruff lint, and Ruff formatting steps. The run is tied to the exact PR #5 head SHA above. The earlier acceptance baseline run `47864610603` passed 173 tests on both Python versions. The latest acceptance run `47865827958` completed successfully on exact branch head `dacb1f97b8c14648f825b0f069f4caaed8078f98`: 185 tests passed on Python 3.11 and 3.12, Alembic migrations passed, Ruff lint and formatting passed (80 files), and dependency audit passed. The latest run includes the start/sit decision calculation service and its safety/uncertainty tests.
+For PR #5, all three jobs completed successfully: Python 3.11 test-and-lint, Python 3.12 test-and-lint, and dependency audit. Both Python jobs completed the test, Alembic upgrade/current, Ruff lint, and Ruff formatting steps. The run is tied to the exact PR #5 head SHA above. The earlier acceptance baseline run `47864610603` passed 173 tests on both Python versions. The decision-engine run `47865827958` passed 185 tests on Python 3.11 and 3.12. The latest acceptance run `47866478758` completed successfully on exact branch head `341fb64ec21bde9e99b6966a0cd41411b6fcb1d4`: 185 tests passed and one PostgreSQL-only test was skipped in each Python matrix job; Alembic migrations, Ruff lint, formatting (81 files), and dependency audit passed. Its dedicated PostgreSQL 16 job applied migrations through `0008_waiver_decisions` and passed one integration test proving all six immutable proof-table triggers reject UPDATE and DELETE operations. The PostgreSQL job ran against a disposable CI database, not a production database.
 
 Important verification boundary: the foundation and proof runs verify their respective commits, not the combined PR #5 head. PR #5 is based on the proof branch, so a green run on its exact head provides the strongest current combined-feature CI evidence. CI uses SQLite; it is not production PostgreSQL verification.
 
@@ -54,7 +55,7 @@ The audited commit contains:
 - Waiver add/drop decision capture and horizon-based outcome reporting.
 - Recommendation explanation schema/service and start/sit/waiver capture enforcement.
 - A pure start/sit comparison service that calculates expected point differential, P10/P90 uncertainty bounds and an explicitly uncalibrated player-versus-player outscoring probability; it refuses stale projections, stale league truth, unverified eligibility, failed safety gate, or post-lock comparisons.
-- Automated test modules covering these components; current suite has 185 passing tests on Python 3.11 and 3.12.
+- Automated test modules covering these components; current SQLite-backed suite has 185 passing tests and one PostgreSQL-only skip on Python 3.11 and 3.12. A separate PostgreSQL 16 job passes its dedicated immutability test.
 - Alembic migrations through revision 0008 in the audited feature tree.
 
 A separate `feature/comprehensive-football-intelligence` branch contains an earlier pure-Python evidence/report builder and unit tests. It is not integrated into the FastAPI decision flow and does not fetch live NFL, weather, roster, standings or waiver data. It is therefore treated as a prototype/specification reference, not as a live intelligence engine or verified part of this acceptance stack.
@@ -81,14 +82,14 @@ This is an implementation inventory, not proof that every integration is live or
 | Waiver proof | PARTIAL | Add/drop capture and horizon outcomes exist; live waiver pool, acquisition and verified league/result feeds remain. |
 | Live NFL data | BLOCKED | No activated live NFL provider with verified source authenticity, injury/practice/inactive, depth-chart, usage and transaction feeds. |
 | Weather/kicker gate | BLOCKED for live recommendations | The explanation contract can require weather evidence, but no live stadium-specific weather integration is activated. |
-| PostgreSQL / production DB | NOT VERIFIED | CI uses SQLite; PostgreSQL migrations, immutable triggers, concurrency and backup/restore are unverified. |
+| PostgreSQL migrations / immutable proof records | PASS in disposable CI database | PostgreSQL 16 migrations through revision 0008 pass; a dedicated test verifies all six proof-table triggers reject UPDATE and DELETE. Production hosting, concurrency/load, backup/restore and operational database controls remain unverified. |
 | Security acceptance | NOT COMPLETE | No independent penetration test, complete authorization audit, production KMS/key rotation, rate limiting, audit logging or production secret management evidence. |
 | Deployment / monitoring | NOT STARTED | No production deployment or operational monitoring is claimed. |
 
 ## Required next acceptance work
 
 1. Add an explicit adversarial tenant-isolation test matrix: cross-user reads/writes, cross-league access, token ownership, forged owner IDs, and concurrent requests.
-2. Exercise migration upgrade, downgrade/restore expectations, immutability triggers and concurrent scoring against PostgreSQL, not only SQLite.
+2. Extend PostgreSQL acceptance to concurrent scoring, rollback/recovery, backup/restore and production-like operational controls; migrations and six immutable proof-table triggers now pass disposable PostgreSQL CI.
 3. Complete Yahoo OAuth authorization-code flow, exact redirect validation, state/PKCE lifecycle as supported, verified Yahoo identity binding, refresh rotation and read-only league/settings/roster import.
 4. Add provider-backed NFL data adapters with source authenticity, source timestamps, freshness limits, retries/backoff, durable raw provenance and conflict handling.
 5. Wire the Decision Safety Gate to verified league truth and current football evidence; fail closed on missing or stale critical facts.

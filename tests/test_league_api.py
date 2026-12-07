@@ -334,6 +334,14 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
         for result in stored.evidence_snapshot["decision_safety_gate"].values()
     )
     assert stored.evidence_snapshot["recommendation_explanation"]["disadvantages_and_risks"]
+    assert set(stored.evidence_snapshot["decision_safety_gate"]) == {
+        "canonical-add",
+        "canonical-drop",
+    }
+    assert all(
+        result["status"] == "allow"
+        for result in stored.evidence_snapshot["decision_safety_gate"].values()
+    )
     assert response.json()["explanation_report"]["decision_status"] == "ready_for_human_review"
     incomplete_payload = {
         **payload,

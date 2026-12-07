@@ -168,7 +168,10 @@ def complete_yahoo_oauth_callback(
     access_token = token_payload.get("access_token")
     refresh_token = token_payload.get("refresh_token")
     id_token = token_payload.get("id_token")
-    if not all(isinstance(value, str) and value for value in (access_token, refresh_token, id_token)):
+    if not all(
+        isinstance(value, str) and value
+        for value in (access_token, refresh_token, id_token)
+    ):
         raise YahooOAuthError("Yahoo token response is missing a required token")
 
     try:

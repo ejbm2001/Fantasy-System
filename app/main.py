@@ -33,6 +33,7 @@ from app.services.oauth_token_vault import TokenVaultUnavailable, load_oauth_tok
 from app.services.recommendation_explanation import build_recommendation_explanation
 from app.services.sportsdataio_api import SportsDataIOError
 from app.services.sportsdataio_ingestion import sync_sportsdataio_nfl
+from app.services.sportsdataio_registry import ensure_sportsdataio_source
 from app.services.start_sit_accuracy import (
     record_start_sit_decision,
     start_sit_accuracy_report,
@@ -85,6 +86,37 @@ def health_check() -> HealthResponse:
 @app.get("/", tags=["operations"])
 def root() -> dict[str, str]:
     return {"service": settings.app_name, "health": "/health"}
+
+
+@app.post("/v1/operations/sportsdataio/source/register", tags=["operations"])
+def register_sportsdataio_source(
+    operations_key: str | None = Header(default=None, alias="X-DNA-Operations-Key"),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Register the provider as disabled; enabling it remains a separate operator action."""
+    expected_key = settings.dna_operations_key
+    if not expected_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Operations sync is not configured",
+        )
+    if not operations_key or not hmac.compare_digest(operations_key, expected_key):
+        raise HTTPException(status_code=403, detail="Operations authorization failed")
+    try:
+        source = ensure_sportsdataio_source(session)
+        session.commit()
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Existing SportsDataIO source registration requires review",
+        ) from exc
+    return {
+        "provider": source.provider_key,
+        "enabled": source.enabled,
+        "supported_categories": source.supported_categories,
+        "note": "Registration does not enable the source or validate a provider subscription.",
+    }
 
 
 @app.post("/v1/operations/sportsdataio/nfl/sync", tags=["operations"])

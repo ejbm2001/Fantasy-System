@@ -107,7 +107,7 @@ def evaluate_persisted_player_evidence(
     never satisfy this player's required categories.
     """
     normalized_ids = sorted({player_id.strip() for player_id in player_ids if player_id.strip()})
-    if not normalized_ids or len(normalized_ids) != len(set(player_ids)):
+    if not normalized_ids or len(normalized_ids) != len(player_ids):
         raise ValueError("one or more valid canonical player IDs are required")
     rows = session.scalars(
         select(EvidenceRow).where(

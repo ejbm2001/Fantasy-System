@@ -83,9 +83,7 @@ def test_persisted_gate_blocks_when_any_required_category_is_missing(session):
     session.delete(row)
     session.commit()
 
-    result = evaluate_persisted_player_evidence(session, ["nfl:player:1"])[
-        "nfl:player:1"
-    ]
+    result = evaluate_persisted_player_evidence(session, ["nfl:player:1"])["nfl:player:1"]
 
     assert result.status == GateStatus.BLOCK
     assert any("injury" in reason for reason in result.reasons)
@@ -94,9 +92,7 @@ def test_persisted_gate_blocks_when_any_required_category_is_missing(session):
 def test_other_player_evidence_cannot_satisfy_target_player(session):
     add_complete_evidence(session, "nfl:player:other")
 
-    result = evaluate_persisted_player_evidence(session, ["nfl:player:target"])[
-        "nfl:player:target"
-    ]
+    result = evaluate_persisted_player_evidence(session, ["nfl:player:target"])["nfl:player:target"]
 
     assert result.status == GateStatus.BLOCK
     assert len(result.reasons) == len(REQUIRED_PLAYER_DECISION_CATEGORIES)
@@ -112,9 +108,9 @@ def test_persisted_gate_blocks_stale_and_unverified_evidence(session):
     assert result.status == GateStatus.BLOCK
 
     session.execute(
-        EvidenceRow.__table__.update().where(
-            EvidenceRow.entity_id == "nfl:player:1"
-        ).values(state="inferred", retrieved_at=datetime.now(UTC))
+        EvidenceRow.__table__.update()
+        .where(EvidenceRow.entity_id == "nfl:player:1")
+        .values(state="inferred", retrieved_at=datetime.now(UTC))
     )
     session.commit()
     result = evaluate_persisted_player_evidence(session, ["nfl:player:1"])["nfl:player:1"]

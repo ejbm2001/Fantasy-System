@@ -144,11 +144,7 @@ def test_import_discovers_league_and_owned_team_but_keeps_profile_partial(
     )
     monkeypatch.setattr(
         "app.main.fetch_yahoo_user_teams",
-        lambda *args, **kwargs: {
-            "fantasy_content": {
-                "team": [{"team_key": "470.l.131831.t.8"}]
-            }
-        },
+        lambda *args, **kwargs: {"fantasy_content": {"team": [{"team_key": "470.l.131831.t.8"}]}},
     )
     monkeypatch.setattr(
         "app.main.fetch_yahoo_league",
@@ -171,9 +167,7 @@ def test_import_discovers_league_and_owned_team_but_keeps_profile_partial(
     assert profile.verification_state == "partial"
 
 
-def test_import_without_owned_team_id_stays_partial(
-    api_client, session, monkeypatch
-):
+def test_import_without_owned_team_id_stays_partial(api_client, session, monkeypatch):
     add_yahoo_token(session)
     monkeypatch.setattr(
         "app.main.load_oauth_tokens",
@@ -241,9 +235,7 @@ def test_import_provider_failure_rolls_back_and_hides_provider_details(
     assert session.scalars(select(LeagueProfileRow)).all() == []
 
 
-def test_import_refreshes_expired_access_token_before_discovery(
-    api_client, session, monkeypatch
-):
+def test_import_refreshes_expired_access_token_before_discovery(api_client, session, monkeypatch):
     add_yahoo_token(session)
     monkeypatch.setattr(
         "app.main.load_oauth_tokens",

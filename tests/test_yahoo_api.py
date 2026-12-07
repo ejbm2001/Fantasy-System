@@ -115,9 +115,7 @@ def test_fetch_yahoo_team_roster_rejects_invalid_team_ids(team_id):
         ("teams", "/users;use_login=1/games;game_keys=nfl/teams"),
     ],
 )
-def test_fetch_logged_in_user_collections_use_fixed_yahoo_host(
-    function_name, expected_path
-):
+def test_fetch_logged_in_user_collections_use_fixed_yahoo_host(function_name, expected_path):
     from app.services.yahoo_api import fetch_yahoo_user_leagues, fetch_yahoo_user_teams
 
     requests = []

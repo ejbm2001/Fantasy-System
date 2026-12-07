@@ -1,5 +1,4 @@
 """SportsDataIO-to-D.N.A. NFL evidence adapter.
-
 Only documented provider IDs are used. A provider PlayerID must already have an
 explicit PlayerCrosswalkRow; the adapter never guesses identity from a name.
 """
@@ -45,9 +44,7 @@ _INJURY_STATUS = {
     "doubtful": "doubtful",
     "out": "out",
 }
-_TRANSACTION_TYPES = {
-    "released", "waived", "signed", "promoted", "elevated", "demoted", "traded"
-}
+_TRANSACTION_TYPES = {"released", "waived", "signed", "promoted", "elevated", "demoted", "traded"}
 
 
 class SportsDataIOMappingError(ValueError):
@@ -65,15 +62,11 @@ def _payload_hash(row: dict[str, Any]) -> str:
     try:
         serialized = json.dumps(row, sort_keys=True, separators=(",", ":"), default=str)
     except (TypeError, ValueError) as exc:
-        raise SportsDataIOMappingError(
-            "provider record cannot be fingerprinted"
-        ) from exc
+        raise SportsDataIOMappingError("provider record cannot be fingerprinted") from exc
     return hash_payload(serialized.encode("utf-8"))
 
 
-def _crosswalk(
-    session: Session, provider_player_id: str
-) -> str | None:
+def _crosswalk(session: Session, provider_player_id: str) -> str | None:
     mapping = session.scalar(
         select(PlayerCrosswalkRow).where(
             PlayerCrosswalkRow.provider == SOURCE_KEY,
@@ -83,9 +76,7 @@ def _crosswalk(
     if mapping is None:
         return None
     if session.get(NFLPlayerRow, mapping.canonical_player_id) is None:
-        raise SportsDataIOMappingError(
-            "player crosswalk points to an unknown canonical player"
-        )
+        raise SportsDataIOMappingError("player crosswalk points to an unknown canonical player")
     return mapping.canonical_player_id
 
 
@@ -135,9 +126,7 @@ def ingest_sportsdataio_feeds(
         select(SourceRegistryRow).where(SourceRegistryRow.provider_key == SOURCE_KEY)
     )
     if source is None or not source.enabled:
-        raise PermissionError(
-            "SportsDataIO source is not enabled in the source registry"
-        )
+        raise PermissionError("SportsDataIO source is not enabled in the source registry")
     missing = sorted(_REQUIRED_CATEGORIES - set(source.supported_categories))
     if missing:
         raise PermissionError(
@@ -164,8 +153,12 @@ def ingest_sportsdataio_feeds(
         "projection": 0,
     }
     unmapped: dict[str, list[str]] = {
-        "profiles": [], "player_details": [], "injuries": [],
-        "depth_charts": [], "transactions": [], "projections": [],
+        "profiles": [],
+        "player_details": [],
+        "injuries": [],
+        "depth_charts": [],
+        "transactions": [],
+        "projections": [],
     }
 
     def resolve(row: dict[str, Any], feed: str) -> str | None:
@@ -229,28 +222,30 @@ def ingest_sportsdataio_feeds(
                 if provider_id not in unmapped["profiles"]:
                     unmapped["profiles"].append(provider_id)
                 continue
-            persist(_claim(
-                canonical_id=canonical_id,
-                category=EvidenceCategory.PLAYER_IDENTITY,
-                value=full_name,
-                record_id=f"profile:{provider_id}",
-                retrieved_at=current,
-                row=row,
-            ))
-            team = row.get("Team")
-            if team:
-                persist(_claim(
+            persist(
+                _claim(
                     canonical_id=canonical_id,
-                    category=EvidenceCategory.TEAM_ASSIGNMENT,
-                    value=str(team),
-                    record_id=f"profile-team:{provider_id}:{team}",
+                    category=EvidenceCategory.PLAYER_IDENTITY,
+                    value=full_name,
+                    record_id=f"profile:{provider_id}",
                     retrieved_at=current,
                     row=row,
-                ))
+                )
+            )
+            team = row.get("Team")
+            if team:
+                persist(
+                    _claim(
+                        canonical_id=canonical_id,
+                        category=EvidenceCategory.TEAM_ASSIGNMENT,
+                        value=str(team),
+                        record_id=f"profile-team:{provider_id}:{team}",
+                        retrieved_at=current,
+                        row=row,
+                    )
+                )
 
-        injured_provider_ids = {
-            _required_id(row, "PlayerID") for row in injuries
-        }
+        injured_provider_ids = {_required_id(row, "PlayerID") for row in injuries}
         for row in player_details:
             canonical_id = resolve(row, "player_details")
             if canonical_id is None:
@@ -260,24 +255,28 @@ def ingest_sportsdataio_feeds(
             status = str(row.get("InjuryStatus") or "").strip().lower()
             provider_id = _required_id(row, "PlayerID")
             if status in _INJURY_STATUS:
-                persist(_claim(
-                    canonical_id=canonical_id,
-                    category=EvidenceCategory.INJURY,
-                    value=_INJURY_STATUS[status],
-                    record_id=f"player-detail-injury:{provider_id}",
-                    retrieved_at=current,
-                    row=row,
-                ))
+                persist(
+                    _claim(
+                        canonical_id=canonical_id,
+                        category=EvidenceCategory.INJURY,
+                        value=_INJURY_STATUS[status],
+                        record_id=f"player-detail-injury:{provider_id}",
+                        retrieved_at=current,
+                        row=row,
+                    )
+                )
             elif not status and provider_id not in injured_provider_ids:
-                persist(_claim(
-                    canonical_id=canonical_id,
-                    category=EvidenceCategory.INJURY,
-                    value="not_reported",
-                    record_id=f"player-detail-injury:{provider_id}",
-                    retrieved_at=current,
-                    row=row,
-                    state=EvidenceState.NOT_REPORTED,
-                ))
+                persist(
+                    _claim(
+                        canonical_id=canonical_id,
+                        category=EvidenceCategory.INJURY,
+                        value="not_reported",
+                        record_id=f"player-detail-injury:{provider_id}",
+                        retrieved_at=current,
+                        row=row,
+                        state=EvidenceState.NOT_REPORTED,
+                    )
+                )
             elif status:
                 raise SportsDataIOMappingError(
                     "unrecognized SportsDataIO player-detail injury status"
@@ -290,26 +289,24 @@ def ingest_sportsdataio_feeds(
             status = str(row.get("Status") or "").strip().lower()
             if status in _INJURY_STATUS:
                 injury_id = _required_id(row, "InjuryID")
-                persist(_claim(
-                    canonical_id=canonical_id,
-                    category=EvidenceCategory.INJURY,
-                    value=_INJURY_STATUS[status],
-                    record_id=f"injury:{injury_id}",
-                    retrieved_at=current,
-                    row=row,
-                ))
+                persist(
+                    _claim(
+                        canonical_id=canonical_id,
+                        category=EvidenceCategory.INJURY,
+                        value=_INJURY_STATUS[status],
+                        record_id=f"injury:{injury_id}",
+                        retrieved_at=current,
+                        row=row,
+                    )
+                )
 
         for team_row in depth_charts:
             if not isinstance(team_row, dict):
-                raise SportsDataIOMappingError(
-                    "depth chart team record must be an object"
-                )
+                raise SportsDataIOMappingError("depth chart team record must be an object")
             for section in ("Offense", "Defense", "SpecialTeams"):
                 entries = team_row.get(section) or []
                 if not isinstance(entries, list):
-                    raise SportsDataIOMappingError(
-                        f"depth chart {section} must be a list"
-                    )
+                    raise SportsDataIOMappingError(f"depth chart {section} must be a list")
                 for row in entries:
                     if not isinstance(row, dict):
                         raise SportsDataIOMappingError(
@@ -319,26 +316,22 @@ def ingest_sportsdataio_feeds(
                     if canonical_id is None:
                         continue
                     order = row.get("DepthOrder")
-                    if (
-                        isinstance(order, bool)
-                        or not isinstance(order, int)
-                        or order < 1
-                    ):
+                    if isinstance(order, bool) or not isinstance(order, int) or order < 1:
                         raise SportsDataIOMappingError(
                             "depth chart DepthOrder must be a positive integer"
                         )
-                    role = {1: "starter", 2: "backup", 3: "third_string"}.get(
-                        order, "rotational"
-                    )
+                    role = {1: "starter", 2: "backup", 3: "third_string"}.get(order, "rotational")
                     depth_id = _required_id(row, "DepthChartID")
-                    persist(_claim(
-                        canonical_id=canonical_id,
-                        category=EvidenceCategory.DEPTH_CHART,
-                        value=role,
-                        record_id=f"depth:{depth_id}",
-                        retrieved_at=current,
-                        row=row,
-                    ))
+                    persist(
+                        _claim(
+                            canonical_id=canonical_id,
+                            category=EvidenceCategory.DEPTH_CHART,
+                            value=role,
+                            record_id=f"depth:{depth_id}",
+                            retrieved_at=current,
+                            row=row,
+                        )
+                    )
 
         for row in transactions:
             canonical_id = resolve(row, "transactions")
@@ -346,9 +339,7 @@ def ingest_sportsdataio_feeds(
                 continue
             transaction_type = str(row.get("Type") or "").strip().lower()
             if transaction_type not in _TRANSACTION_TYPES:
-                raise SportsDataIOMappingError(
-                    "unrecognized SportsDataIO transaction type"
-                )
+                raise SportsDataIOMappingError("unrecognized SportsDataIO transaction type")
             player_id = _required_id(row, "PlayerID")
             transaction_fingerprint = hashlib.sha256(
                 (
@@ -357,26 +348,30 @@ def ingest_sportsdataio_feeds(
                 ).encode()
             ).hexdigest()[:32]
             new_team = str(row.get("Team") or "none").strip().lower()
-            persist(_claim(
-                canonical_id=canonical_id,
-                category=EvidenceCategory.TRANSACTION,
-                value=f"completed:{transaction_type}:{new_team}",
-                record_id=f"transaction:{transaction_fingerprint}",
-                retrieved_at=current,
-                row=row,
-            ))
+            persist(
+                _claim(
+                    canonical_id=canonical_id,
+                    category=EvidenceCategory.TRANSACTION,
+                    value=f"completed:{transaction_type}:{new_team}",
+                    record_id=f"transaction:{transaction_fingerprint}",
+                    retrieved_at=current,
+                    row=row,
+                )
+            )
             if (
                 transaction_type in {"signed", "promoted", "elevated", "traded"}
                 and new_team != "none"
             ):
-                persist(_claim(
-                    canonical_id=canonical_id,
-                    category=EvidenceCategory.TEAM_ASSIGNMENT,
-                    value=new_team.upper(),
-                    record_id=f"transaction-team:{transaction_fingerprint}",
-                    retrieved_at=current,
-                    row=row,
-                ))
+                persist(
+                    _claim(
+                        canonical_id=canonical_id,
+                        category=EvidenceCategory.TEAM_ASSIGNMENT,
+                        value=new_team.upper(),
+                        record_id=f"transaction-team:{transaction_fingerprint}",
+                        retrieved_at=current,
+                        row=row,
+                    )
+                )
 
         for row in projections:
             canonical_id = resolve(row, "projections")
@@ -386,32 +381,34 @@ def ingest_sportsdataio_feeds(
             if fantasy_points is None:
                 raise SportsDataIOMappingError("projection record lacks FantasyPoints")
             provider_player_id = _required_id(row, "PlayerID")
-            persist(_claim(
-                canonical_id=canonical_id,
-                category=EvidenceCategory.PROJECTION,
-                value=str(fantasy_points),
-                record_id=f"projection:{season}:{week}:{provider_player_id}",
-                retrieved_at=current,
-                row=row,
-            ))
-            declared_inactive = row.get("DeclaredInactive")
-            if isinstance(declared_inactive, bool):
-                game_status = (
-                    "inactive" if declared_inactive else "not_declared_inactive"
-                )
-                persist(_claim(
+            persist(
+                _claim(
                     canonical_id=canonical_id,
-                    category=EvidenceCategory.GAME_STATUS,
-                    value=game_status,
-                    record_id=f"game-status:{season}:{week}:{provider_player_id}",
+                    category=EvidenceCategory.PROJECTION,
+                    value=str(fantasy_points),
+                    record_id=f"projection:{season}:{week}:{provider_player_id}",
                     retrieved_at=current,
                     row=row,
-                    state=(
-                        EvidenceState.VERIFIED
-                        if declared_inactive
-                        else EvidenceState.NOT_DECLARED_INACTIVE
-                    ),
-                ))
+                )
+            )
+            declared_inactive = row.get("DeclaredInactive")
+            if isinstance(declared_inactive, bool):
+                game_status = "inactive" if declared_inactive else "not_declared_inactive"
+                persist(
+                    _claim(
+                        canonical_id=canonical_id,
+                        category=EvidenceCategory.GAME_STATUS,
+                        value=game_status,
+                        record_id=f"game-status:{season}:{week}:{provider_player_id}",
+                        retrieved_at=current,
+                        row=row,
+                        state=(
+                            EvidenceState.VERIFIED
+                            if declared_inactive
+                            else EvidenceState.NOT_DECLARED_INACTIVE
+                        ),
+                    )
+                )
 
     conflicts_after = session.scalar(select(func.count()).select_from(ConflictRow)) or 0
     new_conflicts = max(conflicts_after - conflicts_before, 0)

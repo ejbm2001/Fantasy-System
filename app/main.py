@@ -70,8 +70,6 @@ app = FastAPI(
     version="0.1.0",
     description="Evidence-led fantasy football decision support.",
 )
-
-
 @app.get("/health", response_model=HealthResponse, tags=["operations"])
 def health_check() -> HealthResponse:
     """Process-level health only; external providers are not checked."""
@@ -555,7 +553,8 @@ def create_start_sit_decision(
         )
         decision_payload["evidence_snapshot"] = {
             **payload.evidence_snapshot,
-            "recommendation_explanation": explanation_report,            "decision_safety_gate": {
+            "recommendation_explanation": explanation_report,
+            "decision_safety_gate": {
                 player_id: result.model_dump(mode="json")
                 for player_id, result in safety_results.items()
             },

@@ -140,9 +140,7 @@ def test_nfl_sync_validates_season_format(api_client, monkeypatch):
     assert response.status_code == 422
 
 
-def test_nfl_sync_runs_one_batch_and_returns_ingestion_summary(
-    api_client, monkeypatch
-):
+def test_nfl_sync_runs_one_batch_and_returns_ingestion_summary(api_client, monkeypatch):
     monkeypatch.setattr("app.main.settings.dna_operations_key", "correct-secret")
     calls = []
 
@@ -170,9 +168,7 @@ def test_nfl_sync_runs_one_batch_and_returns_ingestion_summary(
     assert calls == [("2026REG", 14, date(2026, 12, 7))]
 
 
-def test_nfl_sync_blocks_disabled_source_without_exposing_details(
-    api_client, monkeypatch
-):
+def test_nfl_sync_blocks_disabled_source_without_exposing_details(api_client, monkeypatch):
     monkeypatch.setattr("app.main.settings.dna_operations_key", "correct-secret")
 
     def disabled_source(*args, **kwargs):
@@ -192,9 +188,7 @@ def test_nfl_sync_blocks_disabled_source_without_exposing_details(
     assert "private registry detail" not in response.text
 
 
-def test_nfl_sync_hides_provider_errors_and_reports_no_partial_commit(
-    api_client, monkeypatch
-):
+def test_nfl_sync_hides_provider_errors_and_reports_no_partial_commit(api_client, monkeypatch):
     monkeypatch.setattr("app.main.settings.dna_operations_key", "correct-secret")
 
     def provider_failure(*args, **kwargs):

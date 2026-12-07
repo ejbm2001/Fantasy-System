@@ -32,9 +32,7 @@ class SportsDataIOClient:
         if not api_key.strip():
             raise ValueError("SportsDataIO API key is required")
         if not 0 < timeout_seconds <= 20:
-            raise ValueError(
-                "SportsDataIO timeout must be greater than zero and at most 20s"
-            )
+            raise ValueError("SportsDataIO timeout must be greater than zero and at most 20s")
         if not 1 <= max_attempts <= 3:
             raise ValueError("SportsDataIO attempts must be between 1 and 3")
         self._api_key = api_key.strip()
@@ -74,15 +72,11 @@ class SportsDataIOClient:
                     try:
                         payload = response.json()
                     except ValueError as exc:
-                        raise SportsDataIOError(
-                            "SportsDataIO returned non-JSON data"
-                        ) from exc
+                        raise SportsDataIOError("SportsDataIO returned non-JSON data") from exc
                     if not isinstance(payload, list) or any(
                         not isinstance(item, dict) for item in payload
                     ):
-                        raise SportsDataIOError(
-                            "SportsDataIO returned an unexpected feed shape"
-                        )
+                        raise SportsDataIOError("SportsDataIO returned an unexpected feed shape")
                     return payload
                 except (httpx.TimeoutException, httpx.NetworkError) as exc:
                     last_error = exc
@@ -92,12 +86,9 @@ class SportsDataIOClient:
                     break
                 except httpx.HTTPStatusError as exc:
                     raise SportsDataIOError(
-                        "SportsDataIO request failed with HTTP "
-                        f"{exc.response.status_code}"
+                        f"SportsDataIO request failed with HTTP {exc.response.status_code}"
                     ) from exc
-        raise SportsDataIOError(
-            "SportsDataIO request failed after bounded retries"
-        ) from last_error
+        raise SportsDataIOError("SportsDataIO request failed after bounded retries") from last_error
 
     def fetch_player_profiles(self) -> list[dict[str, Any]]:
         """Fetch the all-player roster/profile feed."""
@@ -145,6 +136,4 @@ def _validate_week(season: str, week: int) -> None:
     labels = {"PRE": "preseason", "REG": "regular season", "POST": "postseason"}
     minimum, maximum = bounds[season_type]
     if not minimum <= week <= maximum:
-        raise ValueError(
-            f"NFL {labels[season_type]} week must be between {minimum} and {maximum}"
-        )
+        raise ValueError(f"NFL {labels[season_type]} week must be between {minimum} and {maximum}")

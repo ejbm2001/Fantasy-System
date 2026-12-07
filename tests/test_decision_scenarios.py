@@ -70,13 +70,12 @@ def test_all_supported_scoring_modes_are_preserved_in_decision_record(scoring):
 
 def test_projection_correlation_changes_uncertainty_not_expected_edge():
     independent = compare_start_sit(compare("FLEX"), now=NOW)
-    correlated = compare_start_sit(
-        compare("FLEX", projection_correlation=0.8), now=NOW
-    )
+    correlated = compare_start_sit(compare("FLEX", projection_correlation=0.8), now=NOW)
     assert correlated["expected_point_differential"] == independent["expected_point_differential"]
     assert correlated["differential_p10"] > independent["differential_p10"]
-    assert correlated["probability_recommended_candidate_outscores_alternative"] > (
-        independent["probability_recommended_candidate_outscores_alternative"]
+    assert (
+        correlated["probability_recommended_candidate_outscores_alternative"]
+        > (independent["probability_recommended_candidate_outscores_alternative"])
     )
 
 

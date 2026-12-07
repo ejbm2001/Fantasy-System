@@ -116,9 +116,7 @@ def evaluate_persisted_player_evidence(
     ).all()
     source_rows = session.scalars(
         select(SourceRegistryRow).where(
-            SourceRegistryRow.provider_key.in_(
-                {row.provider.strip().lower() for row in rows}
-            )
+            SourceRegistryRow.provider_key.in_({row.provider.strip().lower() for row in rows})
         )
     ).all()
     enabled_sources = {row.provider_key: row for row in source_rows if row.enabled}

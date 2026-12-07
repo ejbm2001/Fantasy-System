@@ -64,17 +64,43 @@ _SUPPORTED_PLAYER_CATEGORIES = {
     EvidenceCategory.PROJECTION,
 }
 _NFL_TEAM_CODES = {
-    "ARI", "ATL", "BAL", "BUF", "CAR", "CHI", "CIN", "CLE", "DAL", "DEN",
-    "DET", "GB", "HOU", "IND", "JAX", "KC", "LAC", "LAR", "LV", "MIA",
-    "MIN", "NE", "NO", "NYG", "NYJ", "PHI", "PIT", "SEA", "SF", "TB",
-    "TEN", "WAS",
+    "ARI",
+    "ATL",
+    "BAL",
+    "BUF",
+    "CAR",
+    "CHI",
+    "CIN",
+    "CLE",
+    "DAL",
+    "DEN",
+    "DET",
+    "GB",
+    "HOU",
+    "IND",
+    "JAX",
+    "KC",
+    "LAC",
+    "LAR",
+    "LV",
+    "MIA",
+    "MIN",
+    "NE",
+    "NO",
+    "NYG",
+    "NYJ",
+    "PHI",
+    "PIT",
+    "SEA",
+    "SF",
+    "TB",
+    "TEN",
+    "WAS",
 }
 _DEPTH_CHART_ROLES = {"starter", "backup", "third_string", "rotational", "practice_squad"}
 
 
-def _normalize_claim_value(
-    category: EvidenceCategory, value: str, *, player_name: str
-) -> str:
+def _normalize_claim_value(category: EvidenceCategory, value: str, *, player_name: str) -> str:
     normalized = value.strip().lower().replace(" ", "_")
     if category == EvidenceCategory.PLAYER_IDENTITY:
         if normalized.replace("_", " ") != player_name.strip().lower():
@@ -100,9 +126,15 @@ def _normalize_claim_value(
         if (
             len(parts) == 3
             and parts[0] == TransactionState.COMPLETED.value
-            and parts[1] in {
-                "released", "waived", "signed", "promoted",
-                "elevated", "demoted", "traded",
+            and parts[1]
+            in {
+                "released",
+                "waived",
+                "signed",
+                "promoted",
+                "elevated",
+                "demoted",
+                "traded",
             }
             and (parts[2] == "none" or parts[2].upper() in _NFL_TEAM_CODES)
         ):

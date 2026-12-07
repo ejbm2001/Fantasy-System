@@ -42,12 +42,8 @@ def make_client(handler, *, sleep=lambda _: None):
         ),
     ],
 )
-def test_feed_methods_use_fixed_https_host_and_subscription_header(
-    method, args, expected_path
-):
-    client, requests = make_client(
-        lambda request: httpx.Response(200, json=[{"ok": True}])
-    )
+def test_feed_methods_use_fixed_https_host_and_subscription_header(method, args, expected_path):
+    client, requests = make_client(lambda request: httpx.Response(200, json=[{"ok": True}]))
     result = getattr(client, method)(*args)
     assert result == [{"ok": True}]
     assert requests[0].method == "GET"
@@ -74,9 +70,7 @@ def test_retries_rate_limit_then_succeeds():
 
 
 def test_provider_errors_do_not_expose_credentials_or_response_body():
-    client, _ = make_client(
-        lambda request: httpx.Response(403, text="private provider details")
-    )
+    client, _ = make_client(lambda request: httpx.Response(403, text="private provider details"))
     with pytest.raises(SportsDataIOError, match="HTTP 403") as error:
         client.fetch_player_profiles()
     assert "private provider details" not in str(error.value)

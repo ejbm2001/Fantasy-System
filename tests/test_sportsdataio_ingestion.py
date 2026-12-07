@@ -1,7 +1,6 @@
 import json
 from datetime import UTC, date, datetime
 from pathlib import Path
-
 import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
@@ -23,15 +22,18 @@ from app.services.sportsdataio_ingestion import (
 )
 
 NOW = datetime(2026, 12, 7, 12, tzinfo=UTC)
-ALL_CATEGORIES = [category.value for category in (
-    EvidenceCategory.PLAYER_IDENTITY,
-    EvidenceCategory.TEAM_ASSIGNMENT,
-    EvidenceCategory.INJURY,
-    EvidenceCategory.GAME_STATUS,
-    EvidenceCategory.TRANSACTION,
-    EvidenceCategory.DEPTH_CHART,
-    EvidenceCategory.PROJECTION,
-)]
+ALL_CATEGORIES = [
+    category.value
+    for category in (
+        EvidenceCategory.PLAYER_IDENTITY,
+        EvidenceCategory.TEAM_ASSIGNMENT,
+        EvidenceCategory.INJURY,
+        EvidenceCategory.GAME_STATUS,
+        EvidenceCategory.TRANSACTION,
+        EvidenceCategory.DEPTH_CHART,
+        EvidenceCategory.PROJECTION,
+    )
+]
 
 
 class FakeSportsDataIO:
@@ -53,13 +55,15 @@ class FakeSportsDataIO:
 
     def fetch_player_profiles(self):
         self.calls.append("profiles")
-        return [{
-            "PlayerID": 123,
-            "FirstName": "Test",
-            "LastName": "Player",
-            "Position": "WR",
-            "Team": self.profile_team,
-        }]
+        return [
+            {
+                "PlayerID": 123,
+                "FirstName": "Test",
+                "LastName": "Player",
+                "Position": "WR",
+                "Team": self.profile_team,
+            }
+        ]
 
     def fetch_player_details(self):
         self.calls.append("player_details")
@@ -69,36 +73,44 @@ class FakeSportsDataIO:
         self.calls.append(("injuries", season, week))
         if not self.include_injury:
             return []
-        return [{
-            "PlayerID": 123,
-            "InjuryID": 45,
-            "Status": "Questionable",
-        }]
+        return [
+            {
+                "PlayerID": 123,
+                "InjuryID": 45,
+                "Status": "Questionable",
+            }
+        ]
 
     def fetch_depth_charts(self):
         self.calls.append("depth")
-        return [{
-            "TeamID": 12,
-            "Offense": [{
-                "DepthChartID": 9,
-                "PlayerID": 123,
-                "DepthOrder": 1,
-                "Position": "WR",
-            }],
-            "Defense": [],
-            "SpecialTeams": [],
-        }]
+        return [
+            {
+                "TeamID": 12,
+                "Offense": [
+                    {
+                        "DepthChartID": 9,
+                        "PlayerID": 123,
+                        "DepthOrder": 1,
+                        "Position": "WR",
+                    }
+                ],
+                "Defense": [],
+                "SpecialTeams": [],
+            }
+        ]
 
     def fetch_transactions(self, transaction_date):
         self.calls.append(("transactions", transaction_date))
-        return [{
-            "PlayerID": 123,
-            "Type": "Traded",
-            "Team": "NYJ",
-            "FormerTeam": "KC",
-            "Date": "2026-12-07T10:00:00",
-            "Note": "Test Player traded",
-        }]
+        return [
+            {
+                "PlayerID": 123,
+                "Type": "Traded",
+                "Team": "NYJ",
+                "FormerTeam": "KC",
+                "Date": "2026-12-07T10:00:00",
+                "Note": "Test Player traded",
+            }
+        ]
 
     def fetch_weekly_projections(self, season, week):
         self.calls.append(("projections", season, week))
@@ -113,21 +125,25 @@ def session():
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
     with Session(engine) as db:
-        db.add(NFLPlayerRow(
-            canonical_player_id="nfl:player:test",
-            full_name="Test Player",
-            position="WR",
-            current_team="KC",
-            roster_status="active",
-            source_provider="seed",
-            source_record_id="seed-1",
-            retrieved_at=NOW,
-        ))
-        db.add(PlayerCrosswalkRow(
-            provider=SOURCE_KEY,
-            provider_player_id="123",
-            canonical_player_id="nfl:player:test",
-        ))
+        db.add(
+            NFLPlayerRow(
+                canonical_player_id="nfl:player:test",
+                full_name="Test Player",
+                position="WR",
+                current_team="KC",
+                roster_status="active",
+                source_provider="seed",
+                source_record_id="seed-1",
+                retrieved_at=NOW,
+            )
+        )
+        db.add(
+            PlayerCrosswalkRow(
+                provider=SOURCE_KEY,
+                provider_player_id="123",
+                canonical_player_id="nfl:player:test",
+            )
+        )
         register_source(
             db,
             provider_key=SOURCE_KEY,
@@ -195,9 +211,7 @@ def test_no_injury_report_is_not_mislabeled_as_healthy(session):
         transaction_date=date(2026, 12, 7),
         retrieved_at=NOW,
     )
-    injury = session.scalar(
-        select(EvidenceRow).where(EvidenceRow.category == "injury")
-    )
+    injury = session.scalar(select(EvidenceRow).where(EvidenceRow.category == "injury"))
     assert injury is not None
     assert injury.value == "not_reported"
     assert injury.state == EvidenceState.NOT_REPORTED.value
@@ -213,9 +227,7 @@ def test_not_declared_inactive_is_not_claimed_as_confirmed_active(session):
         transaction_date=date(2026, 12, 7),
         retrieved_at=NOW,
     )
-    status = session.scalar(
-        select(EvidenceRow).where(EvidenceRow.category == "game_status")
-    )
+    status = session.scalar(select(EvidenceRow).where(EvidenceRow.category == "game_status"))
     assert status is not None
     assert status.value == "not_declared_inactive"
     assert status.state == EvidenceState.NOT_DECLARED_INACTIVE.value
@@ -270,16 +282,18 @@ def test_optional_bootstrap_creates_internal_id_without_name_based_crosswalk(ses
 
 def test_bootstrap_refuses_ambiguous_existing_name_and_position(session):
     session.query(PlayerCrosswalkRow).delete()
-    session.add(NFLPlayerRow(
-        canonical_player_id="nfl:player:duplicate",
-        full_name="Test Player",
-        position="WR",
-        current_team="NYJ",
-        roster_status="unknown",
-        source_provider="other",
-        source_record_id="other-1",
-        retrieved_at=NOW,
-    ))
+    session.add(
+        NFLPlayerRow(
+            canonical_player_id="nfl:player:duplicate",
+            full_name="Test Player",
+            position="WR",
+            current_team="NYJ",
+            roster_status="unknown",
+            source_provider="other",
+            source_record_id="other-1",
+            retrieved_at=NOW,
+        )
+    )
     session.flush()
     result = ingest_sportsdataio_feeds(
         session,
@@ -315,8 +329,12 @@ def test_disabled_or_incomplete_source_registry_blocks_before_fetch(session):
     client = FakeSportsDataIO()
     with pytest.raises(PermissionError, match="not enabled"):
         ingest_sportsdataio_feeds(
-            session, client, season="2026REG", week=14,
-            transaction_date=date(2026, 12, 7), retrieved_at=NOW,
+            session,
+            client,
+            season="2026REG",
+            week=14,
+            transaction_date=date(2026, 12, 7),
+            retrieved_at=NOW,
         )
     assert client.calls == []
 
@@ -378,12 +396,7 @@ class RecordedSportsDataIO:
 
 
 def test_recorded_week_14_feed_replay_is_deterministic_and_safe(session):
-    fixture_dir = (
-        Path(__file__).parent
-        / "fixtures"
-        / "sportsdataio"
-        / "2026REG-week14"
-    )
+    fixture_dir = Path(__file__).parent / "fixtures" / "sportsdataio" / "2026REG-week14"
     client = RecordedSportsDataIO(fixture_dir)
 
     result = ingest_sportsdataio_feeds(

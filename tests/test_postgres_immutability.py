@@ -630,6 +630,7 @@ def test_postgres_concurrent_identical_evidence_ingestion_returns_one_record():
     assert count == 1
     engine.dispose()
 
+
 def test_postgres_concurrent_identical_player_crosswalks_return_one_record():
     engine = create_engine(DATABASE_URL, pool_size=4)
     provider_player_id = f"concurrent-player-{uuid4()}"
@@ -665,4 +666,3 @@ def test_postgres_concurrent_identical_player_crosswalks_return_one_record():
         )
     assert count == 1
     engine.dispose()
-

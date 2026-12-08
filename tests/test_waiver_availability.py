@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import create_engine
@@ -71,7 +71,7 @@ def make_pool(**overrides):
     return WaiverPoolSnapshot(**values)
 
 
-def evaluate(session, pool=None, **overrides):
+def evaluate(session, pool=make_pool(), **overrides):
     values = {
         "owner_id": "tenant-a",
         "provider": "yahoo",
@@ -79,7 +79,7 @@ def evaluate(session, pool=None, **overrides):
         "season": 2026,
         "add_player_id": "player-add",
         "drop_player_id": "player-drop",
-        "pool": pool or make_pool(),
+        "pool": pool,
         "now": datetime(2026, 12, 7, 12, 5, tzinfo=UTC),
     }
     values.update(overrides)

@@ -242,7 +242,6 @@ class ScenarioDecisionInput(BaseModel):
         return self
 
 
-
 def build_projection_uncertainty_scenarios(
     *,
     recommended_player_id: str,
@@ -302,6 +301,7 @@ def build_projection_uncertainty_scenarios(
         for recommended_label, recommended_probability, recommended_value in recommended
         for alternative_label, alternative_probability, alternative_value in alternative
     ]
+
 
 def _check_freshness(
     retrieved_at: datetime,

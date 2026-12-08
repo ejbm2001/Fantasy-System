@@ -65,11 +65,7 @@ def session():
 def page(*ids):
     return {
         "fantasy_content": {
-            "league": {
-                "players": {
-                    "player": [{"player_id": player_id} for player_id in ids]
-                }
-            }
+            "league": {"players": {"player": [{"player_id": player_id} for player_id in ids]}}
         }
     }
 

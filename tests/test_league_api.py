@@ -14,6 +14,8 @@ from app.db.predictions import StartSitDecisionRow, WaiverDecisionRow
 from app.db.repositories import store_league_profile
 from app.db.session import get_db_session
 from app.main import app
+from app.schemas.start_sit import StartSitDecisionCreate
+from app.schemas.waiver import WaiverDecisionCreate
 from app.services import auth
 from app.services.prediction_ledger import record_outcome, record_prediction
 
@@ -677,3 +679,14 @@ def test_waiver_add_drop_capture_is_bound_to_verified_league_and_immutable(
     )
     assert changed_replay.status_code == 422
     assert "different immutable snapshot" in changed_replay.json()["detail"]
+
+
+
+@pytest.mark.parametrize(
+    "schema",
+    [StartSitDecisionCreate, WaiverDecisionCreate],
+)
+def test_decision_write_schemas_reject_caller_supplied_owner_id(schema):
+    # Tenant ownership must come from the verified bearer identity, never request JSON.
+    with pytest.raises(Exception):
+        schema.model_validate({"owner_id": "victim"})

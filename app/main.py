@@ -27,11 +27,15 @@ from app.services.accuracy_reports import (
 )
 from app.services.auth import get_authenticated_user
 from app.services.data_integrity import INTEGRITY_POLICY_VERSION
-from app.services.decision_engine import ScoringFormat, StartSitComparisonInput, compare_start_sit
-from app.services.projection_evidence import load_verified_player_projection
 from app.services.decision_gate import GateStatus, evaluate_persisted_player_evidence
+from app.services.decision_engine import (
+    ScoringFormat,
+    StartSitComparisonInput,
+    compare_start_sit,
+)
 from app.services.oauth_state import InvalidOAuthState
 from app.services.oauth_token_vault import TokenVaultUnavailable, load_oauth_tokens
+from app.services.projection_evidence import load_verified_player_projection
 from app.services.recommendation_explanation import build_recommendation_explanation
 from app.services.roster_eligibility import (
     evaluate_lineup_eligibility,
@@ -629,7 +633,9 @@ def create_start_sit_decision(
     # The request's projected points, confidence, model version and preferred-player
     # designation are untrusted. Rebuild both projections from authorized persisted
     # evidence, then let the server choose the preferred candidate.
-    configured_scoring = profile.configuration.get("scoring_format") or profile.configuration.get("scoring", {}).get("format")
+    configured_scoring = profile.configuration.get("scoring_format") or profile.configuration.get(
+        "scoring", {}
+    ).get("format")
     if not configured_scoring:
         raise HTTPException(
             status_code=409,
@@ -774,7 +780,10 @@ def create_start_sit_decision(
                 selected_projection.player_id: selected_projection.model_dump(mode="json"),
                 alternative_projection.player_id: alternative_projection.model_dump(mode="json"),
             },
-            "scenario_analysis_status": "candidate_evidence_loaded; projection_comparison_generated; scenario_weighting_pending",
+            "scenario_analysis_status": (
+                "candidate_evidence_loaded; projection_comparison_generated; "
+                "scenario_weighting_pending"
+            ),
         }
         decision = record_start_sit_decision(
             session,

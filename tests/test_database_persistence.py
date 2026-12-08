@@ -300,6 +300,7 @@ def test_evidence_ingestion_rejects_changed_content_for_same_provider_record(ses
     with pytest.raises(ValueError, match="different content"):
         store_evidence(session, first.model_copy(update={"value": "out"}))
 
+
 def test_crosswalk_recovers_identical_concurrent_insert(session, monkeypatch):
     first = store_crosswalk(
         session, provider="yahoo", provider_player_id="race-7", canonical_player_id="nfl:7"
@@ -341,4 +342,3 @@ def test_crosswalk_rejects_racing_identity_collision(session, monkeypatch):
         store_crosswalk(
             session, provider="yahoo", provider_player_id="race-8", canonical_player_id="nfl:9"
         )
-

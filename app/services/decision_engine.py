@@ -146,9 +146,7 @@ def compare_start_sit(
     first = comparison.recommended_candidate
     second = comparison.alternative_candidate
     delta = first.projected_points - second.projected_points
-    has_uncertainty = (
-        first.standard_deviation is not None and second.standard_deviation is not None
-    )
+    has_uncertainty = first.standard_deviation is not None and second.standard_deviation is not None
     if has_uncertainty:
         variance = (
             first.standard_deviation**2

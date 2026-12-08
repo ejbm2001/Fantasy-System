@@ -54,9 +54,7 @@ def load_verified_player_projection(
         raise ValueError("unsupported scoring format") from exc
 
     crosswalks = session.scalars(
-        select(PlayerCrosswalkRow).where(
-            PlayerCrosswalkRow.canonical_player_id == canonical_id
-        )
+        select(PlayerCrosswalkRow).where(PlayerCrosswalkRow.canonical_player_id == canonical_id)
     ).all()
     expected_record_ids = {
         row.provider.strip().lower(): (
@@ -115,9 +113,7 @@ def load_verified_player_projection(
         try:
             payload = json.loads(row.value)
         except (TypeError, json.JSONDecodeError) as exc:
-            raise ValueError(
-                "projection evidence lacks structured scoring-format metadata"
-            ) from exc
+            raise ValueError("projection evidence lacks structured scoring-format metadata") from exc
         if not isinstance(payload, dict):
             raise ValueError(
                 "projection evidence lacks structured scoring-format metadata"
@@ -147,9 +143,7 @@ def load_verified_player_projection(
             or deviation <= 0
             or deviation > 40
         ):
-            raise ValueError(
-                "projection standard deviation must be finite and between 0 and 40"
-            )
+            raise ValueError("projection standard deviation must be finite and between 0 and 40")
         usable.append((row, payload))
 
     if not usable:

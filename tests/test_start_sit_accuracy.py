@@ -2,11 +2,12 @@ from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import create_engine
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
 from app.db.models import PlayerCrosswalkRow
-from app.db.predictions import StartSitDecisionOutcomeRow
+from app.db.predictions import StartSitDecisionOutcomeRow, StartSitDecisionRow
 from app.integrations.nflverse_results import WeeklyPlayerResult
 from app.services.results_scoring import score_finalized_player_week
 from app.services.start_sit_accuracy import (
@@ -238,3 +239,48 @@ def test_start_sit_outcome_rejects_scoring_before_retrieval(session):
             alternative_retrieved_at=datetime(2026, 12, 10, 12, tzinfo=UTC),
             scored_at=datetime(2026, 12, 10, 11, 59, tzinfo=UTC),
         )
+
+
+
+def test_database_rejects_duplicate_start_sit_decision_key(session):
+    first = record_start_sit_decision(session, **decision_kwargs())
+    duplicate = StartSitDecisionRow(
+        **{
+            column.key: getattr(first, column.key)
+            for column in StartSitDecisionRow.__table__.columns
+            if column.key != "id"
+        }
+    )
+    session.add(duplicate)
+    with pytest.raises(IntegrityError):
+        session.flush()
+    session.rollback()
+
+
+def test_database_rejects_duplicate_start_sit_outcome(session):
+    decision = record_start_sit_decision(session, **decision_kwargs())
+    retrieved = datetime(2026, 12, 10, 12, tzinfo=UTC)
+    first = record_start_sit_outcome(
+        session,
+        decision_id=decision.id,
+        recommended_actual_points=12,
+        alternative_actual_points=20,
+        recommended_actual_source="official-feed",
+        alternative_actual_source="official-feed",
+        recommended_source_record_id="recommended-1",
+        alternative_source_record_id="alternative-1",
+        recommended_retrieved_at=retrieved,
+        alternative_retrieved_at=retrieved,
+        scored_at=datetime(2026, 12, 10, 12, 1, tzinfo=UTC),
+    )
+    duplicate = StartSitDecisionOutcomeRow(
+        **{
+            column.key: getattr(first, column.key)
+            for column in StartSitDecisionOutcomeRow.__table__.columns
+            if column.key != "id"
+        }
+    )
+    session.add(duplicate)
+    with pytest.raises(IntegrityError):
+        session.flush()
+    session.rollback()

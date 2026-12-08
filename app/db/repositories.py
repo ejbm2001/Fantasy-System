@@ -37,9 +37,7 @@ def store_evidence(session: Session, record: EvidenceRecord) -> EvidenceRow:
     existing = session.scalar(select(EvidenceRow).where(*identity))
     if existing is not None:
         if not matches(existing):
-            raise ValueError(
-                "provider evidence identity is already stored with different content"
-            )
+            raise ValueError("provider evidence identity is already stored with different content")
         return existing
 
     row = EvidenceRow(

@@ -43,11 +43,11 @@ from app.services.roster_eligibility import (
     is_lineup_slot_configured,
     persist_authenticated_yahoo_roster,
 )
-from app.services.scenario_evidence import load_candidate_evidence_for_player
 from app.services.scenario_engine import (
     ScenarioDecisionInput,
     build_projection_uncertainty_scenarios,
 )
+from app.services.scenario_evidence import load_candidate_evidence_for_player
 from app.services.sportsdataio_api import SportsDataIOError
 from app.services.sportsdataio_ingestion import sync_sportsdataio_nfl
 from app.services.sportsdataio_registry import ensure_sportsdataio_source

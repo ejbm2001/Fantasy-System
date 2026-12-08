@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.predictions import WaiverDecisionOutcomeRow, WaiverDecisionRow
@@ -128,8 +129,24 @@ def record_waiver_decision(
         issued_at=issued_at,
         waiver_deadline_at=waiver_deadline_at,
     )
-    session.add(row)
-    session.flush()
+    try:
+        with session.begin_nested():
+            session.add(row)
+            session.flush()
+    except IntegrityError:
+        concurrent = session.scalar(
+            select(WaiverDecisionRow).where(
+                WaiverDecisionRow.owner_id == owner_id,
+                WaiverDecisionRow.decision_key == decision_key,
+            )
+        )
+        if concurrent is None:
+            raise
+        if concurrent.decision_digest != digest:
+            raise ValueError(
+                "decision key is already bound to a different immutable snapshot"
+            )
+        return concurrent
     return row
 
 

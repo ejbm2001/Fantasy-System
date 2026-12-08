@@ -10,6 +10,7 @@ from math import erf, isfinite, sqrt
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.services.kicker_gate import KickerGateInput, evaluate_kicker_gate
 from app.services.scenario_engine import ScenarioDecisionInput, analyze_scenarios
 
 MODEL_VERSION = "dna-start-sit-normal-v1"
@@ -198,3 +199,13 @@ def analyze_start_sit_scenarios(
     """Route scenario-weighted analysis through the primary decision-engine service."""
     validated = ScenarioDecisionInput.model_validate(decision)
     return analyze_scenarios(validated, now=now)
+
+
+def evaluate_kicker_candidate(
+    decision: KickerGateInput | dict,
+    *,
+    now: datetime | None = None,
+) -> dict:
+    """Route mandatory kicker pre-finalization checks through the primary engine."""
+    validated = KickerGateInput.model_validate(decision)
+    return evaluate_kicker_gate(validated, now=now)

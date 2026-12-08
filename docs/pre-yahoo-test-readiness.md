@@ -25,8 +25,8 @@ Complete and verify as much of D.N.A. as possible without Yahoo developer approv
 
 - [ ] Build adversarial tests for cross-user league reads/writes, cross-league roster access, token ownership, forged owner IDs, duplicate provider accounts, replayed OAuth state, expired state, and cross-tenant decision/outcome writes.
 - [ ] Verify every API route derives owner identity from authenticated claims; no caller-supplied owner identifier may authorize access.
-- [x] Add PostgreSQL simultaneous-request tests for identical start/sit and waiver decision capture. Two independent sessions are synchronized after their initial reads; both requests return the same immutable decision ID and exactly one database row is stored.
-- [ ] Add concurrent ingestion/idempotency and outcome-scoring tests. The simultaneous decision-capture tests do not cover concurrent evidence ingestion or outcome scoring.
+- [x] Add PostgreSQL simultaneous-request tests for identical start/sit and waiver decision capture, start/sit outcome scoring, waiver outcome recording, and duplicate evidence ingestion. The tests synchronize independent sessions after their initial reads and verify idempotent single-row results.
+- [ ] Extend concurrency coverage to player-identity crosswalks and any remaining provider/league ingestion paths.
 - [x] Add PostgreSQL transaction rollback/recovery acceptance: a unique-constraint failure rolls back the entire failed transaction, leaves no partial record, and the same connection successfully completes a later transaction.
 - [ ] Add PostgreSQL backup/restore acceptance using a disposable database and verified restore checks.
 - [x] Add database-level uniqueness regression tests for duplicate start/sit decisions, start/sit outcomes, waiver decisions, and waiver outcomes by horizon. These tests directly exercise database constraints; they do not prove simultaneous-request concurrency. Current PostgreSQL CI proves migrations and immutability triggers only; it does not prove concurrency, backup/restore, or production operations.
@@ -150,5 +150,17 @@ Passing these checks is not a production deployment and does not prove real-worl
 - Added deterministic unit regressions that force the pre-read to miss an existing row, exercise the unique-constraint recovery path, return the same row for identical evidence, and reject changed evidence.
 - Added true PostgreSQL 16 concurrent-session tests for both start/sit and waiver capture. Each test coordinates two independent sessions so both read before either inserts, then verifies both calls return the same decision ID and exactly one row exists.
 - Latest code head `038a236dc1994dfe812f8f577158a93c9b9ddc45` passed all four CI jobs in [run 47959315366](https://github.com/ejbm2001/Fantasy-System/actions/runs/47959315366). Python 3.11 and 3.12 each report **342 passed, 4 skipped, 5 warnings**; PostgreSQL 16 reports **4 passed**; migrations, Ruff lint/format and dependency audit passed.
-- Remaining concurrency gaps: duplicate evidence ingestion and concurrent outcome scoring (start/sit and waiver). Backup/restore remains untested. These are not being represented as complete.
+- Remaining concurrency gaps: player-identity crosswalk and other provider/league ingestion paths. Backup/restore remains untested. These are not being represented as complete.
 - No live Yahoo authorization/import, live NFL source verification, production deployment, or real forecast accuracy is claimed. Keep PR #6 open and draft; do not merge or deploy.
+
+
+
+## Evidence-ingestion and outcome-concurrency verification — 2026-12-08
+
+- `store_evidence` now checks the full provider-record identity scope before insert. An identical provider record returns the existing immutable row; a changed value/state/source/payload under the same identity is rejected instead of being silently overwritten.
+- Evidence ingestion uses a nested transaction/savepoint. If two requests race to insert the same provider record, the unique-constraint loser reloads and returns the matching winner without invalidating the outer transaction.
+- Added unit tests for same-record replay with a later retrieval timestamp (the first stored timestamp is retained) and for rejecting changed content.
+- Added PostgreSQL 16 simultaneous-session tests for duplicate evidence ingestion and waiver outcome recording. Along with existing PostgreSQL tests, the suite now covers concurrent start/sit capture, waiver capture, start/sit outcome scoring, waiver outcome recording, evidence ingestion, transaction rollback/recovery, and immutable proof triggers.
+- Exact branch head `5c9c0747124844516206ff46d2585bd552cad25b` passed all four CI jobs in [run 47960837390](https://github.com/ejbm2001/Fantasy-System/actions/runs/47960837390). Python 3.11 and 3.12 each report **346 passed, 7 skipped, 5 warnings**; PostgreSQL 16 reports **7 passed**; Ruff lint/format, migrations, and dependency audit passed.
+- Remaining database-operations gaps include concurrent player-identity crosswalk and remaining provider/league ingestion paths, plus PostgreSQL backup/restore validation. These are still open.
+- No Yahoo live authorization/import, live NFL source verification, complete end-to-end recommendation generation, production deployment, or real forecast accuracy is claimed. PR #6 remains open and draft; do not merge or deploy.

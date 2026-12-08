@@ -241,3 +241,20 @@ Passing these checks is not a production deployment and does not prove real-worl
 - Thresholds are explicit heuristics and are labeled uncalibrated; this gate verifies evidence and surfaces risk but does not itself project kicker fantasy points.
 - Exact code head `a47862ecda15278302bd94c7297e25d9daabad6a` passed all four CI jobs in [run 47967004323](https://github.com/ejbm2001/Fantasy-System/actions/runs/47967004323). Python 3.11 and 3.12 each report **381 passed, 8 skipped, 5 warnings**; PostgreSQL acceptance reports **8 passed**; backup/restore, migrations, Ruff lint/format and dependency audit passed.
 - Remaining limitation: the kicker gate is service-level and not yet wired into a live kicker-ranking API/orchestrator. No live stadium-weather, injury/practice, personnel or opponent-defense provider has been connected to populate it.
+
+
+## Latest verified acceptance checkpoint — 2026-12-08
+
+- Exact tested code head before documentation refresh: `4ee856144412cb8a9d05794de3c7697ac8ad01ee`.
+- GitHub Actions run [47967173500](https://github.com/ejbm2001/Fantasy-System/actions/runs/47967173500) passed on that exact head: 381 passed and 8 skipped on Python 3.11; 381 passed and 8 skipped on Python 3.12. Ruff lint/format passed and dependency audit found no known vulnerabilities.
+- PostgreSQL 16 acceptance job passed 8 tests, including migrations through revision `0010_league_roster_eligibility`, immutable proof-trigger verification and backup/restore parity for migration version, six proof-table row counts and six immutable triggers.
+- The run verifies the branch's code and CI workflow; it does not certify live Yahoo access, live NFL evidence, complete recommendation generation, production security, deployment or real-world prediction accuracy.
+- The local test procedure is now documented in [pre-yahoo-test-runbook.md](pre-yahoo-test-runbook.md).
+
+### Current test-start boundary
+
+**Ready now:** run the automated acceptance suite locally; exercise synthetic fixtures and regression tests; test the local API health and inspect its OpenAPI contract; continue offline security, league-isolation, evidence-gate and persistence testing.
+
+**Not yet ready:** treat the system as a live fantasy decision product or use it to make real Yahoo league recommendations. Yahoo profiles remain partial until live settings are reconciled; live NFL/provider feeds are not activated; the start/sit and waiver endpoints capture proof of supplied proposals rather than independently generating complete optimized recommendations; D/ST and full all-position pipelines still need end-to-end completion; real outcomes and calibration require independently verified game results.
+
+Do not remove these boundaries merely because CI is green. Keep PR #6 in draft and do not merge or deploy.

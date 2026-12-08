@@ -15,7 +15,12 @@ from app.services.decision_gate import (
     evaluate_persisted_player_evidence,
     evaluate_persisted_team_evidence,
 )
-from app.services.integrity_firewall import EvidenceCategory, EvidenceRecord, EvidenceState
+from app.services.integrity_firewall import (
+    EvidenceCategory,
+    EvidenceRecord,
+    EvidenceState,
+    evidence_is_current,
+)
 from app.services.scenario_engine import (
     AvailabilityEvidence,
     CandidateEvidence,
@@ -58,21 +63,24 @@ def _load_typed_record(
         source = enabled_sources.get(row.provider.strip().lower())
         authorized = source is not None and category.value in source.supported_categories
         retrieved_at = _as_utc(row.retrieved_at)
-        records.append(
-            EvidenceRecord(
-                entity_type=row.entity_type,
-                entity_id=row.entity_id,
-                category=category,
-                value=row.value,
-                provider=row.provider,
-                provider_record_id=row.provider_record_id,
-                state=row.state if authorized else EvidenceState.UNKNOWN,
-                retrieved_at=retrieved_at,
-                source_url=row.source_url,
-                payload_sha256=row.payload_sha256,
-            )
+        record = EvidenceRecord(
+            entity_type=row.entity_type,
+            entity_id=row.entity_id,
+            category=category,
+            value=row.value,
+            provider=row.provider,
+            provider_record_id=row.provider_record_id,
+            state=row.state if authorized else EvidenceState.UNKNOWN,
+            retrieved_at=retrieved_at,
+            source_url=row.source_url,
+            payload_sha256=row.payload_sha256,
         )
-        if authorized and row.state == EvidenceState.VERIFIED.value:
+        records.append(record)
+        if (
+            authorized
+            and row.state == EvidenceState.VERIFIED.value
+            and evidence_is_current(record, now=now)
+        ):
             authorized_rows.append(row)
 
     gate = evaluate_decision_safety(

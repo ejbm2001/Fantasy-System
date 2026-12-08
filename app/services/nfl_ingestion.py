@@ -16,7 +16,6 @@ from sqlalchemy.orm import Session
 
 from app.db.models import EvidenceRow, NFLPlayerRow, SourceRegistryRow
 from app.db.repositories import store_conflict, store_evidence
-from app.services.scenario_engine import AvailabilityEvidence, OpponentWeaknessEvidence, PlayerUsageEvidence
 from app.services.integrity_firewall import (
     DEFAULT_FRESHNESS,
     AvailabilityState,
@@ -455,4 +454,3 @@ def ingest_nfl_team_claim(
                 ),
             )
     return stored
-

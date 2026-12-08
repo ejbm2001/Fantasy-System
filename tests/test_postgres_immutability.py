@@ -1,12 +1,18 @@
 """PostgreSQL-specific acceptance tests for immutable prediction proof tables."""
 
 import os
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import MetaData, create_engine, delete, text, update
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm import Session
+
+from app.services.start_sit_accuracy import record_start_sit_decision
+from app.services.waiver_accuracy import record_waiver_decision
 
 DATABASE_URL = os.getenv("DNA_POSTGRES_TEST_URL")
 pytestmark = pytest.mark.skipif(
@@ -259,3 +265,131 @@ def test_postgres_unique_violation_rolls_back_and_connection_recovers():
             assert count_after_recovery == 1
 
     engine.dispose()
+
+
+def _session_with_barrier_after_first_read(engine, barrier):
+    session = Session(engine)
+    original_scalar = session.scalar
+    first_read = True
+
+    def synchronized_scalar(statement, *args, **kwargs):
+        nonlocal first_read
+        result = original_scalar(statement, *args, **kwargs)
+        if first_read:
+            first_read = False
+            barrier.wait(timeout=10)
+        return result
+
+    session.scalar = synchronized_scalar
+    return session
+
+
+def test_postgres_concurrent_identical_start_sit_captures_return_one_decision():
+    engine = create_engine(DATABASE_URL, pool_size=4)
+    now = datetime.now(UTC)
+    decision_key = f"concurrent-start-sit-{uuid4()}"
+    barrier = Barrier(2)
+    kwargs = {
+        "owner_id": "postgres-concurrency-owner",
+        "decision_key": decision_key,
+        "league_id": "postgres-concurrency-league",
+        "league_configuration_hash": "1" * 64,
+        "league_truth_verified": True,
+        "season": 2026,
+        "week": 14,
+        "lineup_slot": "FLEX",
+        "scoring_format": "ppr",
+        "recommended_player_id": "nfl:concurrent-player-a",
+        "alternative_player_id": "nfl:concurrent-player-b",
+        "recommended_projected_points": 16.5,
+        "alternative_projected_points": 14.2,
+        "recommended_eligibility_verified": True,
+        "alternative_eligibility_verified": True,
+        "model_version": "postgres-concurrency-test",
+        "roster_snapshot": {"eligible_players": ["nfl:concurrent-player-a", "nfl:concurrent-player-b"]},
+        "evidence_snapshot": {"availability": "verified"},
+        "issued_at": now,
+        "lock_at": now + timedelta(hours=1),
+        "recommended_kickoff_at": now + timedelta(hours=2),
+        "alternative_kickoff_at": now + timedelta(hours=3),
+        "now": now,
+    }
+
+    def capture(_):
+        with _session_with_barrier_after_first_read(engine, barrier) as session:
+            try:
+                decision = record_start_sit_decision(session, **kwargs)
+                session.commit()
+                return decision.id
+            except Exception:
+                session.rollback()
+                raise
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        decision_ids = list(executor.map(capture, range(2)))
+
+    assert decision_ids[0] == decision_ids[1]
+    with engine.connect() as connection:
+        count = connection.scalar(
+            text(
+                "SELECT count(*) FROM start_sit_decisions "
+                "WHERE owner_id = :owner AND decision_key = :key"
+            ),
+            {"owner": kwargs["owner_id"], "key": decision_key},
+        )
+    assert count == 1
+    engine.dispose()
+
+
+def test_postgres_concurrent_identical_waiver_captures_return_one_decision():
+    engine = create_engine(DATABASE_URL, pool_size=4)
+    now = datetime.now(UTC)
+    decision_key = f"concurrent-waiver-{uuid4()}"
+    barrier = Barrier(2)
+    kwargs = {
+        "owner_id": "postgres-concurrency-owner",
+        "decision_key": decision_key,
+        "league_id": "postgres-concurrency-league",
+        "league_configuration_hash": "2" * 64,
+        "season": 2026,
+        "week": 14,
+        "add_player_id": "nfl:concurrent-add",
+        "drop_player_id": "nfl:concurrent-drop",
+        "waiver_priority": 1,
+        "move_intent": "temporary",
+        "short_term_weeks": 2,
+        "model_version": "postgres-concurrency-test",
+        "add_projected_points": 15.5,
+        "drop_projected_points": 8.0,
+        "roster_snapshot": {"bench": ["nfl:concurrent-drop"]},
+        "evidence_snapshot": {"role": "verified"},
+        "issued_at": now,
+        "waiver_deadline_at": now + timedelta(hours=1),
+        "now": now,
+    }
+
+    def capture(_):
+        with _session_with_barrier_after_first_read(engine, barrier) as session:
+            try:
+                decision = record_waiver_decision(session, **kwargs)
+                session.commit()
+                return decision.id
+            except Exception:
+                session.rollback()
+                raise
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        decision_ids = list(executor.map(capture, range(2)))
+
+    assert decision_ids[0] == decision_ids[1]
+    with engine.connect() as connection:
+        count = connection.scalar(
+            text(
+                "SELECT count(*) FROM waiver_decisions "
+                "WHERE owner_id = :owner AND decision_key = :key"
+            ),
+            {"owner": kwargs["owner_id"], "key": decision_key},
+        )
+    assert count == 1
+    engine.dispose()
+

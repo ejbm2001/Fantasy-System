@@ -334,6 +334,7 @@ def test_kicker_recommendation_requires_quarterback_ol_weapons_and_opponent_cont
     assert report["decision_status"] == "incomplete_evidence"
     assert "offensive_line_availability" in report["coverage"]["missing_categories"]
 
+
 @pytest.mark.parametrize(
     "missing_category",
     [

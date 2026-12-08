@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from app.services.decision_engine import analyze_start_sit_scenarios
 from app.services.scenario_engine import (
     MODEL_VERSION,
     AvailabilityEvidence,
@@ -235,3 +236,11 @@ def test_out_player_cannot_be_used_as_a_start_sit_candidate():
                 candidate_evidence("player-b", "KC"),
             ]
         )
+
+def test_primary_decision_engine_exposes_scenario_weighted_analysis():
+    result = analyze_start_sit_scenarios(decision().model_dump(mode="python"), now=NOW)
+
+    assert result["decision_type"] == "scenario_weighted_start_sit"
+    assert result["preferred_player_id"] == "player-a"
+    assert result["team_win_probability"] == 0.65
+

@@ -490,6 +490,22 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
         ]
         == "canonical-player-a"
     )
+    scenario_result = stored.evidence_snapshot["scenario_analysis"]
+    assert scenario_result["decision_type"] == "scenario_weighted_start_sit"
+    assert scenario_result["preferred_player_id"] == "canonical-player-a"
+    assert scenario_result["expected_recommended_points"] == 18.5
+    assert scenario_result["expected_alternative_points"] == 15.0
+    assert scenario_result["team_win_probability"] is None
+    assert (
+        stored.evidence_snapshot["scenario_analysis_status"]
+        == "projection_uncertainty_scenarios_generated_uncalibrated"
+    )
+    assert (
+        stored.evidence_snapshot["scenario_generation_assumptions"][
+            "candidate_outcomes_assumed_independent"
+        ]
+        is True
+    )
     assert stored.roster_snapshot["source"] == "authenticated_yahoo_roster"
     assert stored.evidence_snapshot["roster_eligibility"]["canonical-player-a"]["status"] == "allow"
     assert "injury" not in stored.evidence_snapshot

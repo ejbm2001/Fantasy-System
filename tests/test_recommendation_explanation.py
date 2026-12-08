@@ -162,3 +162,29 @@ def test_recommendation_requires_at_least_one_evidence_backed_advantage():
             item["impact"] = "neutral"
     with pytest.raises(ValueError, match="at least one evidence-backed advantage"):
         RecommendationExplanationInput.model_validate(raw)
+
+
+def test_kicker_weather_is_mandatory_even_when_weather_relevance_is_disabled():
+    raw = explanation_payload()
+    raw["recommendation_type"] = "kicker"
+    raw["weather_relevant"] = False
+    raw["evidence"] = [
+        item for item in raw["evidence"] if item["category"] != "weather"
+    ]
+    for category in ("kicker_health", "scoring_environment", "special_teams_context"):
+        raw["evidence"].append(
+            {
+                "category": category,
+                "finding": f"Evidence finding for {category}.",
+                "impact": "advantage" if category == "kicker_health" else "neutral",
+                "status": "verified",
+                "source": f"test-source:{category}",
+                "retrieved_at": datetime.now(UTC).isoformat(),
+            }
+        )
+
+    report = build_recommendation_explanation(RecommendationExplanationInput.model_validate(raw))
+
+    assert report["decision_status"] == "incomplete_evidence"
+    assert "weather" in report["coverage"]["required_categories"]
+    assert "weather" in report["coverage"]["missing_categories"]

@@ -26,7 +26,8 @@ Complete and verify as much of D.N.A. as possible without Yahoo developer approv
 - [ ] Build adversarial tests for cross-user league reads/writes, cross-league roster access, token ownership, forged owner IDs, duplicate provider accounts, replayed OAuth state, expired state, and cross-tenant decision/outcome writes.
 - [ ] Verify every API route derives owner identity from authenticated claims; no caller-supplied owner identifier may authorize access.
 - [ ] Add concurrent request tests for duplicate ingestion, idempotency, decision capture, and outcome scoring.
-- [ ] Add PostgreSQL rollback/recovery and backup/restore acceptance.
+- [x] Add PostgreSQL transaction rollback/recovery acceptance: a unique-constraint failure rolls back the entire failed transaction, leaves no partial record, and the same connection successfully completes a later transaction.
+- [ ] Add PostgreSQL backup/restore acceptance using a disposable database and verified restore checks.
 - [x] Add database-level uniqueness regression tests for duplicate start/sit decisions, start/sit outcomes, waiver decisions, and waiver outcomes by horizon. These tests directly exercise database constraints; they do not prove simultaneous-request concurrency. Current PostgreSQL CI proves migrations and immutability triggers only; it does not prove concurrency, backup/restore, or production operations.
 - [ ] Document production secret management, key rotation/recovery, rate limiting, audit logging, and authorization review as release blockers.
 
@@ -130,3 +131,12 @@ Passing these checks is not a production deployment and does not prove real-worl
 - The synthetic scenario suite and evidence gate remain offline fixtures only. They are not live NFL facts, real forecast accuracy, or proof that the system independently generates all player probabilities.
 - Still open: true simultaneous-request concurrency/idempotency tests; PostgreSQL transaction rollback/recovery and backup/restore acceptance; full end-to-end recommendation generation from current verified NFL sources; more complete injury/usage/opponent weakness/waiver acquisition/DST/kicker decision pipelines; pre-kickoff forecast capture and real-outcome scoring/calibration.
 - Yahoo authorization and live Yahoo league import remain pending. No live provider data test, merge, deployment, or production operation is claimed. PR #6 remains open and draft.
+
+
+
+## PostgreSQL rollback verification — 2026-12-08
+
+- Added `test_postgres_unique_violation_rolls_back_and_connection_recovers` to `tests/test_postgres_immutability.py`.
+- The test runs against the dedicated PostgreSQL 16 CI service, creates a duplicate owner/prediction-key violation, rolls back, verifies no partial row remains, and then inserts the same logical record successfully on the same connection.
+- Exact branch head `d4e49ecc56e7d6bdad7aa1bd0d607bf9e26ce3bb` passed all four CI jobs in [run 47958123143](https://github.com/ejbm2001/Fantasy-System/actions/runs/47958123143). Both Python versions passed tests, migrations, Ruff lint and formatting; dependency audit and PostgreSQL acceptance passed.
+- This verifies transaction rollback/recovery only. Backup/restore and concurrent-request race behavior remain open.

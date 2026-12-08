@@ -328,4 +328,3 @@ def test_waiver_outcome_rejects_racing_changed_evidence(session, monkeypatch):
             session,
             **{**outcome_kwargs, "add_actual_points": 99.0},
         )
-

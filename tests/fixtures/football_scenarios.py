@@ -155,4 +155,3 @@ def explanation_payload(recommendation_type: str, *, overrides: dict | None = No
         "waiver_candidates_reviewed": True,
         "waiver_activity_reviewed": True,
     }
-}

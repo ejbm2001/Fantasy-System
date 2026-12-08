@@ -111,6 +111,8 @@ def seed_player_decision_evidence(session: Session, player_ids: list[str]) -> No
     retrieved_at = datetime.now(UTC)
     for player_id in player_ids:
         for index, category in enumerate(categories):
+            if category == "opponent_defense":
+                continue
             if category == "player_usage":
                 value = json.dumps(
                     {

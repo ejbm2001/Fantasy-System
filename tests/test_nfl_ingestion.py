@@ -204,6 +204,7 @@ def test_provider_record_id_reuse_with_changed_content_is_rejected(session):
     with pytest.raises(ValueError, match="reused with different"):
         ingest_nfl_claim(session, source_key="trusted-feed", claim=changed, now=NOW)
 
+
 def test_structured_usage_and_availability_claims_are_normalized_and_persisted(session):
     add_source(
         session,

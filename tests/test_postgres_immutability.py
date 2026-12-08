@@ -2,8 +2,8 @@
 
 import os
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
 from datetime import UTC, datetime, timedelta
+from threading import Barrier
 from uuid import uuid4
 
 import pytest
@@ -306,7 +306,9 @@ def test_postgres_concurrent_identical_start_sit_captures_return_one_decision():
         "recommended_eligibility_verified": True,
         "alternative_eligibility_verified": True,
         "model_version": "postgres-concurrency-test",
-        "roster_snapshot": {"eligible_players": ["nfl:concurrent-player-a", "nfl:concurrent-player-b"]},
+        "roster_snapshot": {
+            "eligible_players": ["nfl:concurrent-player-a", "nfl:concurrent-player-b"]
+        },
         "evidence_snapshot": {"availability": "verified"},
         "issued_at": now,
         "lock_at": now + timedelta(hours=1),
@@ -392,4 +394,3 @@ def test_postgres_concurrent_identical_waiver_captures_return_one_decision():
         )
     assert count == 1
     engine.dispose()
-

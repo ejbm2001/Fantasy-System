@@ -113,11 +113,10 @@ def load_verified_player_projection(
         try:
             payload = json.loads(row.value)
         except (TypeError, json.JSONDecodeError) as exc:
-            raise ValueError("projection evidence lacks structured scoring-format metadata") from exc
+            message = "projection evidence lacks structured scoring-format metadata"
+            raise ValueError(message) from exc
         if not isinstance(payload, dict):
-            raise ValueError(
-                "projection evidence lacks structured scoring-format metadata"
-            )
+            raise ValueError("projection evidence lacks structured scoring-format metadata")
         if payload.get("player_id") != canonical_id:
             raise ValueError("projection evidence player identity does not match its record")
         if payload.get("season") != season:

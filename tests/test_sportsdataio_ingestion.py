@@ -437,7 +437,11 @@ def test_recorded_week_14_feed_replay_is_deterministic_and_safe(session):
     assert by_category["game_status"].value == "inactive"
     assert by_category["transaction"].value == "completed:traded:NYJ"
     assert by_category["depth_chart"].value == "starter"
-    assert by_category["projection"].value == "15.2"
+    projection = json.loads(by_category["projection"].value)
+    assert projection["player_id"] == "nfl:player:test"
+    assert projection["projected_points"] == 15.2
+    assert projection["scoring_format"] == "ppr"
+    assert projection["standard_deviation"] == 5.0
     assert all(len(row.payload_sha256) == 64 for row in rows)
     assert result["status"] == "ingested"
     assert result["unmapped_count"] == 0

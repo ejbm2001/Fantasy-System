@@ -369,9 +369,7 @@ def test_each_kicker_context_category_is_mandatory(missing_category):
                 "retrieved_at": datetime.now(UTC).isoformat(),
             }
         )
-    raw["evidence"] = [
-        item for item in raw["evidence"] if item["category"] != missing_category
-    ]
+    raw["evidence"] = [item for item in raw["evidence"] if item["category"] != missing_category]
 
     report = build_recommendation_explanation(RecommendationExplanationInput.model_validate(raw))
 

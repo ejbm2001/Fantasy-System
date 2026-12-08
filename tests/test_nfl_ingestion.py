@@ -402,6 +402,4 @@ def test_scenario_evidence_loader_blocks_missing_usage_or_opponent_data(session)
     )
 
     with pytest.raises(ValueError, match="opponent_defense"):
-        load_candidate_evidence(
-            session, player_id="nfl:player:1", opponent_team="BUF", now=NOW
-        )
+        load_candidate_evidence(session, player_id="nfl:player:1", opponent_team="BUF", now=NOW)

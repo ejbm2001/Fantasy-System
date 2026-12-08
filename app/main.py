@@ -27,6 +27,8 @@ from app.services.accuracy_reports import (
 )
 from app.services.auth import get_authenticated_user
 from app.services.data_integrity import INTEGRITY_POLICY_VERSION
+from app.services.decision_engine import ScoringFormat, StartSitComparisonInput, compare_start_sit
+from app.services.projection_evidence import load_verified_player_projection
 from app.services.decision_gate import GateStatus, evaluate_persisted_player_evidence
 from app.services.oauth_state import InvalidOAuthState
 from app.services.oauth_token_vault import TokenVaultUnavailable, load_oauth_tokens
@@ -623,9 +625,124 @@ def create_start_sit_decision(
                 "stale_categories": explanation_report["coverage"]["stale_categories"],
             },
         )
+
+    # The request's projected points, confidence, model version and preferred-player
+    # designation are untrusted. Rebuild both projections from authorized persisted
+    # evidence, then let the server choose the preferred candidate.
+    configured_scoring = profile.configuration.get("scoring_format")
+    if not configured_scoring:
+        raise HTTPException(
+            status_code=409,
+            detail="League scoring format has not been authoritatively reconciled",
+        )
+    try:
+        scoring_format = ScoringFormat(str(configured_scoring).lower())
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail="League scoring format is unsupported or requires custom-scoring review",
+        ) from exc
+    if payload.scoring_format.lower() != scoring_format.value:
+        raise HTTPException(
+            status_code=409,
+            detail="Request scoring format does not match verified league settings",
+        )
+
+    checked_at = datetime.now(UTC)
+    try:
+        candidate_a = load_verified_player_projection(
+            session,
+            player_id=payload.recommended_player_id,
+            season=payload.season,
+            week=payload.week,
+            season_type=payload.season_type,
+            scoring_format=scoring_format,
+            now=checked_at,
+        )
+        candidate_b = load_verified_player_projection(
+            session,
+            player_id=payload.alternative_player_id,
+            season=payload.season,
+            week=payload.week,
+            season_type=payload.season_type,
+            scoring_format=scoring_format,
+            now=checked_at,
+        )
+        league_retrieved_at = profile.retrieved_at
+        if league_retrieved_at.tzinfo is None or league_retrieved_at.utcoffset() is None:
+            league_retrieved_at = league_retrieved_at.replace(tzinfo=UTC)
+        comparison = compare_start_sit(
+            StartSitComparisonInput(
+                league_id=profile.provider_league_id,
+                league_configuration_hash=profile.configuration_hash,
+                league_truth_verified=True,
+                league_truth_retrieved_at=league_retrieved_at,
+                scoring_format=scoring_format,
+                lineup_slot=payload.lineup_slot,
+                recommended_candidate=candidate_a,
+                alternative_candidate=candidate_b,
+                recommended_eligibility_verified=True,
+                alternative_eligibility_verified=True,
+                decision_gate_passed=all(
+                    result.status == GateStatus.ALLOW for result in safety_results.values()
+                ),
+                lock_at=payload.lock_at,
+                recommended_kickoff_at=payload.recommended_kickoff_at,
+                alternative_kickoff_at=payload.alternative_kickoff_at,
+            ),
+            now=checked_at,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "message": "Server-side projection comparison could not safely run",
+                "reason": str(exc),
+            },
+        ) from exc
+
+    preferred_id = comparison["preferred_player_id"]
+    if preferred_id is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Candidates have equal projected value; no automatic preference was selected",
+        )
+    if preferred_id == payload.recommended_player_id:
+        selected_projection, alternative_projection = candidate_a, candidate_b
+        selected_kickoff, alternative_kickoff = (
+            payload.recommended_kickoff_at,
+            payload.alternative_kickoff_at,
+        )
+    else:
+        selected_projection, alternative_projection = candidate_b, candidate_a
+        selected_kickoff, alternative_kickoff = (
+            payload.alternative_kickoff_at,
+            payload.recommended_kickoff_at,
+        )
+
     try:
         decision_payload = payload.model_dump(
             exclude={"provider", "explanation", "evidence_snapshot"}
+        )
+        decision_payload.update(
+            {
+                "recommended_player_id": selected_projection.player_id,
+                "alternative_player_id": alternative_projection.player_id,
+                "recommended_projected_points": selected_projection.projected_points,
+                "alternative_projected_points": alternative_projection.projected_points,
+                "recommended_eligibility_verified": True,
+                "alternative_eligibility_verified": True,
+                "recommended_position": eligibility_results[selected_projection.player_id][
+                    "verified_position"
+                ],
+                "alternative_position": eligibility_results[alternative_projection.player_id][
+                    "verified_position"
+                ],
+                "recommended_kickoff_at": selected_kickoff,
+                "alternative_kickoff_at": alternative_kickoff,
+                "confidence": None,
+                "model_version": comparison["model_version"],
+            }
         )
         decision_payload["roster_snapshot"] = {
             "source": "authenticated_yahoo_roster",
@@ -652,12 +769,17 @@ def create_start_sit_decision(
                 player_id: result.model_dump(mode="json")
                 for player_id, result in scenario_evidence.items()
             },
-            "scenario_analysis_status": "evidence_ready_probability_generation_not_yet_wired",
+            "server_generated_projection_comparison": comparison,
+            "projection_evidence": {
+                selected_projection.player_id: selected_projection.model_dump(mode="json"),
+                alternative_projection.player_id: alternative_projection.model_dump(mode="json"),
+            },
+            "scenario_analysis_status": "verified_evidence_loaded_and_projection_comparison_generated",
         }
         decision = record_start_sit_decision(
             session,
             owner_id=user.user_id,
-            issued_at=datetime.now(UTC),
+            issued_at=checked_at,
             league_truth_verified=True,
             **decision_payload,
         )

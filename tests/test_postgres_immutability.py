@@ -202,3 +202,61 @@ def test_postgres_migrations_install_working_immutability_triggers():
             transaction.rollback()
 
     engine.dispose()
+
+
+def test_postgres_unique_violation_rolls_back_and_connection_recovers():
+    engine = create_engine(DATABASE_URL)
+    metadata = MetaData()
+    metadata.reflect(bind=engine, only=["prediction_records"])
+    table = metadata.tables["prediction_records"]
+    now = datetime.now(UTC)
+    first = {
+        "id": str(uuid4()),
+        "owner_id": "postgres-rollback-owner",
+        "prediction_key": "rollback-recovery-key",
+        "season": 2026,
+        "week": 14,
+        "season_type": "REG",
+        "subject_type": "player",
+        "subject_id": "nfl:rollback-test-player",
+        "prediction_type": "projection",
+        "scoring_format": "ppr",
+        "predicted_value": 12.5,
+        "model_version": "postgres-rollback-test",
+        "evidence_snapshot": {},
+        "prediction_digest": "f" * 64,
+        "issued_at": now,
+        "lock_at": now + timedelta(hours=1),
+        "kickoff_at": now + timedelta(hours=2),
+    }
+    duplicate = {**first, "id": str(uuid4())}
+
+    with engine.connect() as connection:
+        transaction = connection.begin()
+        connection.execute(table.insert().values(**first))
+        with pytest.raises(DBAPIError):
+            connection.execute(table.insert().values(**duplicate))
+        transaction.rollback()
+
+        with connection.begin():
+            count_after_rollback = connection.scalar(
+                text(
+                    "SELECT count(*) FROM prediction_records "
+                    "WHERE owner_id = :owner AND prediction_key = :key"
+                ),
+                {"owner": first["owner_id"], "key": first["prediction_key"]},
+            )
+            assert count_after_rollback == 0
+
+            connection.execute(table.insert().values(**first))
+            count_after_recovery = connection.scalar(
+                text(
+                    "SELECT count(*) FROM prediction_records "
+                    "WHERE owner_id = :owner AND prediction_key = :key"
+                ),
+                {"owner": first["owner_id"], "key": first["prediction_key"]},
+            )
+            assert count_after_recovery == 1
+
+    engine.dispose()
+

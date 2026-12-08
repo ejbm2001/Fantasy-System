@@ -17,6 +17,7 @@ from app.services.start_sit_accuracy import (
 )
 
 @pytest.fixture
+
 def session():
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)

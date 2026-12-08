@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime, timedelta
 
 import jwt
@@ -92,6 +93,10 @@ def seed_player_decision_evidence(session: Session, player_ids: list[str]) -> No
         "transaction",
         "depth_chart",
         "projection",
+        "player_usage",
+        "availability",
+        "opponent",
+        "opponent_defense",
     ]
     session.add(
         SourceRegistryRow(
@@ -106,18 +111,68 @@ def seed_player_decision_evidence(session: Session, player_ids: list[str]) -> No
     retrieved_at = datetime.now(UTC)
     for player_id in player_ids:
         for index, category in enumerate(categories):
+            if category == "player_usage":
+                value = json.dumps(
+                    {
+                        "snap_share": 0.82,
+                        "route_participation": 0.91,
+                        "target_share": 0.24,
+                        "carries_per_game": 3.5,
+                        "red_zone_touches_per_game": 1.2,
+                        "role": "starter",
+                        "confidence": 0.9,
+                    }
+                )
+            elif category == "availability":
+                value = json.dumps(
+                    {
+                        "player_status": "active",
+                        "quarterback_availability": 0.95,
+                        "offensive_line_availability": 0.88,
+                        "key_weapon_availability": 0.9,
+                        "opponent_front_seven_availability": 0.86,
+                        "opponent_secondary_availability": 0.92,
+                        "confidence": 0.9,
+                    }
+                )
+            elif category == "opponent":
+                value = "BUF"
+            else:
+                value = f"{player_id}:{category}"
             session.add(
                 EvidenceRow(
                     entity_type="player",
                     entity_id=player_id,
                     category=category,
-                    value=f"{player_id}:{category}",
+                    value=value,
                     provider="trusted-test-feed",
                     provider_record_id=f"{player_id}:{index}",
                     state="verified",
                     retrieved_at=retrieved_at,
                 )
             )
+    session.add(
+        EvidenceRow(
+            entity_type="team",
+            entity_id="BUF",
+            category="opponent_defense",
+            value=json.dumps(
+                {
+                    "pressure_rate": 0.28,
+                    "sack_rate": 0.075,
+                    "rush_yards_allowed_per_carry": 4.5,
+                    "te_yards_allowed_per_route": 1.35,
+                    "explosive_pass_rate_allowed": 0.12,
+                    "red_zone_td_rate_allowed": 0.58,
+                    "confidence": 0.9,
+                }
+            ),
+            provider="trusted-test-feed",
+            provider_record_id="BUF:opponent-defense",
+            state="verified",
+            retrieved_at=retrieved_at,
+        )
+    )
     session.flush()
 
 
@@ -363,7 +418,7 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
     )
     missing_evidence = client.post("/v1/decisions/start-sit", json=payload, headers=headers)
     assert missing_evidence.status_code == 409
-    assert "Decision Safety Gate" in missing_evidence.json()["detail"]["message"]
+    assert "Scenario evidence gate" in missing_evidence.json()["detail"]["message"]
     seed_player_decision_evidence(
         database_session,
         ["canonical-player-a", "canonical-player-b"],
@@ -389,6 +444,10 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
     assert stored.roster_snapshot["source"] == "authenticated_yahoo_roster"
     assert stored.evidence_snapshot["roster_eligibility"]["canonical-player-a"]["status"] == "allow"
     assert stored.evidence_snapshot["recommendation_explanation"]["advantages"]
+    assert set(stored.evidence_snapshot["scenario_evidence"]) == {
+        "canonical-player-a",
+        "canonical-player-b",
+    }
     assert all(
         result["status"] == "allow"
         for result in stored.evidence_snapshot["decision_safety_gate"].values()

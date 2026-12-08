@@ -5,6 +5,7 @@ This module normalizes and persists claims; it does not independently authentica
 provider's truthfulness or fetch data from an external API.
 """
 
+import json
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 
@@ -15,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import EvidenceRow, NFLPlayerRow, SourceRegistryRow
 from app.db.repositories import store_conflict, store_evidence
+from app.services.scenario_engine import AvailabilityEvidence, OpponentWeaknessEvidence, PlayerUsageEvidence
 from app.services.integrity_firewall import (
     DEFAULT_FRESHNESS,
     AvailabilityState,
@@ -62,6 +64,8 @@ _SUPPORTED_PLAYER_CATEGORIES = {
     EvidenceCategory.TRANSACTION,
     EvidenceCategory.DEPTH_CHART,
     EvidenceCategory.PROJECTION,
+    EvidenceCategory.PLAYER_USAGE,
+    EvidenceCategory.AVAILABILITY,
 }
 _NFL_TEAM_CODES = {
     "ARI",
@@ -155,6 +159,47 @@ def _normalize_claim_value(category: EvidenceCategory, value: str, *, player_nam
     raise ValueError("unsupported player evidence category")
 
 
+
+
+def _normalize_structured_player_value(
+    category: EvidenceCategory,
+    value: str,
+    *,
+    player_id: str,
+    provider: str,
+    provider_record_id: str,
+    retrieved_at: datetime,
+) -> str:
+    try:
+        payload = json.loads(value)
+    except json.JSONDecodeError as exc:
+        raise ValueError("structured player evidence must be valid JSON") from exc
+    if not isinstance(payload, dict):
+        raise ValueError("structured player evidence must be a JSON object")
+
+    evidence_model = (
+        PlayerUsageEvidence
+        if category == EvidenceCategory.PLAYER_USAGE
+        else AvailabilityEvidence
+    )
+    evidence = evidence_model.model_validate(
+        {
+            **payload,
+            "player_id": player_id,
+            "source": provider,
+            "source_record_id": provider_record_id,
+            "retrieved_at": retrieved_at,
+        }
+    )
+    return json.dumps(
+        evidence.model_dump(
+            exclude={"player_id", "source", "source_record_id", "retrieved_at"}
+        ),
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+
+
 def ingest_nfl_claim(
     session: Session,
     *,
@@ -186,9 +231,19 @@ def ingest_nfl_claim(
     player = session.get(NFLPlayerRow, claim.canonical_player_id)
     if player is None:
         raise ValueError("claim references an unknown canonical NFL player")
-    normalized_value = _normalize_claim_value(
-        claim.category, claim.value, player_name=player.full_name
-    )
+    if claim.category in {EvidenceCategory.PLAYER_USAGE, EvidenceCategory.AVAILABILITY}:
+        normalized_value = _normalize_structured_player_value(
+            claim.category,
+            claim.value,
+            player_id=claim.canonical_player_id,
+            provider=source.provider_key,
+            provider_record_id=claim.provider_record_id,
+            retrieved_at=claim.retrieved_at,
+        )
+    else:
+        normalized_value = _normalize_claim_value(
+            claim.category, claim.value, player_name=player.full_name
+        )
     record = EvidenceRecord(
         entity_type="player",
         entity_id=claim.canonical_player_id,
@@ -276,3 +331,128 @@ def ingest_nfl_claim(
                 ),
             )
     return stored
+
+class NFLTeamClaim(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    team: str = Field(min_length=2, max_length=3)
+    category: EvidenceCategory
+    value: str = Field(min_length=1, max_length=1000)
+    provider_record_id: str = Field(min_length=1, max_length=160)
+    state: EvidenceState = EvidenceState.INFERRED
+    retrieved_at: datetime
+    source_url: str | None = Field(default=None, max_length=500)
+    payload_sha256: str | None = Field(default=None, pattern=r"^[a-fA-F0-9]{64}$")
+
+    @field_validator("team", "value", "provider_record_id")
+    @classmethod
+    def strip_required(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("team, value and provider record ID must not be blank")
+        return value
+
+    @field_validator("team")
+    @classmethod
+    def normalize_team(cls, value: str) -> str:
+        team = value.strip().upper()
+        if team not in _NFL_TEAM_CODES:
+            raise ValueError("team must be a recognized NFL team code")
+        return team
+
+    @field_validator("retrieved_at")
+    @classmethod
+    def require_aware_timestamp(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("retrieved_at must include a timezone")
+        return value.astimezone(UTC)
+
+
+def ingest_nfl_team_claim(
+    session: Session,
+    *,
+    source_key: str,
+    claim: NFLTeamClaim,
+    now: datetime | None = None,
+) -> EvidenceRow:
+    """Persist structured opponent-defense evidence for a verified NFL team identity."""
+    current = now or datetime.now(UTC)
+    if current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("now must include a timezone")
+    current = current.astimezone(UTC)
+    if claim.category != EvidenceCategory.OPPONENT_DEFENSE:
+        raise ValueError("NFL team ingestion currently supports opponent_defense only")
+    source = session.scalar(
+        select(SourceRegistryRow).where(
+            SourceRegistryRow.provider_key == source_key.strip().lower()
+        )
+    )
+    if source is None or not source.enabled:
+        raise PermissionError("evidence source is not enabled")
+    if claim.category.value not in source.supported_categories:
+        raise PermissionError("source is not authorized for this evidence category")
+    max_age = DEFAULT_FRESHNESS.get(claim.category)
+    if claim.retrieved_at > current:
+        raise ValueError("claim timestamp cannot be in the future")
+    if max_age is None or current - claim.retrieved_at > max_age:
+        raise ValueError("claim is stale and cannot enter the current evidence stream")
+    try:
+        payload = json.loads(claim.value)
+    except json.JSONDecodeError as exc:
+        raise ValueError("opponent defense evidence must be valid JSON") from exc
+    if not isinstance(payload, dict):
+        raise ValueError("opponent defense evidence must be a JSON object")
+    evidence = OpponentWeaknessEvidence.model_validate(
+        {
+            **payload,
+            "team": claim.team,
+            "source": source.provider_key,
+            "source_record_id": claim.provider_record_id,
+            "retrieved_at": claim.retrieved_at,
+        }
+    )
+    normalized_value = json.dumps(
+        evidence.model_dump(exclude={"team", "source", "source_record_id", "retrieved_at"}),
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    record = EvidenceRecord(
+        entity_type="team",
+        entity_id=claim.team,
+        category=claim.category,
+        value=normalized_value,
+        provider=source.provider_key,
+        provider_record_id=claim.provider_record_id,
+        state=claim.state,
+        retrieved_at=claim.retrieved_at,
+        source_url=claim.source_url,
+        payload_sha256=claim.payload_sha256,
+    )
+    stored = store_evidence(session, record)
+    if record.state == EvidenceState.VERIFIED:
+        cutoff = current - max_age
+        prior = session.scalars(
+            select(EvidenceRow).where(
+                EvidenceRow.entity_type == "team",
+                EvidenceRow.entity_id == claim.team,
+                EvidenceRow.category == claim.category.value,
+                EvidenceRow.state == EvidenceState.VERIFIED.value,
+                EvidenceRow.retrieved_at >= cutoff,
+                EvidenceRow.id != stored.id,
+            )
+        ).all()
+        disagreements = [row for row in prior if row.value != record.value]
+        if disagreements:
+            store_conflict(
+                session,
+                EvidenceConflict(
+                    entity_type="team",
+                    entity_id=claim.team,
+                    category=claim.category,
+                    values=sorted({record.value, *(row.value for row in disagreements)}),
+                    providers=sorted({record.provider, *(row.provider for row in disagreements)}),
+                    detected_at=current,
+                ),
+            )
+    return stored
+

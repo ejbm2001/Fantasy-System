@@ -11,7 +11,12 @@ from sqlalchemy import MetaData, create_engine, delete, text, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
-from app.services.start_sit_accuracy import record_start_sit_decision
+from app.db.models import PlayerCrosswalkRow
+from app.integrations.nflverse_results import WeeklyPlayerResult
+from app.services.start_sit_accuracy import (
+    record_start_sit_decision,
+    score_finalized_start_sit_decisions,
+)
 from app.services.waiver_accuracy import record_waiver_decision, record_waiver_outcome
 
 DATABASE_URL = os.getenv("DNA_POSTGRES_TEST_URL")
@@ -486,13 +491,18 @@ def test_postgres_concurrent_start_sit_scoring_records_one_outcome():
                 ),
             ]
         )
-        crosswalks = setup.query(PlayerCrosswalkRow).filter(
-            PlayerCrosswalkRow.canonical_player_id.in_(
-                ["nfl:concurrent-score-a", "nfl:concurrent-score-b"]
+        crosswalks = {
+            row.canonical_player_id: row.provider_player_id
+            for row in setup.query(PlayerCrosswalkRow)
+            .filter(
+                PlayerCrosswalkRow.canonical_player_id.in_(
+                    ["nfl:concurrent-score-a", "nfl:concurrent-score-b"]
+                )
             )
-        ).all()
-        player_a = crosswalks[0].provider_player_id
-        player_b = crosswalks[1].provider_player_id
+            .all()
+        }
+        player_a = crosswalks["nfl:concurrent-score-a"]
+        player_b = crosswalks["nfl:concurrent-score-b"]
         decision = record_start_sit_decision(
             setup,
             owner_id="postgres-outcome-owner",

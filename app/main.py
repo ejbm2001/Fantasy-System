@@ -43,6 +43,10 @@ from app.services.roster_eligibility import (
     persist_authenticated_yahoo_roster,
 )
 from app.services.scenario_evidence import load_candidate_evidence_for_player
+from app.services.scenario_engine import (
+    ScenarioDecisionInput,
+    build_projection_uncertainty_scenarios,
+)
 from app.services.sportsdataio_api import SportsDataIOError
 from app.services.sportsdataio_ingestion import sync_sportsdataio_nfl
 from app.services.sportsdataio_registry import ensure_sportsdataio_source
@@ -707,7 +711,47 @@ def create_start_sit_decision(
             },
         ) from exc
 
-    preferred_id = comparison["preferred_player_id"]
+    scenario_analysis = None
+    if (
+        candidate_a.standard_deviation is not None
+        and candidate_b.standard_deviation is not None
+    ):
+        scenario_input = ScenarioDecisionInput(
+            league_id=profile.provider_league_id,
+            league_configuration_hash=profile.configuration_hash,
+            league_truth_verified=True,
+            league_truth_retrieved_at=league_retrieved_at,
+            scoring_format=scoring_format.value,
+            lineup_slot=payload.lineup_slot,
+            recommended_player_id=candidate_a.player_id,
+            alternative_player_id=candidate_b.player_id,
+            recommended_eligibility_verified=True,
+            alternative_eligibility_verified=True,
+            evidence_gate_passed=all(
+                result.status == GateStatus.ALLOW for result in safety_results.values()
+            ),
+            candidate_evidence=list(scenario_evidence.values()),
+            pair_scenarios=build_projection_uncertainty_scenarios(
+                recommended_player_id=candidate_a.player_id,
+                recommended_points=candidate_a.projected_points,
+                recommended_standard_deviation=candidate_a.standard_deviation,
+                alternative_player_id=candidate_b.player_id,
+                alternative_points=candidate_b.projected_points,
+                alternative_standard_deviation=candidate_b.standard_deviation,
+            ),
+            lock_at=payload.lock_at,
+            recommended_kickoff_at=payload.recommended_kickoff_at,
+            alternative_kickoff_at=payload.alternative_kickoff_at,
+        )
+        scenario_analysis = analyze_start_sit_scenarios(
+            scenario_input,
+            now=checked_at,
+        )
+    preferred_id = (
+        scenario_analysis["preferred_player_id"]
+        if scenario_analysis is not None
+        else comparison["preferred_player_id"]
+    )
     if preferred_id is None:
         raise HTTPException(
             status_code=409,
@@ -758,12 +802,6 @@ def create_start_sit_decision(
         }
         decision_payload["recommended_eligibility_verified"] = True
         decision_payload["alternative_eligibility_verified"] = True
-        decision_payload["recommended_position"] = eligibility_results[
-            payload.recommended_player_id
-        ]["verified_position"]
-        decision_payload["alternative_position"] = eligibility_results[
-            payload.alternative_player_id
-        ]["verified_position"]
         decision_payload["evidence_snapshot"] = {
             "roster_eligibility": eligibility_results,
             "recommendation_explanation": explanation_report,
@@ -780,9 +818,22 @@ def create_start_sit_decision(
                 selected_projection.player_id: selected_projection.model_dump(mode="json"),
                 alternative_projection.player_id: alternative_projection.model_dump(mode="json"),
             },
+            "scenario_analysis": scenario_analysis,
             "scenario_analysis_status": (
-                "candidate_evidence_loaded; projection_comparison_generated; "
-                "scenario_weighting_pending"
+                "projection_uncertainty_scenarios_generated_uncalibrated"
+                if scenario_analysis is not None
+                else "projection_uncertainty_unavailable_scenario_analysis_withheld"
+            ),
+            "scenario_generation_assumptions": (
+                {
+                    "method": "bounded_two_point_projection_envelope",
+                    "candidate_outcomes_assumed_independent": True,
+                    "candidate_correlation": "unknown_not_estimated",
+                    "probabilities_calibrated": False,
+                    "team_win_probability": "not_generated_without_lineup_level_scenarios",
+                }
+                if scenario_analysis is not None
+                else None
             ),
         }
         decision = record_start_sit_decision(

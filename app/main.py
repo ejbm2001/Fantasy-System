@@ -713,10 +713,7 @@ def create_start_sit_decision(
         ) from exc
 
     scenario_analysis = None
-    if (
-        candidate_a.standard_deviation is not None
-        and candidate_b.standard_deviation is not None
-    ):
+    if candidate_a.standard_deviation is not None and candidate_b.standard_deviation is not None:
         try:
             scenario_input = ScenarioDecisionInput(
                 league_id=profile.provider_league_id,

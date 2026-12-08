@@ -12,7 +12,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.db.models import PlayerCrosswalkRow
-from app.db.repositories import store_evidence
+from app.db.repositories import store_crosswalk, store_evidence
 from app.integrations.nflverse_results import WeeklyPlayerResult
 from app.services.integrity_firewall import EvidenceCategory, EvidenceRecord, EvidenceState
 from app.services.start_sit_accuracy import (
@@ -629,3 +629,40 @@ def test_postgres_concurrent_identical_evidence_ingestion_returns_one_record():
         )
     assert count == 1
     engine.dispose()
+
+def test_postgres_concurrent_identical_player_crosswalks_return_one_record():
+    engine = create_engine(DATABASE_URL, pool_size=4)
+    provider_player_id = f"concurrent-player-{uuid4()}"
+    canonical_player_id = f"nfl:{uuid4()}"
+    barrier = Barrier(2)
+
+    def map_player(_):
+        with _session_with_barrier_after_first_read(engine, barrier) as session:
+            try:
+                row = store_crosswalk(
+                    session,
+                    provider="yahoo",
+                    provider_player_id=provider_player_id,
+                    canonical_player_id=canonical_player_id,
+                )
+                session.commit()
+                return row.id
+            except Exception:
+                session.rollback()
+                raise
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        crosswalk_ids = list(executor.map(map_player, range(2)))
+
+    assert crosswalk_ids[0] == crosswalk_ids[1]
+    with engine.connect() as connection:
+        count = connection.scalar(
+            text(
+                "SELECT count(*) FROM player_identity_crosswalk "
+                "WHERE provider = 'yahoo' AND provider_player_id = :provider_player_id"
+            ),
+            {"provider_player_id": provider_player_id},
+        )
+    assert count == 1
+    engine.dispose()
+

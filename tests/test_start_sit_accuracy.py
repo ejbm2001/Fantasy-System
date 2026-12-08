@@ -284,6 +284,7 @@ def test_database_rejects_duplicate_start_sit_outcome(session):
         session.flush()
     session.rollback()
 
+
 def test_start_sit_capture_recovers_identical_concurrent_insert(session, monkeypatch):
     first = record_start_sit_decision(session, **decision_kwargs())
     original_scalar = session.scalar
@@ -300,6 +301,7 @@ def test_start_sit_capture_recovers_identical_concurrent_insert(session, monkeyp
     replay = record_start_sit_decision(session, **decision_kwargs())
 
     assert replay.id == first.id
+
 
 
 def test_start_sit_capture_rejects_racing_changed_snapshot(session, monkeypatch):

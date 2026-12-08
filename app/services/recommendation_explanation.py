@@ -22,13 +22,25 @@ TYPE_REQUIRED = {
     "trade": {"roster_fit", "trade_value", "short_long_term_outlook"},
     "ranking": {"positional_competition", "role_stability"},
     "defense": {"pass_rush_matchup", "run_pass_defense_matchup"},
-    "kicker": {"kicker_health", "scoring_environment", "special_teams_context"},
+    "kicker": {
+        "kicker_health",
+        "quarterback_availability",
+        "offensive_line_availability",
+        "key_scoring_weapons_availability",
+        "opponent_defensive_context",
+        "scoring_environment",
+        "special_teams_context",
+    },
 }
 FRESHNESS_LIMITS = {
     "weather": timedelta(hours=2),
     "offense_availability": timedelta(minutes=30),
     "defense_availability": timedelta(minutes=30),
     "kicker_health": timedelta(minutes=30),
+    "quarterback_availability": timedelta(minutes=30),
+    "offensive_line_availability": timedelta(minutes=30),
+    "key_scoring_weapons_availability": timedelta(minutes=30),
+    "opponent_defensive_context": timedelta(minutes=30),
     "waiver_candidates": timedelta(minutes=15),
     "waiver_activity": timedelta(minutes=15),
     "league_context": timedelta(days=7),
@@ -65,6 +77,12 @@ def build_recommendation_explanation(
             "kicker_health": {"verified"},
             "offense_availability": {"verified"},
             "defense_availability": {"verified"},
+            "quarterback_availability": {"verified"},
+            "offensive_line_availability": {"verified"},
+            "key_scoring_weapons_availability": {"verified"},
+            "opponent_defensive_context": {"verified", "projected"},
+            "scoring_environment": {"verified", "projected"},
+            "special_teams_context": {"verified", "projected"},
         }
         if explanation.recommendation_type.value == "kicker"
         else {}

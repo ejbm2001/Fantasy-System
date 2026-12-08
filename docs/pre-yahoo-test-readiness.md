@@ -45,7 +45,7 @@ Create clearly labeled synthetic fixtures, never represented as live NFL data, f
 ### C. Decision-engine acceptance
 
 - [x] Add synthetic start/sit calculation coverage for QB, RB, WR, TE, K, D/ST and FLEX, plus all supported scoring-format labels. Added in `tests/test_decision_scenarios.py`; this tests the comparison layer, not complete roster/eligibility workflows.
-- [ ] Add full superflex eligibility and roster-construction scenario tests; the cross-position comparison test does not prove those workflows.
+- [x] Add superflex eligibility rules: QB/RB/WR/TE are accepted only when provider-observed eligibility and league slot configuration allow them; K/DEF are rejected. Covered in `tests/test_roster_eligibility.py`. Full multi-slot roster-construction/optimization scenarios remain open.
 - [x] Enforce server-side league/season roster membership, slot configuration and provider-observed eligibility for start/sit capture; test missing, stale, wrong-slot and cross-tenant snapshots. This is a capture-safety gate, not a full start/sit optimizer.
 - [ ] Test complete start/sit recommendations using same-league scoring, role/usage, matchup, injury/availability, supporting personnel, game script and uncertainty.
 - [ ] Test waiver recommendations using roster fit, acquisition likelihood, add/drop replacement value, short/long horizons and claim priority.
@@ -102,3 +102,17 @@ The PostgreSQL acceptance job must run with a disposable PostgreSQL 16 database 
 6. Remaining live-provider, calibration, production-security and deployment limitations are explicitly documented.
 
 Passing these checks is not a production deployment and does not prove real-world accuracy. No merge or deployment is authorized by this plan.
+
+
+## Latest acceptance verification — 2026-12-07/08
+
+- Current acceptance branch head verified: `bbd1e923418ddb352c31fa18a538ab82014202a7`.
+- GitHub Actions run [47953802076](https://github.com/ejbm2001/Fantasy-System/actions/runs/47953802076) completed successfully on that exact commit. All four jobs passed: Python 3.11 test-and-lint, Python 3.12 test-and-lint, dependency audit, and PostgreSQL 16 migration/immutable-proof-record acceptance.
+- A second workflow run [47953790118](https://github.com/ejbm2001/Fantasy-System/actions/runs/47953790118) on the same head also completed successfully.
+- The earlier failed run [47952341111](https://github.com/ejbm2001/Fantasy-System/actions/runs/47952341111) tested an earlier commit and is superseded by the successful runs above. The failure was in the test job; dependency audit and PostgreSQL immutability had passed.
+- Existing security regression coverage was rechecked in the current branch tree: authenticated identity cannot be replaced by a query owner ID; league reads and roster eligibility are tenant/league scoped; Yahoo token lookup/revocation is tenant scoped; duplicate connected Yahoo accounts are rejected; OAuth state is one-time, owner/provider/redirect bound and expires; Yahoo OIDC issuer, audience, expiry, nonce and signing-key failures are rejected; cross-tenant Yahoo import and waiver-outcome access are rejected.
+- Superflex eligibility coverage is present: QB/RB/WR/TE can pass only with matching provider-observed eligibility and a configured league slot; K/DEF are rejected. This does not establish full multi-slot roster construction or lineup optimization.
+- Remaining security work: concurrent-request/idempotency tests, PostgreSQL rollback/recovery and backup/restore tests, independent authorization/penetration review, production secret/key lifecycle controls, rate limiting and audit logging.
+- Remaining football/decision work: end-to-end start/sit and waiver recommendation generation, complete kicker and D/ST personnel/opponent-context gates, broader usage/opponent-weakness synthetic fixtures, and verified live NFL feeds.
+- Prediction proof remains a capture/reporting foundation: live pre-kickoff forecast collection, sufficient independently verified outcomes, calibration and demonstrated decision improvement remain open.
+- No Yahoo live consent/import, merge, deployment or production data operation is claimed. Keep PR #6 in draft and do not merge or deploy without explicit authorization.

@@ -301,4 +301,3 @@ def test_evidence_ingestion_rejects_changed_content_for_same_provider_record(ses
 
     with pytest.raises(ValueError, match="different content"):
         store_evidence(session, first.model_copy(update={"value": "out"}))
-

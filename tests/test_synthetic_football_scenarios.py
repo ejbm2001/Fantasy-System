@@ -95,6 +95,8 @@ def test_kicker_scenario_requires_weather_health_and_special_teams_context():
                 "finding": "Synthetic opponent defensive availability reviewed.",
                 "status": "verified",
                 "impact": "neutral",
+                "source": "synthetic-fixture:defense_availability",
+                "retrieved_at": SYNTHETIC_NOW.isoformat(),
             },
             "quarterback_availability": {
                 "finding": context["quarterback_status"],

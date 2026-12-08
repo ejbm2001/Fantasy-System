@@ -61,9 +61,7 @@ def store_evidence(session: Session, record: EvidenceRecord) -> EvidenceRow:
         if concurrent is None:
             raise
         if not matches(concurrent):
-            raise ValueError(
-                "provider evidence identity is already stored with different content"
-            )
+            raise ValueError("provider evidence identity is already stored with different content")
         return concurrent
     return row
 

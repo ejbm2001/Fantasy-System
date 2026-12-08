@@ -629,7 +629,7 @@ def create_start_sit_decision(
     # The request's projected points, confidence, model version and preferred-player
     # designation are untrusted. Rebuild both projections from authorized persisted
     # evidence, then let the server choose the preferred candidate.
-    configured_scoring = profile.configuration.get("scoring_format")
+    configured_scoring = profile.configuration.get("scoring_format") or profile.configuration.get("scoring", {}).get("format")
     if not configured_scoring:
         raise HTTPException(
             status_code=409,
@@ -774,7 +774,7 @@ def create_start_sit_decision(
                 selected_projection.player_id: selected_projection.model_dump(mode="json"),
                 alternative_projection.player_id: alternative_projection.model_dump(mode="json"),
             },
-            "scenario_analysis_status": "verified_evidence_loaded_and_projection_comparison_generated",
+            "scenario_analysis_status": "candidate_evidence_loaded; projection_comparison_generated; scenario_weighting_pending",
         }
         decision = record_start_sit_decision(
             session,

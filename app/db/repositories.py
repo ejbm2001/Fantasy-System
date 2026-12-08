@@ -93,8 +93,22 @@ def store_crosswalk(
         provider_player_id=normalized_player_id,
         canonical_player_id=normalized_canonical_id,
     )
-    session.add(row)
-    session.flush()
+    try:
+        with session.begin_nested():
+            session.add(row)
+            session.flush()
+    except IntegrityError:
+        concurrent = session.scalar(
+            select(PlayerCrosswalkRow).where(
+                PlayerCrosswalkRow.provider == normalized_provider,
+                PlayerCrosswalkRow.provider_player_id == normalized_player_id,
+            )
+        )
+        if concurrent is None:
+            raise
+        if concurrent.canonical_player_id != normalized_canonical_id:
+            raise ValueError("identity collision: provider ID already maps elsewhere")
+        return concurrent
     return row
 
 

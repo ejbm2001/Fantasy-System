@@ -12,7 +12,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.services.start_sit_accuracy import record_start_sit_decision
-from app.services.waiver_accuracy import record_waiver_decision
+from app.services.waiver_accuracy import record_waiver_decision, record_waiver_outcome
 
 DATABASE_URL = os.getenv("DNA_POSTGRES_TEST_URL")
 pytestmark = pytest.mark.skipif(
@@ -267,16 +267,16 @@ def test_postgres_unique_violation_rolls_back_and_connection_recovers():
     engine.dispose()
 
 
-def _session_with_barrier_after_first_read(engine, barrier):
+def _session_with_barrier_after_first_read(engine, barrier, *, scalar_call=1):
     session = Session(engine)
     original_scalar = session.scalar
-    first_read = True
+    scalar_calls = 0
 
     def synchronized_scalar(statement, *args, **kwargs):
-        nonlocal first_read
+        nonlocal scalar_calls
         result = original_scalar(statement, *args, **kwargs)
-        if first_read:
-            first_read = False
+        scalar_calls += 1
+        if scalar_calls == scalar_call:
             barrier.wait(timeout=10)
         return result
 
@@ -394,3 +394,184 @@ def test_postgres_concurrent_identical_waiver_captures_return_one_decision():
         )
     assert count == 1
     engine.dispose()
+
+def test_postgres_concurrent_identical_waiver_outcomes_return_one_record():
+    engine = create_engine(DATABASE_URL, pool_size=4)
+    now = datetime(2026, 12, 1, 12, tzinfo=UTC)
+    with Session(engine) as setup:
+        decision = record_waiver_decision(
+            setup,
+            owner_id="postgres-outcome-owner",
+            decision_key=f"concurrent-waiver-outcome-{uuid4()}",
+            league_id="postgres-outcome-league",
+            league_configuration_hash="3" * 64,
+            season=2026,
+            week=14,
+            add_player_id="nfl:outcome-add",
+            drop_player_id="nfl:outcome-drop",
+            waiver_priority=1,
+            move_intent="temporary",
+            short_term_weeks=2,
+            model_version="postgres-outcome-test",
+            add_projected_points=15.5,
+            drop_projected_points=8.0,
+            roster_snapshot={"bench": ["nfl:outcome-drop"]},
+            evidence_snapshot={"role": "verified"},
+            issued_at=now,
+            waiver_deadline_at=now + timedelta(days=1),
+            now=now,
+        )
+        setup.commit()
+        decision_id = decision.id
+
+    barrier = Barrier(2)
+    retrieved = datetime(2026, 12, 10, 12, tzinfo=UTC)
+    kwargs = {
+        "decision_id": decision_id,
+        "acquisition_status": "acquired",
+        "acquisition_source": "provider",
+        "acquisition_record_id": "concurrent-claim-1",
+        "horizon_weeks": 1,
+        "add_actual_points": 22.0,
+        "drop_actual_points": 7.0,
+        "add_actual_source": "official-stats",
+        "drop_actual_source": "official-stats",
+        "add_source_record_id": "concurrent-added-week14",
+        "drop_source_record_id": "concurrent-dropped-week14",
+        "retrieved_at": retrieved,
+        "scored_at": retrieved + timedelta(minutes=5),
+    }
+
+    def record(_):
+        with _session_with_barrier_after_first_read(engine, barrier) as session:
+            try:
+                outcome = record_waiver_outcome(session, **kwargs)
+                session.commit()
+                return outcome.id
+            except Exception:
+                session.rollback()
+                raise
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        outcome_ids = list(executor.map(record, range(2)))
+
+    assert outcome_ids[0] == outcome_ids[1]
+    with engine.connect() as connection:
+        count = connection.scalar(
+            text(
+                "SELECT count(*) FROM waiver_decision_outcomes "
+                "WHERE decision_id = :decision_id AND horizon_weeks = 1"
+            ),
+            {"decision_id": decision_id},
+        )
+    assert count == 1
+    engine.dispose()
+
+
+def test_postgres_concurrent_start_sit_scoring_records_one_outcome():
+    engine = create_engine(DATABASE_URL, pool_size=4)
+    now = datetime(2026, 12, 1, 12, tzinfo=UTC)
+    with Session(engine) as setup:
+        setup.add_all(
+            [
+                PlayerCrosswalkRow(
+                    provider="nflverse",
+                    provider_player_id=f"nflverse-a-{uuid4()}",
+                    canonical_player_id="nfl:concurrent-score-a",
+                ),
+                PlayerCrosswalkRow(
+                    provider="nflverse",
+                    provider_player_id=f"nflverse-b-{uuid4()}",
+                    canonical_player_id="nfl:concurrent-score-b",
+                ),
+            ]
+        )
+        crosswalks = setup.query(PlayerCrosswalkRow).filter(
+            PlayerCrosswalkRow.canonical_player_id.in_(
+                ["nfl:concurrent-score-a", "nfl:concurrent-score-b"]
+            )
+        ).all()
+        player_a = crosswalks[0].provider_player_id
+        player_b = crosswalks[1].provider_player_id
+        decision = record_start_sit_decision(
+            setup,
+            owner_id="postgres-outcome-owner",
+            decision_key=f"concurrent-start-sit-score-{uuid4()}",
+            league_id="postgres-outcome-league",
+            league_configuration_hash="4" * 64,
+            league_truth_verified=True,
+            season=2026,
+            week=14,
+            lineup_slot="FLEX",
+            scoring_format="ppr",
+            recommended_player_id="nfl:concurrent-score-a",
+            alternative_player_id="nfl:concurrent-score-b",
+            recommended_projected_points=16.5,
+            alternative_projected_points=14.2,
+            recommended_eligibility_verified=True,
+            alternative_eligibility_verified=True,
+            model_version="postgres-outcome-test",
+            roster_snapshot={"eligible_players": ["nfl:concurrent-score-a", "nfl:concurrent-score-b"]},
+            evidence_snapshot={"availability": "verified"},
+            issued_at=now,
+            lock_at=now + timedelta(days=5),
+            recommended_kickoff_at=now + timedelta(days=5, minutes=5),
+            alternative_kickoff_at=now + timedelta(days=5, hours=3),
+            now=now,
+        )
+        setup.commit()
+        decision_id = decision.id
+
+    results = [
+        WeeklyPlayerResult(
+            player_id=player_a,
+            season=2026,
+            week=14,
+            fantasy_points_ppr=18.0,
+            source="nflverse:stats_player_week",
+            source_record_id=f"nflverse:2026:REG:14:{player_a}",
+            retrieved_at=datetime(2026, 12, 10, 12, tzinfo=UTC),
+        ),
+        WeeklyPlayerResult(
+            player_id=player_b,
+            season=2026,
+            week=14,
+            fantasy_points_ppr=11.0,
+            source="nflverse:stats_player_week",
+            source_record_id=f"nflverse:2026:REG:14:{player_b}",
+            retrieved_at=datetime(2026, 12, 10, 12, tzinfo=UTC),
+        ),
+    ]
+    barrier = Barrier(2)
+
+    def score(_):
+        with _session_with_barrier_after_first_read(engine, barrier, scalar_call=2) as session:
+            try:
+                count = score_finalized_start_sit_decisions(
+                    session,
+                    results,
+                    owner_id="postgres-outcome-owner",
+                    confirmed_final=True,
+                    scored_at=datetime(2026, 12, 10, 12, 5, tzinfo=UTC),
+                )
+                session.commit()
+                return count
+            except Exception:
+                session.rollback()
+                raise
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        recorded_counts = list(executor.map(score, range(2)))
+
+    assert sorted(recorded_counts) == [0, 1]
+    with engine.connect() as connection:
+        count = connection.scalar(
+            text(
+                "SELECT count(*) FROM start_sit_decision_outcomes "
+                "WHERE decision_id = :decision_id"
+            ),
+            {"decision_id": decision_id},
+        )
+    assert count == 1
+    engine.dispose()
+

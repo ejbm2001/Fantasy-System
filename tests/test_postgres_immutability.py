@@ -400,6 +400,7 @@ def test_postgres_concurrent_identical_waiver_captures_return_one_decision():
     assert count == 1
     engine.dispose()
 
+
 def test_postgres_concurrent_identical_waiver_outcomes_return_one_record():
     engine = create_engine(DATABASE_URL, pool_size=4)
     now = datetime(2026, 12, 1, 12, tzinfo=UTC)
@@ -521,7 +522,9 @@ def test_postgres_concurrent_start_sit_scoring_records_one_outcome():
             recommended_eligibility_verified=True,
             alternative_eligibility_verified=True,
             model_version="postgres-outcome-test",
-            roster_snapshot={"eligible_players": ["nfl:concurrent-score-a", "nfl:concurrent-score-b"]},
+            roster_snapshot={
+                "eligible_players": ["nfl:concurrent-score-a", "nfl:concurrent-score-b"]
+            },
             evidence_snapshot={"availability": "verified"},
             issued_at=now,
             lock_at=now + timedelta(days=5),
@@ -584,4 +587,3 @@ def test_postgres_concurrent_start_sit_scoring_records_one_outcome():
         )
     assert count == 1
     engine.dispose()
-

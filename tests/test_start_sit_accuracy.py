@@ -16,14 +16,15 @@ from app.services.start_sit_accuracy import (
     start_sit_accuracy_report,
 )
 
-@pytest.fixture
 
+@pytest.fixture
 def session():
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
     with Session(engine) as db:
         yield db
     engine.dispose()
+
 
 def decision_kwargs(**overrides):
     values = {
@@ -57,6 +58,7 @@ def decision_kwargs(**overrides):
     values.update(overrides)
     return values
 
+
 def add_crosswalk(session):
     session.add_all(
         [
@@ -73,6 +75,7 @@ def add_crosswalk(session):
         ]
     )
     session.flush()
+
 
 def results(recommended=12.0, alternative=20.0):
     retrieved = datetime(2026, 12, 10, 12, tzinfo=UTC)
@@ -97,12 +100,14 @@ def results(recommended=12.0, alternative=20.0):
         ),
     ]
 
+
 def test_decision_is_captured_before_both_kickoffs_with_digest(session):
     row = record_start_sit_decision(session, **decision_kwargs())
     assert len(row.decision_digest) == 64
     assert row.issued_at < row.lock_at
     assert row.lock_at < row.recommended_kickoff_at
     assert row.lock_at < row.alternative_kickoff_at
+
 
 def test_decision_rejects_same_player_or_late_lineup_lock(session):
     with pytest.raises(ValueError, match="different"):
@@ -127,6 +132,7 @@ def test_decision_rejects_same_player_or_late_lineup_lock(session):
             **decision_kwargs(lock_at=datetime(2026, 12, 6, 13, 10, tzinfo=UTC)),
         )
 
+
 def test_decision_key_is_idempotent_but_cannot_be_reused_for_changed_evidence(session):
     first = record_start_sit_decision(session, **decision_kwargs())
     replay = record_start_sit_decision(session, **decision_kwargs())
@@ -136,6 +142,7 @@ def test_decision_key_is_idempotent_but_cannot_be_reused_for_changed_evidence(se
             session,
             **decision_kwargs(recommended_projected_points=99.0),
         )
+
 
 def test_weekly_results_score_paired_start_sit_counterfactual(session):
     add_crosswalk(session)
@@ -166,6 +173,7 @@ def test_weekly_results_score_paired_start_sit_counterfactual(session):
     assert report["average_points_delta"] == -8.0
     assert report["total_points_delta"] == -8.0
 
+
 def test_decision_is_not_scored_until_both_players_have_results(session):
     add_crosswalk(session)
     decision = record_start_sit_decision(session, **decision_kwargs())
@@ -178,6 +186,7 @@ def test_decision_is_not_scored_until_both_players_have_results(session):
     )
     assert count == 0
     assert session.query(StartSitDecisionOutcomeRow).filter_by(decision_id=decision.id).count() == 0
+
 
 def test_start_sit_report_is_tenant_and_league_scoped(session):
     first = record_start_sit_decision(session, **decision_kwargs())
@@ -213,6 +222,7 @@ def test_start_sit_report_is_tenant_and_league_scoped(session):
     assert report["decision_win_rate"] == 1.0
     assert report["average_points_delta"] == 8.0
 
+
 def test_start_sit_outcome_rejects_scoring_before_retrieval(session):
     decision = record_start_sit_decision(session, **decision_kwargs())
     with pytest.raises(ValueError, match="cannot precede either"):
@@ -230,6 +240,7 @@ def test_start_sit_outcome_rejects_scoring_before_retrieval(session):
             scored_at=datetime(2026, 12, 10, 11, 59, tzinfo=UTC),
         )
 
+
 def test_database_rejects_duplicate_start_sit_decision_key(session):
     first = record_start_sit_decision(session, **decision_kwargs())
     duplicate = StartSitDecisionRow(
@@ -243,6 +254,7 @@ def test_database_rejects_duplicate_start_sit_decision_key(session):
     with pytest.raises(IntegrityError):
         session.flush()
     session.rollback()
+
 
 def test_database_rejects_duplicate_start_sit_outcome(session):
     decision = record_start_sit_decision(session, **decision_kwargs())

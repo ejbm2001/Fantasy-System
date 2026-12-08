@@ -247,7 +247,6 @@ def test_primary_decision_engine_exposes_scenario_weighted_analysis():
     assert result["team_win_probability"] == 0.65
 
 
-
 def test_projection_uncertainty_builder_preserves_means_and_probability_mass():
     scenarios = build_projection_uncertainty_scenarios(
         recommended_player_id="player-a",

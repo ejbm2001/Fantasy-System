@@ -259,4 +259,3 @@ def test_postgres_unique_violation_rolls_back_and_connection_recovers():
             assert count_after_recovery == 1
 
     engine.dispose()
-

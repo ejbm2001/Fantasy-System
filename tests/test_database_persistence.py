@@ -259,3 +259,46 @@ def test_league_profile_cannot_be_rebound_to_different_provider_account(session)
     )
     assert stored.id == original.id
     assert stored.provider_user_id == "yahoo-account-a"
+
+
+def test_evidence_ingestion_is_idempotent_for_same_provider_record(session):
+    first = EvidenceRecord(
+        entity_type="player",
+        entity_id="nfl:123",
+        category=EvidenceCategory.INJURY,
+        value="questionable",
+        provider="feed-a",
+        provider_record_id="p-123",
+        state=EvidenceState.VERIFIED,
+        retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
+        payload_sha256="a" * 64,
+    )
+    refreshed = first.model_copy(
+        update={"retrieved_at": datetime(2026, 12, 1, 13, tzinfo=UTC)}
+    )
+
+    original = store_evidence(session, first)
+    replay = store_evidence(session, refreshed)
+
+    assert replay.id == original.id
+    assert session.scalar(select(func.count()).select_from(EvidenceRow)) == 1
+    assert replay.retrieved_at == first.retrieved_at
+
+
+def test_evidence_ingestion_rejects_changed_content_for_same_provider_record(session):
+    first = EvidenceRecord(
+        entity_type="player",
+        entity_id="nfl:123",
+        category=EvidenceCategory.INJURY,
+        value="questionable",
+        provider="feed-a",
+        provider_record_id="p-123",
+        state=EvidenceState.VERIFIED,
+        retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
+        payload_sha256="a" * 64,
+    )
+    store_evidence(session, first)
+
+    with pytest.raises(ValueError, match="different content"):
+        store_evidence(session, first.model_copy(update={"value": "out"}))
+

@@ -87,6 +87,31 @@ def test_kicker_scenario_requires_weather_health_and_special_teams_context():
                 "finding": context["kicker_status"],
                 "status": "verified",
             },
+            "offense_availability": {
+                "finding": "Synthetic kicker offense availability reviewed.",
+                "status": "verified",
+            },
+            "defense_availability": {
+                "finding": "Synthetic opponent defensive availability reviewed.",
+                "status": "verified",
+                "impact": "neutral",
+            },
+            "quarterback_availability": {
+                "finding": context["quarterback_status"],
+                "status": "verified",
+            },
+            "offensive_line_availability": {
+                "finding": context["offensive_line_status"],
+                "status": "verified",
+            },
+            "key_scoring_weapons_availability": {
+                "finding": context["scoring_weapon_status"],
+                "status": "verified",
+            },
+            "opponent_defensive_context": {
+                "finding": "Synthetic opponent defensive matchup reviewed.",
+                "status": "projected",
+            },
             "scoring_environment": {
                 "finding": "Synthetic offense has a mixed scoring outlook.",
                 "impact": "disadvantage",

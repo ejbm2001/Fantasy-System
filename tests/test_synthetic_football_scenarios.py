@@ -190,3 +190,60 @@ def test_waiver_scenario_requires_roster_fit_add_drop_and_horizon_evidence():
     assert "roster_fit" in result["coverage"]["required_categories"]
     assert "add_drop_value" in result["coverage"]["required_categories"]
     assert "short_long_term_outlook" in result["coverage"]["required_categories"]
+
+
+def test_low_probability_contingency_remains_an_explicit_assumption():
+    payload = explanation_payload(
+        "start_sit",
+        overrides={
+            "offense_availability": {
+                "finding": (
+                    "Low-probability contingency: the inactive starter could be "
+                    "cleared late; do not treat the backup workload as guaranteed."
+                ),
+                "impact": "neutral",
+                "status": "assumption",
+                "confidence": 0.28,
+            },
+            "player_usage": {
+                "finding": "Backup role projection is conditional on starter remaining inactive.",
+                "confidence": 0.68,
+            },
+        },
+    )
+    payload["alternatives"][0]["rationale"] = (
+        "Retain the healthy alternative if the starter is unexpectedly activated."
+    )
+
+    result = report(payload)
+
+    assert result["decision_status"] == "ready_for_human_review"
+    assert result["evidence_summary"]["assumption"] == 1
+    contingency = next(
+        item
+        for item in result["neutral_context_and_unknowns"]
+        if item["category"] == "offense_availability"
+    )
+    assert contingency["status"] == "assumption"
+    assert contingency["confidence"] == 0.28
+    assert "could be cleared late" in contingency["finding"]
+    assert "unexpectedly activated" in result["alternatives"][0]["rationale"]
+
+
+def test_stale_offensive_availability_blocks_synthetic_recommendation():
+    payload = explanation_payload(
+        "start_sit",
+        overrides={
+            "offense_availability": {
+                "finding": "Synthetic availability report is older than the freshness limit.",
+                "status": "verified",
+                "retrieved_at": SYNTHETIC_NOW.replace(hour=14, minute=29).isoformat(),
+            }
+        },
+    )
+
+    result = report(payload)
+
+    assert result["decision_status"] == "incomplete_evidence"
+    assert "offense_availability" in result["coverage"]["stale_categories"]
+

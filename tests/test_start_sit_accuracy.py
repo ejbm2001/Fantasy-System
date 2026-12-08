@@ -316,5 +316,4 @@ def test_start_sit_capture_rejects_racing_changed_snapshot(session, monkeypatch)
 
     monkeypatch.setattr(session, "scalar", scalar)
     with pytest.raises(ValueError, match="different immutable snapshot"):
-        record_start_sit_decision(session, **decision_kwargs(, recommended_projected_points=99.0))
-
+        record_start_sit_decision(session, **decision_kwargs(recommended_projected_points=99.0))

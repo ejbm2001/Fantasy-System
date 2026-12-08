@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from app.services.decision_engine import evaluate_kicker_candidate
 from app.services.kicker_gate import (
     KickerAvailabilityEvidence,
     KickerGateInput,
@@ -342,3 +343,11 @@ def test_kicker_gate_requires_pre_lock_analysis():
 
     assert result["status"] == "BLOCK"
     assert "kicker analysis must be completed before lineup lock" in result["blockers"]
+
+
+def test_primary_decision_engine_exposes_kicker_pre_finalization_gate():
+    result = evaluate_kicker_candidate(kicker_decision().model_dump(mode="python"), now=NOW)
+
+    assert result["gate"] == "kicker_pre_finalization"
+    assert result["status"] == "PASS"
+    assert "weather" in result["evidence_provenance"]

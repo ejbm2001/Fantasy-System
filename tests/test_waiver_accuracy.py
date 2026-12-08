@@ -256,3 +256,76 @@ def test_waiver_capture_rejects_racing_changed_snapshot(session, monkeypatch):
     monkeypatch.setattr(session, "scalar", scalar)
     with pytest.raises(ValueError, match="different immutable snapshot"):
         record_waiver_decision(session, **decision_kwargs(add_projected_points=99.0))
+
+
+def test_waiver_outcome_recovers_identical_concurrent_insert(session, monkeypatch):
+    decision = record_waiver_decision(session, **decision_kwargs())
+    retrieved = datetime(2026, 12, 10, 12, tzinfo=UTC)
+    outcome_kwargs = {
+        "decision_id": decision.id,
+        "acquisition_status": "acquired",
+        "acquisition_source": "provider",
+        "acquisition_record_id": "claim-race",
+        "horizon_weeks": 1,
+        "add_actual_points": 22,
+        "drop_actual_points": 7,
+        "add_actual_source": "official-stats",
+        "drop_actual_source": "official-stats",
+        "add_source_record_id": "added-week14",
+        "drop_source_record_id": "dropped-week14",
+        "retrieved_at": retrieved,
+        "scored_at": datetime(2026, 12, 10, 12, 5, tzinfo=UTC),
+    }
+    first = record_waiver_outcome(session, **outcome_kwargs)
+    original_scalar = session.scalar
+    hide_first_lookup = True
+
+    def scalar(statement, *args, **kwargs):
+        nonlocal hide_first_lookup
+        if hide_first_lookup:
+            hide_first_lookup = False
+            return None
+        return original_scalar(statement, *args, **kwargs)
+
+    monkeypatch.setattr(session, "scalar", scalar)
+    replay = record_waiver_outcome(session, **outcome_kwargs)
+
+    assert replay.id == first.id
+
+
+def test_waiver_outcome_rejects_racing_changed_evidence(session, monkeypatch):
+    decision = record_waiver_decision(session, **decision_kwargs())
+    retrieved = datetime(2026, 12, 10, 12, tzinfo=UTC)
+    outcome_kwargs = {
+        "decision_id": decision.id,
+        "acquisition_status": "acquired",
+        "acquisition_source": "provider",
+        "acquisition_record_id": "claim-race",
+        "horizon_weeks": 1,
+        "add_actual_points": 22,
+        "drop_actual_points": 7,
+        "add_actual_source": "official-stats",
+        "drop_actual_source": "official-stats",
+        "add_source_record_id": "added-week14",
+        "drop_source_record_id": "dropped-week14",
+        "retrieved_at": retrieved,
+        "scored_at": datetime(2026, 12, 10, 12, 5, tzinfo=UTC),
+    }
+    record_waiver_outcome(session, **outcome_kwargs)
+    original_scalar = session.scalar
+    hide_first_lookup = True
+
+    def scalar(statement, *args, **kwargs):
+        nonlocal hide_first_lookup
+        if hide_first_lookup:
+            hide_first_lookup = False
+            return None
+        return original_scalar(statement, *args, **kwargs)
+
+    monkeypatch.setattr(session, "scalar", scalar)
+    with pytest.raises(ValueError, match="different evidence"):
+        record_waiver_outcome(
+            session,
+            **{**outcome_kwargs, "add_actual_points": 99.0},
+        )
+

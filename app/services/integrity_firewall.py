@@ -29,6 +29,9 @@ class EvidenceCategory(StrEnum):
     TRANSACTION = "transaction"
     DEPTH_CHART = "depth_chart"
     PROJECTION = "projection"
+    PLAYER_USAGE = "player_usage"
+    AVAILABILITY = "availability"
+    OPPONENT_DEFENSE = "opponent_defense"
     WEATHER = "weather"
     LEAGUE_CONFIGURATION = "league_configuration"
 
@@ -94,6 +97,9 @@ DEFAULT_FRESHNESS: dict[EvidenceCategory, timedelta] = {
     EvidenceCategory.TRANSACTION: timedelta(hours=6),
     EvidenceCategory.DEPTH_CHART: timedelta(hours=12),
     EvidenceCategory.PROJECTION: timedelta(hours=6),
+    EvidenceCategory.PLAYER_USAGE: timedelta(hours=6),
+    EvidenceCategory.AVAILABILITY: timedelta(hours=2),
+    EvidenceCategory.OPPONENT_DEFENSE: timedelta(hours=12),
     EvidenceCategory.WEATHER: timedelta(hours=2),
     EvidenceCategory.LEAGUE_CONFIGURATION: timedelta(days=7),
 }

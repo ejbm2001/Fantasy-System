@@ -123,6 +123,9 @@ def load_candidate_evidence(
     now: datetime | None = None,
 ) -> CandidateEvidence:
     """Build one candidate bundle from verified persisted player and opponent evidence."""
+    player_id = player_id.strip()
+    if not player_id:
+        raise ValueError("player_id must not be blank")
     checked_at = now or datetime.now(UTC)
     if checked_at.tzinfo is None or checked_at.utcoffset() is None:
         raise ValueError("now must include a timezone")

@@ -485,9 +485,7 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
     assert stored.confidence is None
     assert stored.model_version == "dna-start-sit-normal-v1"
     assert (
-        stored.evidence_snapshot["server_generated_projection_comparison"][
-            "preferred_player_id"
-        ]
+        stored.evidence_snapshot["server_generated_projection_comparison"]["preferred_player_id"]
         == "canonical-player-a"
     )
     scenario_result = stored.evidence_snapshot["scenario_analysis"]

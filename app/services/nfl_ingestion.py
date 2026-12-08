@@ -25,6 +25,11 @@ from app.services.integrity_firewall import (
     EvidenceState,
     TransactionState,
 )
+from app.services.scenario_engine import (
+    AvailabilityEvidence,
+    OpponentWeaknessEvidence,
+    PlayerUsageEvidence,
+)
 
 
 class NFLClaim(BaseModel):

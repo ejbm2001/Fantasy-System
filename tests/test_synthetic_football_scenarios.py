@@ -246,4 +246,3 @@ def test_stale_offensive_availability_blocks_synthetic_recommendation():
 
     assert result["decision_status"] == "incomplete_evidence"
     assert "offense_availability" in result["coverage"]["stale_categories"]
-

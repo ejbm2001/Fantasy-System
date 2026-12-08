@@ -229,3 +229,15 @@ Passing these checks is not a production deployment and does not prove real-worl
 - The immutable decision evidence snapshot now stores the typed usage, opponent-defense and availability evidence, including source IDs and retrieval timestamps. It explicitly records `scenario_analysis_status=evidence_ready_probability_generation_not_yet_wired`.
 - Exact code head `e73216ab0b995d109c5ee905e213f69578151a39` passed all four CI jobs in [run 47966496301](https://github.com/ejbm2001/Fantasy-System/actions/runs/47966496301). Python 3.11 and 3.12 each report **364 passed, 8 skipped, 5 warnings**; PostgreSQL acceptance reports **8 passed**; backup/restore, migrations, Ruff lint/format and dependency audit passed.
 - Important limitation: the capture route still receives the projected point values and recommendation from its caller. It now verifies and snapshots critical evidence, but it does not yet generate the player scenario probabilities or lineup-level win probability internally. The public recommendation/orchestration path and live provider adapters remain open.
+
+
+
+## Mandatory kicker pre-finalization gate — 2026-12-08
+
+- Added `app/services/kicker_gate.py` and exposed it through the primary decision engine as `evaluate_kicker_candidate`.
+- The gate requires verified league truth and roster eligibility, exact stadium forecast for kickoff, current weather, kicker health/practice/game designation, QB/OL/key scoring-weapon availability, and opponent defensive context.
+- Weather checks include indoor/outdoor status, sustained wind, gusts, precipitation and temperature. Kicker status, practice participation, offensive personnel and opponent defense each have explicit freshness windows; stale or future-dated evidence blocks ranking.
+- Out or doubtful kickers are blocked. Questionable status, DNP/limited practice, wind/gusts, precipitation, cold, reduced QB/OL/weapons availability, opponent field-goal block rate and red-zone defense are surfaced as warnings/risk flags. Source IDs and retrieval timestamps are returned with the gate result.
+- Thresholds are explicit heuristics and are labeled uncalibrated; this gate verifies evidence and surfaces risk but does not itself project kicker fantasy points.
+- Exact code head `a47862ecda15278302bd94c7297e25d9daabad6a` passed all four CI jobs in [run 47967004323](https://github.com/ejbm2001/Fantasy-System/actions/runs/47967004323). Python 3.11 and 3.12 each report **381 passed, 8 skipped, 5 warnings**; PostgreSQL acceptance reports **8 passed**; backup/restore, migrations, Ruff lint/format and dependency audit passed.
+- Remaining limitation: the kicker gate is service-level and not yet wired into a live kicker-ranking API/orchestrator. No live stadium-weather, injury/practice, personnel or opponent-defense provider has been connected to populate it.

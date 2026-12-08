@@ -31,6 +31,7 @@ from app.services.decision_gate import GateStatus, evaluate_persisted_player_evi
 from app.services.oauth_state import InvalidOAuthState
 from app.services.oauth_token_vault import TokenVaultUnavailable, load_oauth_tokens
 from app.services.recommendation_explanation import build_recommendation_explanation
+from app.services.scenario_evidence import load_candidate_evidence_for_player
 from app.services.roster_eligibility import (
     evaluate_lineup_eligibility,
     is_lineup_slot_configured,
@@ -573,6 +574,25 @@ def create_start_sit_decision(
                 "blocked_players": blocked_eligibility,
             },
         )
+    try:
+        scenario_evidence = {
+            player_id: load_candidate_evidence_for_player(
+                session,
+                player_id=player_id,
+            )
+            for player_id in [
+                payload.recommended_player_id,
+                payload.alternative_player_id,
+            ]
+        }
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "message": "Scenario evidence gate requires current verified usage, availability, opponent and defense evidence",
+                "reason": str(exc),
+            },
+        ) from exc
     safety_results = evaluate_persisted_player_evidence(
         session,
         [payload.recommended_player_id, payload.alternative_player_id],
@@ -626,6 +646,11 @@ def create_start_sit_decision(
                 player_id: result.model_dump(mode="json")
                 for player_id, result in safety_results.items()
             },
+            "scenario_evidence": {
+                player_id: result.model_dump(mode="json")
+                for player_id, result in scenario_evidence.items()
+            },
+            "scenario_analysis_status": "evidence_ready_probability_generation_not_yet_wired",
         }
         decision = record_start_sit_decision(
             session,

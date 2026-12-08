@@ -91,7 +91,15 @@ TYPE_CATEGORIES = {
     "start_sit": {"lineup_fit", "game_script"},
     "waiver": {"roster_fit", "add_drop_value", "short_long_term_outlook"},
     "defense": {"pass_rush_matchup", "run_pass_defense_matchup"},
-    "kicker": {"kicker_health", "scoring_environment", "special_teams_context"},
+    "kicker": {
+        "kicker_health",
+        "quarterback_availability",
+        "offensive_line_availability",
+        "key_scoring_weapons_availability",
+        "opponent_defensive_context",
+        "scoring_environment",
+        "special_teams_context",
+    },
 }
 
 
@@ -147,3 +155,4 @@ def explanation_payload(recommendation_type: str, *, overrides: dict | None = No
         "waiver_candidates_reviewed": True,
         "waiver_activity_reviewed": True,
     }
+}

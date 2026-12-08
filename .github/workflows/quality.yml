@@ -98,17 +98,15 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: |
-          sudo apt-get update
-          sudo apt-get install -y postgresql-client
-          pg_dump --host localhost --port 5432 --username postgres --format custom --no-acl --file /tmp/dna_test.dump dna_test
-          createdb --host localhost --port 5432 --username postgres dna_restore_test
-          pg_restore --host localhost --port 5432 --username postgres --dbname dna_restore_test --no-owner --no-acl --exit-on-error /tmp/dna_test.dump
-          source_version=$(psql --host localhost --port 5432 --username postgres --dbname dna_test --no-align --tuples-only --command "SELECT version_num FROM alembic_version")
-          restored_version=$(psql --host localhost --port 5432 --username postgres --dbname dna_restore_test --no-align --tuples-only --command "SELECT version_num FROM alembic_version")
-          source_counts=$(psql --host localhost --port 5432 --username postgres --dbname dna_test --no-align --tuples-only --command "SELECT (SELECT count(*) FROM prediction_records)::text || ':' || (SELECT count(*) FROM prediction_outcomes)::text || ':' || (SELECT count(*) FROM start_sit_decisions)::text || ':' || (SELECT count(*) FROM start_sit_decision_outcomes)::text || ':' || (SELECT count(*) FROM waiver_decisions)::text || ':' || (SELECT count(*) FROM waiver_decision_outcomes)::text")
-          restored_counts=$(psql --host localhost --port 5432 --username postgres --dbname dna_restore_test --no-align --tuples-only --command "SELECT (SELECT count(*) FROM prediction_records)::text || ':' || (SELECT count(*) FROM prediction_outcomes)::text || ':' || (SELECT count(*) FROM start_sit_decisions)::text || ':' || (SELECT count(*) FROM start_sit_decision_outcomes)::text || ':' || (SELECT count(*) FROM waiver_decisions)::text || ':' || (SELECT count(*) FROM waiver_decision_outcomes)::text")
-          source_triggers=$(psql --host localhost --port 5432 --username postgres --dbname dna_test --no-align --tuples-only --command "SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgname LIKE 'dna_%_immutable'")
-          restored_triggers=$(psql --host localhost --port 5432 --username postgres --dbname dna_restore_test --no-align --tuples-only --command "SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgname LIKE 'dna_%_immutable'")
+          docker run --rm --network host -e PGPASSWORD=postgres -v /tmp:/backup postgres:16 pg_dump --host localhost --port 5432 --username postgres --format custom --no-acl --file /backup/dna_test.dump dna_test
+          docker run --rm --network host -e PGPASSWORD=postgres postgres:16 createdb --host localhost --port 5432 --username postgres dna_restore_test
+          docker run --rm --network host -e PGPASSWORD=postgres -v /tmp:/backup postgres:16 pg_restore --host localhost --port 5432 --username postgres --dbname dna_restore_test --no-owner --no-acl --exit-on-error /backup/dna_test.dump
+          source_version=$(docker run --rm --network host -e PGPASSWORD=postgres postgres:16 psql --host localhost --port 5432 --username postgres --dbname dna_test --no-align --tuples-only --command "SELECT version_num FROM alembic_version")
+          restored_version=$(docker run --rm --network host -e PGPASSWORD=postgres postgres:16 psql --host localhost --port 5432 --username postgres --dbname dna_restore_test --no-align --tuples-only --command "SELECT version_num FROM alembic_version")
+          source_counts=$(docker run --rm --network host -e PGPASSWORD=postgres postgres:16 psql --host localhost --port 5432 --username postgres --dbname dna_test --no-align --tuples-only --command "SELECT (SELECT count(*) FROM prediction_records)::text || ':' || (SELECT count(*) FROM prediction_outcomes)::text || ':' || (SELECT count(*) FROM start_sit_decisions)::text || ':' || (SELECT count(*) FROM start_sit_decision_outcomes)::text || ':' || (SELECT count(*) FROM waiver_decisions)::text || ':' || (SELECT count(*) FROM waiver_decision_outcomes)::text")
+          restored_counts=$(docker run --rm --network host -e PGPASSWORD=postgres postgres:16 psql --host localhost --port 5432 --username postgres --dbname dna_restore_test --no-align --tuples-only --command "SELECT (SELECT count(*) FROM prediction_records)::text || ':' || (SELECT count(*) FROM prediction_outcomes)::text || ':' || (SELECT count(*) FROM start_sit_decisions)::text || ':' || (SELECT count(*) FROM start_sit_decision_outcomes)::text || ':' || (SELECT count(*) FROM waiver_decisions)::text || ':' || (SELECT count(*) FROM waiver_decision_outcomes)::text")
+          source_triggers=$(docker run --rm --network host -e PGPASSWORD=postgres postgres:16 psql --host localhost --port 5432 --username postgres --dbname dna_test --no-align --tuples-only --command "SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgname LIKE 'dna_%_immutable'")
+          restored_triggers=$(docker run --rm --network host -e PGPASSWORD=postgres postgres:16 psql --host localhost --port 5432 --username postgres --dbname dna_restore_test --no-align --tuples-only --command "SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgname LIKE 'dna_%_immutable'")
           test "$source_version" = "$restored_version"
           test "$source_counts" = "$restored_counts"
           test "$source_triggers" = "$restored_triggers"

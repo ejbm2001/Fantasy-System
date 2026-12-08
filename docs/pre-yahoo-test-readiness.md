@@ -28,7 +28,7 @@ Complete and verify as much of D.N.A. as possible without Yahoo developer approv
 - [x] Add PostgreSQL simultaneous-request tests for identical start/sit and waiver decision capture, start/sit outcome scoring, waiver outcome recording, and duplicate evidence ingestion. The tests synchronize independent sessions after their initial reads and verify idempotent single-row results.
 - [ ] Extend concurrency coverage to player-identity crosswalks and any remaining provider/league ingestion paths.
 - [x] Add PostgreSQL transaction rollback/recovery acceptance: a unique-constraint failure rolls back the entire failed transaction, leaves no partial record, and the same connection successfully completes a later transaction.
-- [ ] Add PostgreSQL backup/restore acceptance using a disposable database and verified restore checks.
+- [x] Add PostgreSQL backup/restore acceptance using a disposable database. CI creates a PostgreSQL 16 custom-format dump, restores it into a separate database, and compares Alembic version, six proof-table row counts, and all six immutability triggers.
 - [x] Add database-level uniqueness regression tests for duplicate start/sit decisions, start/sit outcomes, waiver decisions, and waiver outcomes by horizon. These tests directly exercise database constraints; they do not prove simultaneous-request concurrency. Current PostgreSQL CI proves migrations and immutability triggers only; it does not prove concurrency, backup/restore, or production operations.
 - [ ] Document production secret management, key rotation/recovery, rate limiting, audit logging, and authorization review as release blockers.
 
@@ -162,5 +162,15 @@ Passing these checks is not a production deployment and does not prove real-worl
 - Added unit tests for same-record replay with a later retrieval timestamp (the first stored timestamp is retained) and for rejecting changed content.
 - Added PostgreSQL 16 simultaneous-session tests for duplicate evidence ingestion and waiver outcome recording. Along with existing PostgreSQL tests, the suite now covers concurrent start/sit capture, waiver capture, start/sit outcome scoring, waiver outcome recording, evidence ingestion, transaction rollback/recovery, and immutable proof triggers.
 - Exact branch head `5c9c0747124844516206ff46d2585bd552cad25b` passed all four CI jobs in [run 47960837390](https://github.com/ejbm2001/Fantasy-System/actions/runs/47960837390). Python 3.11 and 3.12 each report **346 passed, 7 skipped, 5 warnings**; PostgreSQL 16 reports **7 passed**; Ruff lint/format, migrations, and dependency audit passed.
-- Remaining database-operations gaps include concurrent player-identity crosswalk and remaining provider/league ingestion paths, plus PostgreSQL backup/restore validation. These are still open.
+- Remaining database-operations gaps include concurrent player-identity crosswalk and remaining provider/league ingestion paths. PostgreSQL backup/restore validation is now covered by CI, but operational backup retention, off-site storage, restore drills and recovery-time objectives remain release-operations work.
 - No Yahoo live authorization/import, live NFL source verification, complete end-to-end recommendation generation, production deployment, or real forecast accuracy is claimed. PR #6 remains open and draft; do not merge or deploy.
+
+
+
+## PostgreSQL backup/restore verification — 2026-12-08
+
+- Added a CI recovery step using the matching `postgres:16` client tools to avoid cross-major-version restore incompatibilities.
+- CI creates a custom-format dump of the PostgreSQL 16 acceptance database, creates a separate empty restore database, and restores the dump with owner/ACL exclusions.
+- The restored database is checked against the source for the Alembic schema version, row counts across all six prediction/start-sit/waiver proof tables, and all six immutable-record triggers.
+- Exact branch head `9601aa23cf4d215d217a181c34621ba9ba381908` passed all four jobs in [run 47961434779](https://github.com/ejbm2001/Fantasy-System/actions/runs/47961434779). Python 3.11 and 3.12 each report **346 passed, 7 skipped, 5 warnings**; PostgreSQL acceptance reports **7 passed**; backup/restore, migrations, lint/format and dependency audit all passed.
+- This is a disposable-database logical backup/restore test. It does not establish production backup retention, encryption/key recovery, off-site replication, point-in-time recovery, or a tested recovery-time objective.

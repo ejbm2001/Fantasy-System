@@ -45,3 +45,21 @@
 - Keep player-specific NFL facts out of synthetic fixtures unless independently verified and time-stamped by an authorized source. The previously observed Dobbins team-identity and McMillan roster/IR discrepancies remain data-reconciliation cases, not facts to hardcode.
 - Re-run the full acceptance workflow after each code change and report the exact tested commit SHA and job results.
 - Only after the offline gates pass should the live Yahoo consent/import test be performed; Yahoo developer approval is still required for that step.
+
+
+## Follow-on work — December 8, 2026
+
+- Current branch head: `741fc7e36efb0ed17694be0fbc507a3f3bd1d9b5`.
+- PR #6 remains open, draft, and unmerged.
+- Yahoo roster parsing now rejects duplicate Yahoo provider player IDs and rejects two different provider IDs resolving to the same canonical NFL player ID. Player names remain display-only; no name-based identity fallback was added.
+- Added regression tests for both duplicate-provider-ID and duplicate-canonical-ID cases. Updated the duplicate-ID test from silent de-duplication to fail-closed behavior.
+- The previous CI runs on commit `1cd48c26f0b0714cfda8351d9af3e6f53354d915` (runs [48182826041](https://github.com/ejbm2001/Fantasy-System/actions/runs/48182826041) and [48182837413](https://github.com/ejbm2001/Fantasy-System/actions/runs/48182837413)) each reported 424 passed, 8 skipped, and one failed test: `tests/test_league_api.py::test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_context`. The failure was caused by a hard-coded December 1 league-profile retrieval timestamp being stale relative to the December 8 test execution; the test fixture now uses a current UTC timestamp. A related waiver acceptance fixture was also made current rather than hard-coded.
+- The latest commit `741fc7e36efb0ed17694be0fbc507a3f3bd1d9b5` has no associated workflow run or status check visible yet. Do not claim these changes pass CI until a workflow runs on this exact SHA.
+- A local clone/test attempt could not run because the execution environment could not resolve `github.com`; no local test result is claimed.
+
+## Immediate next actions
+
+1. Trigger or obtain a GitHub Actions run on exact head `741fc7e36efb0ed17694be0fbc507a3f3bd1d9b5`.
+2. Confirm the duplicate-identity tests and corrected fresh-profile start/sit test pass on Python 3.11 and 3.12.
+3. If the acceptance workflow is green, continue with roster-status conflict regressions (source timestamp precedence, conflicting provider status, and IR/inactive states) before expanding the live data pipeline.
+4. Keep all work on this branch. Do not merge, deploy, enable Yahoo write access, or represent synthetic football fixtures as live evidence.

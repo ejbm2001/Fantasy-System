@@ -642,7 +642,6 @@ def create_start_sit_decision(
             payload.alternative_player_id
         ]["verified_position"]
         decision_payload["evidence_snapshot"] = {
-            
             "roster_eligibility": eligibility_results,
             "recommendation_explanation": explanation_report,
             "decision_safety_gate": {
@@ -759,7 +758,6 @@ def create_waiver_decision(
             exclude={"provider", "explanation", "evidence_snapshot"}
         )
         decision_payload["evidence_snapshot"] = {
-            
             "recommendation_explanation": explanation_report,
             "decision_safety_gate": {
                 player_id: result.model_dump(mode="json")

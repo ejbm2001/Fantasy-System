@@ -59,6 +59,24 @@ def build_recommendation_explanation(
 
     covered = {item.category for item in explanation.evidence}
     missing = sorted(required - covered)
+    required_statuses = (
+        {
+            "weather": {"verified", "projected"},
+            "kicker_health": {"verified"},
+            "offense_availability": {"verified"},
+            "defense_availability": {"verified"},
+        }
+        if explanation.recommendation_type.value == "kicker"
+        else {}
+    )
+    unverified_categories = sorted(
+        category
+        for category, allowed_statuses in required_statuses.items()
+        if not any(
+            item.category == category and item.status.value in allowed_statuses
+            for item in explanation.evidence
+        )
+    )
     stale_categories = set()
     for item in explanation.evidence:
         if item.status == "unknown" or item.retrieved_at is None:
@@ -86,7 +104,7 @@ def build_recommendation_explanation(
         item.model_dump(mode="json") for item in explanation.evidence if item.impact == "neutral"
     ]
     statuses = Counter(item.status for item in explanation.evidence)
-    complete = not missing and not stale_categories
+    complete = not missing and not stale_categories and not unverified_categories
 
     return {
         "recommendation_type": explanation.recommendation_type,
@@ -109,6 +127,7 @@ def build_recommendation_explanation(
             "covered_categories": sorted(covered),
             "missing_categories": missing,
             "stale_categories": sorted(stale_categories),
+            "unverified_categories": unverified_categories,
             "waiver_candidates_reviewed": explanation.waiver_candidates_reviewed,
             "waiver_activity_reviewed": explanation.waiver_activity_reviewed,
         },

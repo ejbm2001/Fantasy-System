@@ -382,6 +382,10 @@ def test_scenario_evidence_loader_uses_only_verified_persisted_player_and_team_c
     assert loaded.usage.route_participation == 0.91
     assert loaded.availability.offensive_line_availability == 0.88
     assert loaded.opponent.pressure_rate == 0.28
+    with pytest.raises(ValueError, match="does not match verified persisted schedule"):
+        load_candidate_evidence(
+            session, player_id="nfl:player:1", opponent_team="KC", now=NOW
+        )
 
 
 def test_scenario_evidence_loader_blocks_missing_usage_or_opponent_data(session):

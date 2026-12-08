@@ -244,3 +244,29 @@ def test_kicker_unknown_health_or_availability_does_not_pass_gate():
     assert {"kicker_health", "offense_availability", "defense_availability"}.issubset(
         report["coverage"]["unverified_categories"]
     )
+
+
+def test_kicker_passes_when_weather_health_and_team_availability_are_current():
+    raw = explanation_payload()
+    raw["recommendation_type"] = "kicker"
+    for category in ("kicker_health", "scoring_environment", "special_teams_context"):
+        raw["evidence"].append(
+            {
+                "category": category,
+                "finding": f"Evidence finding for {category}.",
+                "impact": "advantage" if category == "kicker_health" else "neutral",
+                "status": "verified",
+                "source": f"test-source:{category}",
+                "retrieved_at": datetime.now(UTC).isoformat(),
+            }
+        )
+    for item in raw["evidence"]:
+        if item["category"] in {"offense_availability", "defense_availability"}:
+            item["status"] = "verified"
+            item["source"] = f"test-source:{item['category']}"
+            item["retrieved_at"] = datetime.now(UTC).isoformat()
+
+    report = build_recommendation_explanation(RecommendationExplanationInput.model_validate(raw))
+
+    assert report["decision_status"] == "ready_for_human_review"
+    assert report["coverage"]["unverified_categories"] == []

@@ -228,14 +228,8 @@ def _normalize_projection_value(
             deviation_decimal = Decimal(str(raw_deviation))
         except (InvalidOperation, TypeError, ValueError) as exc:
             raise ValueError("projection standard deviation must be numeric") from exc
-        if (
-            not deviation_decimal.is_finite()
-            or deviation_decimal <= 0
-            or deviation_decimal > 40
-        ):
-            raise ValueError(
-                "projection standard deviation must be finite and between 0 and 40"
-            )
+        if not deviation_decimal.is_finite() or deviation_decimal <= 0 or deviation_decimal > 40:
+            raise ValueError("projection standard deviation must be finite and between 0 and 40")
         deviation = float(deviation_decimal)
 
     normalized = {

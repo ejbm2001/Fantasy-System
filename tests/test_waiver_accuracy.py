@@ -254,5 +254,4 @@ def test_waiver_capture_rejects_racing_changed_snapshot(session, monkeypatch):
 
     monkeypatch.setattr(session, "scalar", scalar)
     with pytest.raises(ValueError, match="different immutable snapshot"):
-        record_waiver_decision(session, **decision_kwargs(, add_projected_points=99.0))
-
+        record_waiver_decision(session, **decision_kwargs(add_projected_points=99.0))

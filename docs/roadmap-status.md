@@ -10,11 +10,15 @@ Last updated: 2026-12-07
 - No production deployment is claimed.
 
 ## Latest verification
-- Last fully green acceptance baseline: commit `341fb64ec21bde9e99b6966a0cd41411b6fcb1d4` (run 47866478758): 185 tests passed on Python 3.11 and 3.12; migrations, Ruff lint/format, dependency audit and a separate PostgreSQL 16 immutable-proof-trigger job passed.
-- Later Yahoo endpoint changes ran in workflow 47872598939: tests and migrations passed on both Python versions, PostgreSQL 16 and dependency audit passed, but Ruff lint failed on both Python jobs.
-- Formatting correction commit `ebec429e74dd2cfc1048c0bf95bfe41d4d809bc1` was followed by workflow 47872822884, which was cancelled. The latest Yahoo integration changes therefore do NOT yet have a complete green CI run; rerun the full workflow on the latest branch head.
-- PostgreSQL verification is disposable CI only; production hosting, concurrency/load, backup/restore and operational controls remain unverified. Live provider feeds remain unverified.
-- A start/sit comparison calculation service is now implemented and tested; its probability estimate is explicitly uncalibrated and is not team win probability.
+
+- Exact active acceptance branch head verified: commit `4ee856144412cb8a9d05794de3c7697ac8ad01ee`.
+- GitHub Actions run [47967173500](https://github.com/ejbm2001/Fantasy-System/actions/runs/47967173500) completed successfully on that exact head. Python 3.11 and 3.12 each report **381 passed, 8 skipped**; Ruff lint and formatting passed; dependency audit reported no known vulnerabilities.
+- The dedicated PostgreSQL 16 job passed 8 tests. It applied migrations through `0010_league_roster_eligibility`, verified immutable proof triggers, and verified backup/restore parity for Alembic version, six proof-table row counts and six immutable triggers.
+- The eight skipped tests are environment-gated; the PostgreSQL-specific checks are executed in their own CI job. The run is CI evidence for this acceptance branch only.
+- Latest CI does not prove live Yahoo authorization/import, live NFL/weather/injury ingestion, calibrated accuracy, production security, production operations or deployment.
+- Synthetic fixtures and test scenarios are not current NFL data and must never be used as live recommendations.
+
+See [the local pre-Yahoo test runbook](pre-yahoo-test-runbook.md) for safe offline test instructions and the [pre-Yahoo test readiness plan](pre-yahoo-test-readiness.md) for remaining acceptance gates.
 
 ## Phase status
 | Phase | Status | Current evidence / remaining boundary |

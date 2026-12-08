@@ -12,7 +12,9 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.db.models import PlayerCrosswalkRow
+from app.db.repositories import store_evidence
 from app.integrations.nflverse_results import WeeklyPlayerResult
+from app.services.integrity_firewall import EvidenceCategory, EvidenceRecord, EvidenceState
 from app.services.start_sit_accuracy import (
     record_start_sit_decision,
     score_finalized_start_sit_decisions,
@@ -586,3 +588,44 @@ def test_postgres_concurrent_start_sit_scoring_records_one_outcome():
         )
     assert count == 1
     engine.dispose()
+
+def test_postgres_concurrent_identical_evidence_ingestion_returns_one_record():
+    engine = create_engine(DATABASE_URL, pool_size=4)
+    record = EvidenceRecord(
+        entity_type="player",
+        entity_id="nfl:concurrent-evidence-player",
+        category=EvidenceCategory.INJURY,
+        value="questionable",
+        provider="postgres-concurrency-feed",
+        provider_record_id=f"concurrent-evidence-{uuid4()}",
+        state=EvidenceState.VERIFIED,
+        retrieved_at=datetime.now(UTC),
+        payload_sha256="5" * 64,
+    )
+    barrier = Barrier(2)
+
+    def ingest(_):
+        with _session_with_barrier_after_first_read(engine, barrier) as session:
+            try:
+                row = store_evidence(session, record)
+                session.commit()
+                return row.id
+            except Exception:
+                session.rollback()
+                raise
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        evidence_ids = list(executor.map(ingest, range(2)))
+
+    assert evidence_ids[0] == evidence_ids[1]
+    with engine.connect() as connection:
+        count = connection.scalar(
+            text(
+                "SELECT count(*) FROM evidence_records "
+                "WHERE provider = :provider AND provider_record_id = :record_id"
+            ),
+            {"provider": record.provider, "record_id": record.provider_record_id},
+        )
+    assert count == 1
+    engine.dispose()
+

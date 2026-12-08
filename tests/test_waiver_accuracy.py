@@ -14,6 +14,7 @@ from app.services.waiver_accuracy import (
 )
 
 @pytest.fixture
+
 def session():
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)

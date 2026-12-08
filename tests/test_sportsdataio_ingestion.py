@@ -115,7 +115,12 @@ class FakeSportsDataIO:
 
     def fetch_weekly_projections(self, season, week):
         self.calls.append(("projections", season, week))
-        row = {"PlayerID": 123, "DeclaredInactive": self.declared_inactive}
+        row = {
+            "PlayerID": 123,
+            "DeclaredInactive": self.declared_inactive,
+            "ScoringFormat": "ppr",
+            "StandardDeviation": 5.0,
+        }
         if not self.bad_projection:
             row["FantasyPoints"] = 15.2
         return [row]
@@ -179,7 +184,11 @@ def test_ingests_documented_provider_feeds_through_crosswalk_and_safety_store(se
     assert by_category["game_status"].value == "inactive"
     assert by_category["depth_chart"].value == "starter"
     assert by_category["transaction"].value == "completed:traded:NYJ"
-    assert by_category["projection"].value == "15.2"
+    projection = json.loads(by_category["projection"].value)
+    assert projection["player_id"] == "nfl:player:test"
+    assert projection["projected_points"] == 15.2
+    assert projection["scoring_format"] == "ppr"
+    assert projection["standard_deviation"] == 5.0
     assert result["status"] == "ingested"
     assert result["unmapped_count"] == 0
     assert result["new_conflict_count"] == 0

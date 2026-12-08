@@ -31,16 +31,23 @@ class PlayerProjection(BaseModel):
 
     player_id: str = Field(min_length=1, max_length=160)
     projected_points: float
-    standard_deviation: float = Field(gt=0, le=40)
+    standard_deviation: float | None = Field(default=None, gt=0, le=40)
     source: str = Field(min_length=1, max_length=200)
     source_record_id: str = Field(min_length=1, max_length=160)
     retrieved_at: datetime
 
-    @field_validator("projected_points", "standard_deviation")
+    @field_validator("projected_points")
     @classmethod
-    def require_finite(cls, value: float) -> float:
+    def require_finite_points(cls, value: float) -> float:
         if not isfinite(value):
             raise ValueError("projection values must be finite")
+        return value
+
+    @field_validator("standard_deviation")
+    @classmethod
+    def require_finite_deviation(cls, value: float | None) -> float | None:
+        if value is not None and not isfinite(value):
+            raise ValueError("projection uncertainty must be finite")
         return value
 
     @field_validator("retrieved_at")
@@ -112,11 +119,11 @@ def compare_start_sit(
     *,
     now: datetime | None = None,
 ) -> dict:
-    """Return expected edge, uncertainty interval and modeled head-to-head probability.
+    """Compare expected points and report probability only when sourced uncertainty exists.
 
-    The probability is a normal-approximation estimate that candidate A outscores B.
-    It is not calibrated until validated against a sufficiently large historical
-    prediction ledger and must never be represented as team win probability.
+    The head-to-head probability is a normal-approximation estimate, not calibrated
+    until validated against a sufficiently large historical prediction ledger.
+    Missing standard deviations do not get replaced with guessed values.
     """
     checked_at = now or datetime.now(UTC)
     if checked_at.tzinfo is None or checked_at.utcoffset() is None:
@@ -139,18 +146,26 @@ def compare_start_sit(
     first = comparison.recommended_candidate
     second = comparison.alternative_candidate
     delta = first.projected_points - second.projected_points
-    variance = (
-        first.standard_deviation**2
-        + second.standard_deviation**2
-        - 2.0
-        * comparison.projection_correlation
-        * first.standard_deviation
-        * second.standard_deviation
-    )
-    if variance <= 0 or not isfinite(variance):
-        raise ValueError("projection uncertainty must produce a positive finite variance")
-    difference_sd = sqrt(variance)
-    probability_first_wins = _normal_cdf(delta / difference_sd)
+    has_uncertainty = first.standard_deviation is not None and second.standard_deviation is not None
+    if has_uncertainty:
+        variance = (
+            first.standard_deviation**2
+            + second.standard_deviation**2
+            - 2.0
+            * comparison.projection_correlation
+            * first.standard_deviation
+            * second.standard_deviation
+        )
+        if variance <= 0 or not isfinite(variance):
+            raise ValueError("projection uncertainty must produce a positive finite variance")
+        difference_sd = sqrt(variance)
+        probability_first_wins = _normal_cdf(delta / difference_sd)
+        p10 = round(delta - NORMAL_P10_Z * difference_sd, 4)
+        p90 = round(delta + NORMAL_P10_Z * difference_sd, 4)
+    else:
+        probability_first_wins = None
+        p10 = None
+        p90 = None
 
     if delta > 0:
         preferred = first.player_id
@@ -161,6 +176,18 @@ def compare_start_sit(
     else:
         preferred = None
         edge = "no_projected_edge"
+
+    limitations = [
+        "Uses authorized persisted projections supplied by the caller of this calculation service.",
+        "Requires separately verified league truth, eligibility and evidence safety gates.",
+        "Any head-to-head probability is an uncalibrated normal approximation, not team win probability.",
+        "Correlation is an explicit modeling assumption, not an observed fact.",
+        "Custom scoring is usable only when upstream evidence explicitly declares the same scoring format.",
+    ]
+    if not has_uncertainty:
+        limitations.append(
+            "Projection uncertainty is unavailable; probability and percentile intervals are withheld."
+        )
 
     return {
         "model_version": MODEL_VERSION,
@@ -174,20 +201,20 @@ def compare_start_sit(
         "preferred_player_id": preferred,
         "edge_direction": edge,
         "expected_point_differential": round(delta, 4),
-        "differential_p10": round(delta - NORMAL_P10_Z * difference_sd, 4),
-        "differential_p90": round(delta + NORMAL_P10_Z * difference_sd, 4),
-        "probability_recommended_candidate_outscores_alternative": round(probability_first_wins, 6),
-        "probability_basis": "normal_approximation_uncalibrated",
+        "differential_p10": p10,
+        "differential_p90": p90,
+        "probability_recommended_candidate_outscores_alternative": (
+            None if probability_first_wins is None else round(probability_first_wins, 6)
+        ),
+        "probability_basis": (
+            "normal_approximation_uncalibrated"
+            if has_uncertainty
+            else "unavailable_projection_uncertainty"
+        ),
         "is_team_win_probability": False,
         "decision_value_points": round(abs(delta), 4),
         "checked_at": checked_at.isoformat(),
-        "limitations": [
-            "Uses supplied projections; it does not fetch or verify provider data.",
-            "Requires a separately passed evidence safety gate and verified eligibility.",
-            "Head-to-head probability is an uncalibrated normal approximation.",
-            "Correlation is an explicit modeling assumption, not an observed fact.",
-            "Custom scoring is accepted only when upstream projections already use that format.",
-        ],
+        "limitations": limitations,
     }
 
 

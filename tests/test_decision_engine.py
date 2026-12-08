@@ -145,3 +145,19 @@ def test_projection_requires_finite_values_and_source_provenance():
                 "retrieved_at": NOW,
             }
         )
+
+
+def test_comparison_withholds_probability_when_projection_uncertainty_is_missing():
+    result = compare_start_sit(
+        comparison(
+            recommended_candidate=projection("player-a", 16.0, sd=None),
+            alternative_candidate=projection("player-b", 12.0, sd=None),
+        ),
+        now=NOW,
+    )
+    assert result["preferred_player_id"] == "player-a"
+    assert result["expected_point_differential"] == 4.0
+    assert result["probability_recommended_candidate_outscores_alternative"] is None
+    assert result["differential_p10"] is None
+    assert result["differential_p90"] is None
+    assert result["probability_basis"] == "unavailable_projection_uncertainty"

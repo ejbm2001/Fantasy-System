@@ -27,12 +27,12 @@ from app.services.accuracy_reports import (
 )
 from app.services.auth import get_authenticated_user
 from app.services.data_integrity import INTEGRITY_POLICY_VERSION
-from app.services.decision_gate import GateStatus, evaluate_persisted_player_evidence
 from app.services.decision_engine import (
     ScoringFormat,
     StartSitComparisonInput,
     compare_start_sit,
 )
+from app.services.decision_gate import GateStatus, evaluate_persisted_player_evidence
 from app.services.oauth_state import InvalidOAuthState
 from app.services.oauth_token_vault import TokenVaultUnavailable, load_oauth_tokens
 from app.services.projection_evidence import load_verified_player_projection

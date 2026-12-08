@@ -146,7 +146,9 @@ def compare_start_sit(
     first = comparison.recommended_candidate
     second = comparison.alternative_candidate
     delta = first.projected_points - second.projected_points
-    has_uncertainty = first.standard_deviation is not None and second.standard_deviation is not None
+    has_uncertainty = (
+        first.standard_deviation is not None and second.standard_deviation is not None
+    )
     if has_uncertainty:
         variance = (
             first.standard_deviation**2
@@ -178,15 +180,22 @@ def compare_start_sit(
         edge = "no_projected_edge"
 
     limitations = [
-        "Uses authorized persisted projections supplied by the caller of this calculation service.",
+        "Uses authorized persisted projections; this function does not query the database.",
         "Requires separately verified league truth, eligibility and evidence safety gates.",
-        "Any head-to-head probability is an uncalibrated normal approximation, not team win probability.",
+        (
+            "Any head-to-head probability is an uncalibrated normal approximation, "
+            "not team win probability."
+        ),
         "Correlation is an explicit modeling assumption, not an observed fact.",
-        "Custom scoring is usable only when upstream evidence explicitly declares the same scoring format.",
+        (
+            "Custom scoring is usable only when upstream evidence explicitly declares "
+            "the same scoring format."
+        ),
     ]
     if not has_uncertainty:
         limitations.append(
-            "Projection uncertainty is unavailable; probability and percentile intervals are withheld."
+            "Projection uncertainty is unavailable; probability and percentile "
+            "intervals are withheld."
         )
 
     return {

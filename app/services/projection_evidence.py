@@ -59,7 +59,9 @@ def load_verified_player_projection(
         )
     ).all()
     expected_record_ids = {
-        f"projection:{season}{normalized_season_type}:{week}:{row.provider_player_id}"
+        row.provider.strip().lower(): (
+            f"projection:{season}{normalized_season_type}:{week}:{row.provider_player_id}"
+        )
         for row in crosswalks
     }
     if not expected_record_ids:
@@ -84,9 +86,10 @@ def load_verified_player_projection(
 
     usable: list[tuple[EvidenceRow, dict]] = []
     for row in rows:
-        if row.provider_record_id not in expected_record_ids:
+        provider_key = row.provider.strip().lower()
+        if row.provider_record_id != expected_record_ids.get(provider_key):
             continue
-        source = source_by_key.get(row.provider.strip().lower())
+        source = source_by_key.get(provider_key)
         if (
             source is None
             or not source.enabled
@@ -144,12 +147,15 @@ def load_verified_player_projection(
             or deviation <= 0
             or deviation > 40
         ):
-            raise ValueError("projection standard deviation must be finite and between 0 and 40")
+            raise ValueError(
+                "projection standard deviation must be finite and between 0 and 40"
+            )
         usable.append((row, payload))
 
     if not usable:
         raise ValueError(
-            "no current, verified, authorized projection exists for this player, week and scoring format"
+            "no current, verified, authorized projection exists for this player, "
+            "week and scoring format"
         )
 
     # Do not silently choose between providers that disagree on the same player/week.

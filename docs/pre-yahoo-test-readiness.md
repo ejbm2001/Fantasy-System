@@ -185,3 +185,14 @@ Passing these checks is not a production deployment and does not prove real-worl
 - Added a PostgreSQL 16 simultaneous-session test that synchronizes both sessions after their initial reads, then verifies identical crosswalk requests return the same row ID and exactly one row is stored.
 - Exact branch head `158bff5ef83b8a148e18cc8fd7d80014e6383330` passed all four CI jobs in [run 47961781718](https://github.com/ejbm2001/Fantasy-System/actions/runs/47961781718). Python 3.11 and 3.12 each report **348 passed, 8 skipped, 5 warnings**; PostgreSQL acceptance reports **8 passed**; backup/restore, migrations, Ruff lint/format and dependency audit passed.
 - Still open: concurrency coverage for other provider/league ingestion paths; production-grade backup retention, off-site recovery and recovery-time objectives.
+
+
+
+## Scenario-weighted decision engine — 2026-12-08
+
+- Added `app/services/scenario_engine.py`, a scenario-weighted start/sit analysis module. It calculates expected points for both players, expected point differential, differential standard deviation, P10/P90 downside/upside, probability each candidate outscores the other, and optional lineup-level team win/tie probability from joint team outcome scenarios.
+- Every candidate requires separately sourced and timestamped player-usage evidence (snap share, route participation, target share, carries and red-zone touches), opponent weakness evidence (pressure/sacks, rush defense, TE coverage, explosive-pass and red-zone defense), and availability evidence (player status, QB, offensive line, key weapons, opponent front seven and secondary).
+- The module rejects missing/mismatched candidate evidence, unverified league truth, unverified eligibility, failed safety gates, out players, stale/future-dated evidence, and scenario probabilities that do not sum to 1. Low-confidence evidence is surfaced as a warning instead of being hidden.
+- Low-probability branches remain visible with their probability, conditional points and downside. The synthetic acceptance test includes a 15% late-starter/backup-workload branch and separately calculates a 65% lineup win probability from supplied team outcome scenarios.
+- Exact code head `662e1f93ac2b36c0e0af29ee07f25e95b4acd46a` passed all four CI jobs in [run 47963010718](https://github.com/ejbm2001/Fantasy-System/actions/runs/47963010718). Python 3.11 and 3.12 each report **357 passed, 8 skipped, 5 warnings**; PostgreSQL acceptance reports **8 passed**; backup/restore, migrations, lint/format and dependency audit passed.
+- Important limitation: this module computes from supplied joint scenarios; it does not yet generate scenario probabilities from live NFL feeds or independently derive player/team outcome distributions. It is not yet wired into the public API or D.N.A. orchestrator, and no real-world calibration is claimed. Integration and live-source validation remain open.

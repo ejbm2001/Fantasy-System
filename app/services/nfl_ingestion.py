@@ -330,6 +330,7 @@ def ingest_nfl_claim(
             )
     return stored
 
+
 class NFLTeamClaim(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

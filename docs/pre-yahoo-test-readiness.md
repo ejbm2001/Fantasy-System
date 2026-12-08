@@ -26,7 +26,8 @@ Complete and verify as much of D.N.A. as possible without Yahoo developer approv
 - [ ] Build adversarial tests for cross-user league reads/writes, cross-league roster access, token ownership, forged owner IDs, duplicate provider accounts, replayed OAuth state, expired state, and cross-tenant decision/outcome writes.
 - [ ] Verify every API route derives owner identity from authenticated claims; no caller-supplied owner identifier may authorize access.
 - [x] Add PostgreSQL simultaneous-request tests for identical start/sit and waiver decision capture, start/sit outcome scoring, waiver outcome recording, and duplicate evidence ingestion. The tests synchronize independent sessions after their initial reads and verify idempotent single-row results.
-- [ ] Extend concurrency coverage to player-identity crosswalks and any remaining provider/league ingestion paths.
+- [x] Add PostgreSQL simultaneous-session coverage for player-identity crosswalk ingestion. Identical provider/player mappings return the same row and store only one record.
+- [ ] Extend concurrency coverage to remaining provider/league ingestion paths beyond evidence and player-identity crosswalks.
 - [x] Add PostgreSQL transaction rollback/recovery acceptance: a unique-constraint failure rolls back the entire failed transaction, leaves no partial record, and the same connection successfully completes a later transaction.
 - [x] Add PostgreSQL backup/restore acceptance using a disposable database. CI creates a PostgreSQL 16 custom-format dump, restores it into a separate database, and compares Alembic version, six proof-table row counts, and all six immutability triggers.
 - [x] Add database-level uniqueness regression tests for duplicate start/sit decisions, start/sit outcomes, waiver decisions, and waiver outcomes by horizon. These tests directly exercise database constraints; they do not prove simultaneous-request concurrency. Current PostgreSQL CI proves migrations and immutability triggers only; it does not prove concurrency, backup/restore, or production operations.
@@ -162,7 +163,7 @@ Passing these checks is not a production deployment and does not prove real-worl
 - Added unit tests for same-record replay with a later retrieval timestamp (the first stored timestamp is retained) and for rejecting changed content.
 - Added PostgreSQL 16 simultaneous-session tests for duplicate evidence ingestion and waiver outcome recording. Along with existing PostgreSQL tests, the suite now covers concurrent start/sit capture, waiver capture, start/sit outcome scoring, waiver outcome recording, evidence ingestion, transaction rollback/recovery, and immutable proof triggers.
 - Exact branch head `5c9c0747124844516206ff46d2585bd552cad25b` passed all four CI jobs in [run 47960837390](https://github.com/ejbm2001/Fantasy-System/actions/runs/47960837390). Python 3.11 and 3.12 each report **346 passed, 7 skipped, 5 warnings**; PostgreSQL 16 reports **7 passed**; Ruff lint/format, migrations, and dependency audit passed.
-- Remaining database-operations gaps include concurrent player-identity crosswalk and remaining provider/league ingestion paths. PostgreSQL backup/restore validation is now covered by CI, but operational backup retention, off-site storage, restore drills and recovery-time objectives remain release-operations work.
+- Remaining database-operations gaps include concurrency coverage for remaining provider/league ingestion paths beyond evidence and player-identity crosswalks. PostgreSQL backup/restore validation is covered by CI, but operational backup retention, off-site storage, restore drills and recovery-time objectives remain release-operations work.
 - No Yahoo live authorization/import, live NFL source verification, complete end-to-end recommendation generation, production deployment, or real forecast accuracy is claimed. PR #6 remains open and draft; do not merge or deploy.
 
 
@@ -174,3 +175,13 @@ Passing these checks is not a production deployment and does not prove real-worl
 - The restored database is checked against the source for the Alembic schema version, row counts across all six prediction/start-sit/waiver proof tables, and all six immutable-record triggers.
 - Exact branch head `9601aa23cf4d215d217a181c34621ba9ba381908` passed all four jobs in [run 47961434779](https://github.com/ejbm2001/Fantasy-System/actions/runs/47961434779). Python 3.11 and 3.12 each report **346 passed, 7 skipped, 5 warnings**; PostgreSQL acceptance reports **7 passed**; backup/restore, migrations, lint/format and dependency audit all passed.
 - This is a disposable-database logical backup/restore test. It does not establish production backup retention, encryption/key recovery, off-site replication, point-in-time recovery, or a tested recovery-time objective.
+
+
+
+## Player-identity crosswalk concurrency verification — 2026-12-08
+
+- `store_crosswalk` now uses a nested transaction/savepoint for first-time inserts. If two requests race for the same provider/player identity, the unique-constraint loser reloads the winner: the same canonical mapping returns the existing row, while a different canonical mapping is rejected as an identity collision.
+- Added deterministic unit tests for identical racing mappings and conflicting racing mappings.
+- Added a PostgreSQL 16 simultaneous-session test that synchronizes both sessions after their initial reads, then verifies identical crosswalk requests return the same row ID and exactly one row is stored.
+- Exact branch head `158bff5ef83b8a148e18cc8fd7d80014e6383330` passed all four CI jobs in [run 47961781718](https://github.com/ejbm2001/Fantasy-System/actions/runs/47961781718). Python 3.11 and 3.12 each report **348 passed, 8 skipped, 5 warnings**; PostgreSQL acceptance reports **8 passed**; backup/restore, migrations, Ruff lint/format and dependency audit passed.
+- Still open: concurrency coverage for other provider/league ingestion paths; production-grade backup retention, off-site recovery and recovery-time objectives.

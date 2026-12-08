@@ -163,8 +163,6 @@ def _normalize_claim_value(category: EvidenceCategory, value: str, *, player_nam
     raise ValueError("unsupported player evidence category")
 
 
-
-
 def _normalize_structured_player_value(
     category: EvidenceCategory,
     value: str,

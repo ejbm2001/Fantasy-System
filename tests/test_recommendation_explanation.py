@@ -333,3 +333,48 @@ def test_kicker_recommendation_requires_quarterback_ol_weapons_and_opponent_cont
 
     assert report["decision_status"] == "incomplete_evidence"
     assert "offensive_line_availability" in report["coverage"]["missing_categories"]
+
+@pytest.mark.parametrize(
+    "missing_category",
+    [
+        "kicker_health",
+        "quarterback_availability",
+        "offensive_line_availability",
+        "key_scoring_weapons_availability",
+        "opponent_defensive_context",
+        "scoring_environment",
+        "special_teams_context",
+    ],
+)
+def test_each_kicker_context_category_is_mandatory(missing_category):
+    raw = explanation_payload()
+    raw["recommendation_type"] = "kicker"
+    required = {
+        "kicker_health",
+        "quarterback_availability",
+        "offensive_line_availability",
+        "key_scoring_weapons_availability",
+        "opponent_defensive_context",
+        "scoring_environment",
+        "special_teams_context",
+    }
+    for category in sorted(required):
+        raw["evidence"].append(
+            {
+                "category": category,
+                "finding": f"Evidence finding for {category}.",
+                "impact": "advantage" if category == "kicker_health" else "neutral",
+                "status": "verified",
+                "source": f"test-source:{category}",
+                "retrieved_at": datetime.now(UTC).isoformat(),
+            }
+        )
+    raw["evidence"] = [
+        item for item in raw["evidence"] if item["category"] != missing_category
+    ]
+
+    report = build_recommendation_explanation(RecommendationExplanationInput.model_validate(raw))
+
+    assert report["decision_status"] == "incomplete_evidence"
+    assert missing_category in report["coverage"]["missing_categories"]
+

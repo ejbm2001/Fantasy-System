@@ -434,7 +434,7 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
             },
             configuration_hash="b" * 64,
             verification_state="verified",
-            retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
+            retrieved_at=datetime.now(UTC),
         )
     )
     database_session.flush()

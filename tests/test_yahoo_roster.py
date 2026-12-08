@@ -112,7 +112,7 @@ def test_yahoo_roster_requires_recognizable_player_records(session):
         parse_yahoo_roster_players(session, {"players": []})
 
 
-def test_duplicate_yahoo_player_id_is_not_duplicated(session):
+def test_duplicate_yahoo_player_id_fails_closed(session):
     payload = {
         "players": {
             "player": [
@@ -129,5 +129,32 @@ def test_duplicate_yahoo_player_id_is_not_duplicated(session):
             ]
         }
     }
-    result = parse_yahoo_roster_players(session, payload)
-    assert len(result) == 1
+    with pytest.raises(ValueError, match="duplicate provider player identities"):
+        parse_yahoo_roster_players(session, payload)
+
+
+def test_distinct_yahoo_ids_cannot_duplicate_one_canonical_player(session):
+    register_player_crosswalk(
+        session,
+        provider="yahoo",
+        provider_player_id="yahoo-456",
+        canonical_player_id="nfl:player:1",
+    )
+    payload = {
+        "players": {
+            "player": [
+                {
+                    "player_id": "yahoo-123",
+                    "name": {"full": "Canonical Receiver"},
+                    "display_position": "WR",
+                },
+                {
+                    "player_id": "yahoo-456",
+                    "name": {"full": "Canonical Receiver"},
+                    "display_position": "WR",
+                },
+            ]
+        }
+    }
+    with pytest.raises(ValueError, match="duplicate canonical player identities"):
+        parse_yahoo_roster_players(session, payload)

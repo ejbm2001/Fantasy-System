@@ -2,10 +2,11 @@ from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import create_engine
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
-from app.db.predictions import WaiverDecisionOutcomeRow
+from app.db.predictions import WaiverDecisionOutcomeRow, WaiverDecisionRow
 from app.services.waiver_accuracy import (
     record_waiver_decision,
     record_waiver_outcome,
@@ -173,3 +174,51 @@ def test_waiver_report_is_tenant_and_league_scoped(session):
     assert report["decisions"] == 1
     assert report["average_points_delta"] == 9
     assert session.query(WaiverDecisionOutcomeRow).count() == 2
+
+
+
+def test_database_rejects_duplicate_waiver_decision_key(session):
+    first = record_waiver_decision(session, **decision_kwargs())
+    duplicate = WaiverDecisionRow(
+        **{
+            column.key: getattr(first, column.key)
+            for column in WaiverDecisionRow.__table__.columns
+            if column.key != "id"
+        }
+    )
+    session.add(duplicate)
+    with pytest.raises(IntegrityError):
+        session.flush()
+    session.rollback()
+
+
+def test_database_rejects_duplicate_waiver_outcome_horizon(session):
+    decision = record_waiver_decision(session, **decision_kwargs())
+    retrieved = datetime(2026, 12, 10, 12, tzinfo=UTC)
+    first = record_waiver_outcome(
+        session,
+        decision_id=decision.id,
+        acquisition_status="acquired",
+        acquisition_source="provider",
+        acquisition_record_id="claim-first",
+        horizon_weeks=1,
+        add_actual_points=22,
+        drop_actual_points=7,
+        add_actual_source="official-stats",
+        drop_actual_source="official-stats",
+        add_source_record_id="added-week14",
+        drop_source_record_id="dropped-week14",
+        retrieved_at=retrieved,
+        scored_at=datetime(2026, 12, 10, 12, 5, tzinfo=UTC),
+    )
+    duplicate = WaiverDecisionOutcomeRow(
+        **{
+            column.key: getattr(first, column.key)
+            for column in WaiverDecisionOutcomeRow.__table__.columns
+            if column.key != "id"
+        }
+    )
+    session.add(duplicate)
+    with pytest.raises(IntegrityError):
+        session.flush()
+    session.rollback()

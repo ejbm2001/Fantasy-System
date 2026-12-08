@@ -30,6 +30,7 @@ from app.services.data_integrity import INTEGRITY_POLICY_VERSION
 from app.services.decision_engine import (
     ScoringFormat,
     StartSitComparisonInput,
+    analyze_start_sit_scenarios,
     compare_start_sit,
 )
 from app.services.decision_gate import GateStatus, evaluate_persisted_player_evidence

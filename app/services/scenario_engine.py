@@ -205,7 +205,9 @@ class ScenarioDecisionInput(BaseModel):
     recommended_kickoff_at: datetime
     alternative_kickoff_at: datetime
 
-    @field_validator("league_truth_retrieved_at", "lock_at", "recommended_kickoff_at", "alternative_kickoff_at")
+    @field_validator(
+        "league_truth_retrieved_at", "lock_at", "recommended_kickoff_at", "alternative_kickoff_at"
+    )
     @classmethod
     def require_aware_timestamps(cls, value: datetime) -> datetime:
         if value.tzinfo is None or value.utcoffset() is None:
@@ -226,7 +228,9 @@ class ScenarioDecisionInput(BaseModel):
             raise ValueError("lineup lock must be no later than either kickoff")
         candidate_ids = {item.player_id for item in self.candidate_evidence}
         if candidate_ids != {self.recommended_player_id, self.alternative_player_id}:
-            raise ValueError("usage, opponent and availability evidence are required for both candidates")
+            raise ValueError(
+                "usage, opponent and availability evidence are required for both candidates"
+            )
         if any(item.availability.player_status == "out" for item in self.candidate_evidence):
             raise ValueError("out candidate cannot be used in a start/sit comparison")
         if not isclose(sum(item.probability for item in self.pair_scenarios), 1.0, abs_tol=1e-6):
@@ -438,10 +442,14 @@ def analyze_scenarios(
         ],
         "probability_basis": "scenario_weighted_uncalibrated",
         "limitations": [
-            "Scenario probabilities and conditional points are supplied by upstream modeling; this function does not invent them.",
-            "Usage, opponent and availability metrics are validated for provenance and freshness but are not fetched live here.",
-            "Team win probability is only as reliable as the supplied lineup-level team outcome scenarios.",
-            "Calibration requires sufficient independent pre-kickoff predictions and verified final outcomes.",
+            "Scenario probabilities and conditional points are supplied by upstream "
+            "modeling; this function does not invent them.",
+            "Usage, opponent and availability metrics are validated for provenance "
+            "and freshness but are not fetched live here.",
+            "Team win probability is only as reliable as the supplied lineup-level "
+            "team outcome scenarios.",
+            "Calibration requires sufficient independent pre-kickoff predictions "
+            "and verified final outcomes.",
         ],
         "checked_at": checked_at.isoformat(),
     }

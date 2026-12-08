@@ -205,3 +205,16 @@ Passing these checks is not a production deployment and does not prove real-worl
 - Added a regression test proving the primary service wrapper returns the scenario-weighted player preference and team win probability.
 - Exact code head `a1deda2258cfa0a1ecddf8749a3182e6cffd5bd5` passed all four CI jobs in [run 47963719774](https://github.com/ejbm2001/Fantasy-System/actions/runs/47963719774). Python 3.11 and 3.12 each report **358 passed, 8 skipped, 5 warnings**; PostgreSQL acceptance reports **8 passed**; backup/restore, migrations, lint/format and dependency audit passed.
 - This is service-level integration only. It is not yet a public API route or an orchestrator that retrieves persisted usage/matchup/availability evidence and generates scenario probabilities. Live-source generation, API authorization/persistence, pre-kickoff ledger capture, and calibration remain open.
+
+
+
+## Persisted usage, availability and opponent-defense evidence — 2026-12-08
+
+- Added evidence categories and freshness limits: player usage (6 hours), availability (2 hours), and opponent defense (12 hours).
+- Player ingestion now validates structured JSON into typed usage and availability evidence: snap share, route participation, target share, carries, red-zone touches, role, player status, QB availability, offensive-line availability, key weapons, opponent front seven and secondary availability.
+- Added `NFLTeamClaim` and `ingest_nfl_team_claim` for team-scoped opponent-defense evidence: pressure and sack rates, rush yards allowed, TE yards per route allowed, explosive-pass rate allowed, and red-zone TD rate allowed.
+- Added separate persisted player and team evidence gates. Scenario evidence loading requires enabled sources, verified claims, matching player/team identities, current timestamps, and no unresolved conflicting values.
+- Added `load_candidate_evidence`, which constructs typed scenario evidence only from persisted claims; it does not accept caller-supplied metrics as verified evidence.
+- Added tests for structured player/team claim normalization, evidence persistence, loading from the database, and blocking when opponent evidence is missing.
+- Exact branch head `badc25c9f771427b0ee6fb984efe5783467cdbbb` passed all four CI jobs in [run 47965386623](https://github.com/ejbm2001/Fantasy-System/actions/runs/47965386623). Python 3.11 and 3.12 each report **362 passed, 8 skipped, 5 warnings**; PostgreSQL acceptance reports **8 passed**; backup/restore, migrations, lint/format and dependency audit passed.
+- Remaining limitation: no live provider is yet fetching these new usage/availability/opponent metrics, and the loader is not yet wired into the public start/sit API or full orchestrator. Synthetic evidence proves validation and persistence behavior, not real NFL data accuracy.

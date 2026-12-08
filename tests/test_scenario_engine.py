@@ -13,6 +13,7 @@ from app.services.scenario_engine import (
     ScenarioDecisionInput,
     TeamOutcomeScenario,
     analyze_scenarios,
+    build_projection_uncertainty_scenarios,
 )
 
 NOW = datetime(2026, 12, 7, 15, 0, tzinfo=UTC)
@@ -244,3 +245,62 @@ def test_primary_decision_engine_exposes_scenario_weighted_analysis():
     assert result["decision_type"] == "scenario_weighted_start_sit"
     assert result["preferred_player_id"] == "player-a"
     assert result["team_win_probability"] == 0.65
+
+
+
+def test_projection_uncertainty_builder_preserves_means_and_probability_mass():
+    scenarios = build_projection_uncertainty_scenarios(
+        recommended_player_id="player-a",
+        recommended_points=18.0,
+        recommended_standard_deviation=4.0,
+        alternative_player_id="player-b",
+        alternative_points=15.0,
+        alternative_standard_deviation=5.0,
+    )
+
+    assert len(scenarios) == 4
+    assert sum(item.probability for item in scenarios) == pytest.approx(1.0)
+    assert sum(item.probability * item.recommended_points for item in scenarios) == pytest.approx(
+        18.0
+    )
+    assert sum(item.probability * item.alternative_points for item in scenarios) == pytest.approx(
+        15.0
+    )
+
+
+def test_projection_uncertainty_builder_floors_points_at_zero_and_preserves_mean():
+    scenarios = build_projection_uncertainty_scenarios(
+        recommended_player_id="low-floor-player",
+        recommended_points=2.0,
+        recommended_standard_deviation=5.0,
+        alternative_player_id="other-player",
+        alternative_points=10.0,
+        alternative_standard_deviation=2.0,
+    )
+    assert min(item.recommended_points for item in scenarios) == 0.0
+    assert sum(item.probability for item in scenarios) == pytest.approx(1.0)
+    assert sum(item.probability * item.recommended_points for item in scenarios) == pytest.approx(
+        2.0
+    )
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"recommended_points": -1.0},
+        {"alternative_standard_deviation": 0.0},
+        {"recommended_standard_deviation": float("nan")},
+    ],
+)
+def test_projection_uncertainty_builder_rejects_invalid_projection_inputs(overrides):
+    values = {
+        "recommended_player_id": "player-a",
+        "recommended_points": 18.0,
+        "recommended_standard_deviation": 4.0,
+        "alternative_player_id": "player-b",
+        "alternative_points": 15.0,
+        "alternative_standard_deviation": 5.0,
+    }
+    values.update(overrides)
+    with pytest.raises(ValueError):
+        build_projection_uncertainty_scenarios(**values)

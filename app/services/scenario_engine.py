@@ -419,9 +419,7 @@ def analyze_scenarios(
             round(team_tie_probability, 6) if team_tie_probability is not None else None
         ),
         "expected_team_point_differential": (
-            round(expected_team_differential, 4)
-            if expected_team_differential is not None
-            else None
+            round(expected_team_differential, 4) if expected_team_differential is not None else None
         ),
         "overall_evidence_confidence": round(overall_confidence, 4),
         "warnings": warnings,

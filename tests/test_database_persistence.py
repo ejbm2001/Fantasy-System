@@ -273,9 +273,7 @@ def test_evidence_ingestion_is_idempotent_for_same_provider_record(session):
         retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
         payload_sha256="a" * 64,
     )
-    refreshed = first.model_copy(
-        update={"retrieved_at": datetime(2026, 12, 1, 13, tzinfo=UTC)}
-    )
+    refreshed = first.model_copy(update={"retrieved_at": datetime(2026, 12, 1, 13, tzinfo=UTC)})
 
     original = store_evidence(session, first)
     replay = store_evidence(session, refreshed)

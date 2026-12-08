@@ -505,6 +505,8 @@ def analyze_scenarios(
             "modeling; this function does not invent them.",
             "Usage, opponent and availability metrics are validated for provenance "
             "and freshness but are not fetched live here.",
+            "These context metrics gate analysis and remain in provenance; they do not "
+            "adjust the supplied projection means or scenario probabilities.",
             "Team win probability is only as reliable as the supplied lineup-level "
             "team outcome scenarios.",
             "Calibration requires sufficient independent pre-kickoff predictions "

@@ -237,6 +237,7 @@ def test_out_player_cannot_be_used_as_a_start_sit_candidate():
             ]
         )
 
+
 def test_primary_decision_engine_exposes_scenario_weighted_analysis():
     result = analyze_start_sit_scenarios(decision().model_dump(mode="python"), now=NOW)
 

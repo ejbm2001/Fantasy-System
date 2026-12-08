@@ -183,3 +183,13 @@ The acceptance branch now includes a deterministic, offline SportsDataIO-shaped 
 - Existing negative tests continue to cover unknown crosswalks, conflicting team claims, missing injury/inactive certainty, disabled sources, malformed feed rollback, and missing provider credentials.
 
 Verification boundary: the harness has been committed, but its newest commit's GitHub Actions run is still pending. It is not marked passed until both Python test/lint jobs, PostgreSQL immutability, and dependency audit complete successfully. This is replay-based adapter validation only—not a live SportsDataIO subscription/API test, not production NFL data validation, and not evidence of calibrated fantasy projections.
+
+
+## 2026-12-08 kicker evidence hardening
+
+- Review found that the recommendation-explanation contract allowed a caller to set `weather_relevant=false` for a kicker recommendation. This could bypass the required stadium-weather evidence.
+- Updated the explanation gate so kicker recommendations always require weather evidence, regardless of the caller's weather flag.
+- Kicker recommendations now also require current evidence with acceptable status: weather must be verified or a sourced projection; kicker health, offensive availability and defensive availability must be verified. Missing, unknown, assumed, or merely projected health/availability cannot satisfy these gates.
+- Added regression tests for the weather-flag bypass, unknown weather, unknown kicker/team availability, and the positive path with current verified evidence.
+- Latest implementation/test commit: `9f5450f72c7901d9d79d9bd35a6da1442635bd6d`. GitHub Actions runs `47949808813` and `47949798957` were queued/pending when this note was written. The prior exact-head acceptance run `47949088036` passed all four jobs (Python 3.11, Python 3.12, dependency audit, and PostgreSQL 16 immutability). Do not claim the new kicker tests pass until CI completes on `9f5450f`.
+- This hardening does not create a live weather feed or a live kicker-ranking engine. It enforces the contract when a kicker explanation is evaluated; provider-backed weather and NFL availability remain external prerequisites.

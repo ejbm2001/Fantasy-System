@@ -580,8 +580,7 @@ def test_postgres_concurrent_start_sit_scoring_records_one_outcome():
     with engine.connect() as connection:
         count = connection.scalar(
             text(
-                "SELECT count(*) FROM start_sit_decision_outcomes "
-                "WHERE decision_id = :decision_id"
+                "SELECT count(*) FROM start_sit_decision_outcomes WHERE decision_id = :decision_id"
             ),
             {"decision_id": decision_id},
         )

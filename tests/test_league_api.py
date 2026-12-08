@@ -445,6 +445,8 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
     assert stored.alternative_position == "WR"
     assert stored.roster_snapshot["source"] == "authenticated_yahoo_roster"
     assert stored.evidence_snapshot["roster_eligibility"]["canonical-player-a"]["status"] == "allow"
+    assert "injury" not in stored.evidence_snapshot
+    assert "usage" not in stored.evidence_snapshot
     assert stored.evidence_snapshot["recommendation_explanation"]["advantages"]
     assert set(stored.evidence_snapshot["scenario_evidence"]) == {
         "canonical-player-a",
@@ -541,6 +543,7 @@ def test_waiver_decision_capture_is_authenticated_tenant_scoped_and_requires_ver
     stored = database_session.query(WaiverDecisionRow).one()
     assert stored.owner_id == "alice"
     assert stored.league_id == "131831"
+    assert "role" not in stored.evidence_snapshot
     assert stored.evidence_snapshot["recommendation_explanation"]["advantages"]
     assert stored.evidence_snapshot["recommendation_explanation"]["disadvantages_and_risks"]
     assert set(stored.evidence_snapshot["decision_safety_gate"]) == {

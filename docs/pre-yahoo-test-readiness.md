@@ -26,7 +26,8 @@ Complete and verify as much of D.N.A. as possible without Yahoo developer approv
 - [ ] Build adversarial tests for cross-user league reads/writes, cross-league roster access, token ownership, forged owner IDs, duplicate provider accounts, replayed OAuth state, expired state, and cross-tenant decision/outcome writes.
 - [ ] Verify every API route derives owner identity from authenticated claims; no caller-supplied owner identifier may authorize access.
 - [ ] Add concurrent request tests for duplicate ingestion, idempotency, decision capture, and outcome scoring.
-- [ ] Add PostgreSQL rollback/recovery and backup/restore acceptance. Current PostgreSQL CI proves migrations and immutability triggers only; it does not prove concurrency, backup/restore, or production operations.
+- [ ] Add PostgreSQL rollback/recovery and backup/restore acceptance.
+- [x] Add database-level uniqueness regression tests for duplicate start/sit decisions, start/sit outcomes, waiver decisions, and waiver outcomes by horizon. These tests directly exercise database constraints; they do not prove simultaneous-request concurrency. Current PostgreSQL CI proves migrations and immutability triggers only; it does not prove concurrency, backup/restore, or production operations.
 - [ ] Document production secret management, key rotation/recovery, rate limiting, audit logging, and authorization review as release blockers.
 
 ### B. Synthetic football test environment
@@ -55,8 +56,8 @@ Create clearly labeled synthetic fixtures, never represented as live NFL data, f
 - [x] Test tenant-bound waiver add/drop proof capture, verified league-configuration hash matching, temporary/permanent intent and rejection of altered decision-key replay. This verifies capture safety, not waiver ranking/acquisition quality.
 - [x] Test playoff horizon priority: a configured Week 15 bye makes Week 16 the must-win round and Week 17 conditional on advancing; the no-bye path is also covered.
 - [ ] Test full waiver recommendations using roster fit, acquisition likelihood, replacement value, short/long horizons and claim priority; current coverage records a supplied recommendation but does not generate or optimize it.
-- [ ] Verify missing, stale, inferred or conflicting critical evidence blocks a recommendation instead of silently filling gaps.
-- [ ] Ensure every recommendation explanation records evidence/source/time, advantages, disadvantages, risks, uncertainty, and alternatives.
+- [x] Test the evidence safety gate against missing, stale, inferred, future-dated and conflicting evidence; synthetic recommendation tests also prove stale offensive availability blocks readiness. Full integration of every critical evidence gate into a live recommendation-generation pipeline remains open.
+- [x] Test the explanation report's evidence/source/time, advantages, disadvantages, risks, explicit unknowns, confidence/assumption visibility and alternatives. The report summarizes supplied evidence; it does not independently fetch or validate live NFL sources.
 
 ### D. Prediction proof and self-evaluation
 
@@ -116,3 +117,16 @@ Passing these checks is not a production deployment and does not prove real-worl
 - Remaining football/decision work: end-to-end start/sit and waiver recommendation generation, complete kicker and D/ST personnel/opponent-context gates, broader usage/opponent-weakness synthetic fixtures, and verified live NFL feeds.
 - Prediction proof remains a capture/reporting foundation: live pre-kickoff forecast collection, sufficient independently verified outcomes, calibration and demonstrated decision improvement remain open.
 - No Yahoo live consent/import, merge, deployment or production data operation is claimed. Keep PR #6 in draft and do not merge or deploy without explicit authorization.
+
+
+
+## Latest acceptance verification — 2026-12-08
+
+- Current acceptance branch head: `8262fc2cc339e525fa52a1142107d5812fff1df2`.
+- GitHub Actions run [47957693190](https://github.com/ejbm2001/Fantasy-System/actions/runs/47957693190) completed successfully on that exact commit. All four jobs passed: Python 3.11 and 3.12 test/lint/migration/format checks, dependency audit, and PostgreSQL 16 migration/immutability acceptance.
+- Both Python versions reported **338 passed, 1 skipped, 5 warnings**. The skipped test is environment-gated; the PostgreSQL-specific acceptance is run separately in its dedicated job.
+- New database-level regression tests directly exercise uniqueness constraints for start/sit decisions, start/sit outcomes, waiver decisions, and waiver outcomes at the same horizon. These complement service-level idempotency tests.
+- New synthetic scenarios preserve a low-probability late starter-activation contingency as an explicit assumption with confidence and an alternative, and block recommendation readiness when offensive-availability evidence is stale.
+- The synthetic scenario suite and evidence gate remain offline fixtures only. They are not live NFL facts, real forecast accuracy, or proof that the system independently generates all player probabilities.
+- Still open: true simultaneous-request concurrency/idempotency tests; PostgreSQL transaction rollback/recovery and backup/restore acceptance; full end-to-end recommendation generation from current verified NFL sources; more complete injury/usage/opponent weakness/waiver acquisition/DST/kicker decision pipelines; pre-kickoff forecast capture and real-outcome scoring/calibration.
+- Yahoo authorization and live Yahoo league import remain pending. No live provider data test, merge, deployment, or production operation is claimed. PR #6 remains open and draft.

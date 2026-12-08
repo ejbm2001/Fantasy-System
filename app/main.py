@@ -839,6 +839,10 @@ def create_start_sit_decision(
                     "method": "bounded_two_point_projection_envelope",
                     "candidate_outcomes_assumed_independent": True,
                     "candidate_correlation": "unknown_not_estimated",
+                    "context_evidence_role": (
+                        "freshness_and_safety_gates_plus_provenance; "
+                        "does_not_adjust_projection_points_or_probabilities"
+                    ),
                     "probabilities_calibrated": False,
                     "team_win_probability": "not_generated_without_lineup_level_scenarios",
                 }

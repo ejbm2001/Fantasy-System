@@ -446,3 +446,35 @@ def test_recorded_week_14_feed_replay_is_deterministic_and_safe(session):
     assert result["status"] == "ingested"
     assert result["unmapped_count"] == 0
     assert result["new_conflict_count"] == 0
+
+
+def test_ingested_sportsdataio_projection_is_consumable_by_decision_loader(session):
+    """Prove provider ingestion feeds the same guarded projection loader used by start/sit."""
+    from app.services.decision_engine import ScoringFormat
+    from app.services.projection_evidence import load_verified_player_projection
+
+    ingest_sportsdataio_feeds(
+        session,
+        FakeSportsDataIO(),
+        season="2026REG",
+        week=14,
+        transaction_date=date(2026, 12, 7),
+        retrieved_at=NOW,
+    )
+
+    projection = load_verified_player_projection(
+        session,
+        player_id="nfl:player:test",
+        season=2026,
+        week=14,
+        season_type="REG",
+        scoring_format=ScoringFormat.PPR,
+        now=NOW,
+    )
+
+    assert projection.player_id == "nfl:player:test"
+    assert projection.projected_points == 15.2
+    assert projection.standard_deviation == 5.0
+    assert projection.source == SOURCE_KEY
+    assert projection.source_record_id == "projection:2026REG:14:123"
+    assert projection.retrieved_at == NOW

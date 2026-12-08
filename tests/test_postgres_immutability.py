@@ -589,6 +589,7 @@ def test_postgres_concurrent_start_sit_scoring_records_one_outcome():
     assert count == 1
     engine.dispose()
 
+
 def test_postgres_concurrent_identical_evidence_ingestion_returns_one_record():
     engine = create_engine(DATABASE_URL, pool_size=4)
     record = EvidenceRecord(
@@ -628,4 +629,3 @@ def test_postgres_concurrent_identical_evidence_ingestion_returns_one_record():
         )
     assert count == 1
     engine.dispose()
-

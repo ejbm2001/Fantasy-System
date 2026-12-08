@@ -242,6 +242,61 @@ class ScenarioDecisionInput(BaseModel):
         return self
 
 
+
+def build_projection_uncertainty_scenarios(
+    *,
+    recommended_player_id: str,
+    recommended_points: float,
+    recommended_standard_deviation: float,
+    alternative_player_id: str,
+    alternative_points: float,
+    alternative_standard_deviation: float,
+) -> list[PairOutcomeScenario]:
+    """Build an explicitly uncalibrated, bounded two-point projection envelope.
+
+    Each player's low/high outcomes preserve that player's supplied projection mean.
+    A zero-point floor is enforced; when the lower tail is floored, the two-point
+    distribution is reweighted to preserve the mean. Candidate outcomes are treated
+    as independent because no validated correlation input is available here.
+    """
+    values = (
+        recommended_points,
+        recommended_standard_deviation,
+        alternative_points,
+        alternative_standard_deviation,
+    )
+    if any(not isfinite(value) for value in values):
+        raise ValueError("projection scenario inputs must be finite")
+    if recommended_points < 0 or alternative_points < 0:
+        raise ValueError("projection means must not be negative")
+    if recommended_standard_deviation <= 0 or alternative_standard_deviation <= 0:
+        raise ValueError("projection standard deviations must be positive")
+
+    def distribution(mean: float, deviation: float) -> list[tuple[str, float, float]]:
+        low = max(0.0, mean - deviation)
+        high = mean + deviation
+        if high <= low:
+            raise ValueError("projection uncertainty cannot form a valid outcome range")
+        low_probability = (high - mean) / (high - low)
+        high_probability = (mean - low) / (high - low)
+        return [
+            ("low", low_probability, low),
+            ("high", high_probability, high),
+        ]
+
+    recommended = distribution(recommended_points, recommended_standard_deviation)
+    alternative = distribution(alternative_points, alternative_standard_deviation)
+    return [
+        PairOutcomeScenario(
+            label=f"recommended-{recommended_label}_alternative-{alternative_label}",
+            probability=recommended_probability * alternative_probability,
+            recommended_points=recommended_value,
+            alternative_points=alternative_value,
+        )
+        for recommended_label, recommended_probability, recommended_value in recommended
+        for alternative_label, alternative_probability, alternative_value in alternative
+    ]
+
 def _check_freshness(
     retrieved_at: datetime,
     *,

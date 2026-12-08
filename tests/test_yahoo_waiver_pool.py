@@ -7,9 +7,11 @@ from sqlalchemy.orm import Session
 from app.db.base import Base
 from app.db.models import (
     LeagueProfileRow,
+    LeagueRosterPlayerRow,
     NFLPlayerRow,
     PlayerCrosswalkRow,
 )
+from app.services.waiver_availability import evaluate_waiver_move_eligibility
 from app.services.yahoo_waiver_pool import build_yahoo_waiver_pool_snapshot
 
 NOW = datetime(2026, 12, 7, 12, tzinfo=UTC)
@@ -170,3 +172,42 @@ def test_league_key_must_match_profile_scope(session):
     with pytest.raises(ValueError, match="does not match"):
         build(session, fetch_page, league_key="470.l.999999")
     assert calls == []
+
+
+def test_complete_yahoo_pool_flows_into_scoped_add_drop_safety_gate(session):
+    session.add(
+        LeagueRosterPlayerRow(
+            owner_id="tenant-a",
+            provider="yahoo",
+            provider_user_id="yahoo-user-a",
+            provider_league_id="131831",
+            season=2026,
+            canonical_player_id="nfl:103",
+            position="WR",
+            eligible_positions=["WR"],
+            verification_state="verified",
+            source_provider="yahoo",
+            source_record_id="yahoo-roster:103",
+            retrieved_at=NOW,
+        )
+    )
+    session.flush()
+
+    def fetch_page(token, league_key, *, start, count):
+        return page("101", "102") if start == 0 else page()
+
+    pool = build(session, fetch_page)
+    result = evaluate_waiver_move_eligibility(
+        session,
+        owner_id="tenant-a",
+        provider="yahoo",
+        league_id="131831",
+        season=2026,
+        add_player_id="nfl:101",
+        drop_player_id="nfl:103",
+        pool=pool,
+        now=NOW,
+    )
+
+    assert result.status == "allow"
+    assert result.reasons == ()

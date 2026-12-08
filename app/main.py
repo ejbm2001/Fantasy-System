@@ -31,12 +31,12 @@ from app.services.decision_gate import GateStatus, evaluate_persisted_player_evi
 from app.services.oauth_state import InvalidOAuthState
 from app.services.oauth_token_vault import TokenVaultUnavailable, load_oauth_tokens
 from app.services.recommendation_explanation import build_recommendation_explanation
-from app.services.scenario_evidence import load_candidate_evidence_for_player
 from app.services.roster_eligibility import (
     evaluate_lineup_eligibility,
     is_lineup_slot_configured,
     persist_authenticated_yahoo_roster,
 )
+from app.services.scenario_evidence import load_candidate_evidence_for_player
 from app.services.sportsdataio_api import SportsDataIOError
 from app.services.sportsdataio_ingestion import sync_sportsdataio_nfl
 from app.services.sportsdataio_registry import ensure_sportsdataio_source

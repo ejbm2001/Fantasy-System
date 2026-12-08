@@ -283,3 +283,38 @@ def test_database_rejects_duplicate_start_sit_outcome(session):
     with pytest.raises(IntegrityError):
         session.flush()
     session.rollback()
+
+def test_start_sit_capture_recovers_identical_concurrent_insert(session, monkeypatch):
+    first = record_start_sit_decision(session, **decision_kwargs())
+    original_scalar = session.scalar
+    hide_first_lookup = True
+
+    def scalar(statement, *args, **kwargs):
+        nonlocal hide_first_lookup
+        if hide_first_lookup:
+            hide_first_lookup = False
+            return None
+        return original_scalar(statement, *args, **kwargs)
+
+    monkeypatch.setattr(session, "scalar", scalar)
+    replay = record_start_sit_decision(session, **decision_kwargs())
+
+    assert replay.id == first.id
+
+
+def test_start_sit_capture_rejects_racing_changed_snapshot(session, monkeypatch):
+    record_start_sit_decision(session, **decision_kwargs())
+    original_scalar = session.scalar
+    hide_first_lookup = True
+
+    def scalar(statement, *args, **kwargs):
+        nonlocal hide_first_lookup
+        if hide_first_lookup:
+            hide_first_lookup = False
+            return None
+        return original_scalar(statement, *args, **kwargs)
+
+    monkeypatch.setattr(session, "scalar", scalar)
+    with pytest.raises(ValueError, match="different immutable snapshot"):
+        record_start_sit_decision(session, **decision_kwargs(, recommended_projected_points=99.0))
+

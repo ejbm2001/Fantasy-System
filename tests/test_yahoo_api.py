@@ -164,9 +164,7 @@ def test_fetch_yahoo_available_players_uses_league_scoped_read_only_endpoint():
     assert requests[0].url.host == "fantasysports.yahooapis.com"
     assert requests[0].method == "GET"
     assert requests[0].headers["Authorization"] == "Bearer opaque-token"
-    assert requests[0].url.path.endswith(
-        "/league/470.l.131831/players;status=A;start=25;count=10"
-    )
+    assert requests[0].url.path.endswith("/league/470.l.131831/players;status=A;start=25;count=10")
 
 
 @pytest.mark.parametrize(
@@ -177,9 +175,7 @@ def test_fetch_yahoo_available_players_rejects_invalid_pagination(start, count):
     from app.services.yahoo_api import fetch_yahoo_available_players
 
     with pytest.raises(ValueError, match="available-player"):
-        fetch_yahoo_available_players(
-            "token", "470.l.131831", start=start, count=count
-        )
+        fetch_yahoo_available_players("token", "470.l.131831", start=start, count=count)
 
 
 def test_fetch_yahoo_available_players_rejects_invalid_league_key():

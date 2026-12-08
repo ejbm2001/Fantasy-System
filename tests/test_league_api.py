@@ -11,7 +11,13 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.config import Settings
 from app.db.base import Base
-from app.db.models import EvidenceRow, LeagueProfileRow, LeagueRosterPlayerRow, PlayerCrosswalkRow, SourceRegistryRow
+from app.db.models import (
+    EvidenceRow,
+    LeagueProfileRow,
+    LeagueRosterPlayerRow,
+    PlayerCrosswalkRow,
+    SourceRegistryRow,
+)
 from app.db.predictions import StartSitDecisionRow, WaiverDecisionRow
 from app.db.repositories import store_league_profile
 from app.db.session import get_db_session

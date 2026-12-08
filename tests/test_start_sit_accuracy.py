@@ -303,7 +303,6 @@ def test_start_sit_capture_recovers_identical_concurrent_insert(session, monkeyp
     assert replay.id == first.id
 
 
-
 def test_start_sit_capture_rejects_racing_changed_snapshot(session, monkeypatch):
     record_start_sit_decision(session, **decision_kwargs())
     original_scalar = session.scalar

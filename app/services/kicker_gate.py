@@ -353,13 +353,38 @@ def evaluate_kicker_gate(
             "field_goal_attempts_allowed_per_game": defense.field_goal_attempts_allowed_per_game,
         },
         "evidence_confidence": round(confidence, 4),
+        "evidence_provenance": {
+            "weather": {
+                "source": decision.weather.source,
+                "source_record_id": decision.weather.source_record_id,
+                "retrieved_at": decision.weather.retrieved_at.isoformat(),
+            },
+            "kicker_availability": {
+                "source": kicker.source,
+                "source_record_id": kicker.source_record_id,
+                "retrieved_at": kicker.retrieved_at.isoformat(),
+            },
+            "offensive_personnel": {
+                "source": personnel.source,
+                "source_record_id": personnel.source_record_id,
+                "retrieved_at": personnel.retrieved_at.isoformat(),
+            },
+            "opponent_defense": {
+                "source": defense.source,
+                "source_record_id": defense.source_record_id,
+                "retrieved_at": defense.retrieved_at.isoformat(),
+            },
+        },
         "blockers": blockers,
         "warnings": warnings,
         "risk_flags": sorted(set(risk_flags)),
         "checked_at": checked_at.isoformat(),
         "limitations": [
-            "Weather and personnel risk thresholds are transparent heuristics, not calibrated scoring coefficients.",
-            "This gate verifies evidence and surfaces risk; it does not independently project kicker fantasy points.",
-            "Live weather, injury and team personnel feeds must populate the evidence before a real ranking can pass.",
+            "Weather and personnel risk thresholds are transparent heuristics, not calibrated "
+            "scoring coefficients.",
+            "This gate verifies evidence and surfaces risk; it does not independently project "
+            "kicker fantasy points.",
+            "Live weather, injury and team personnel feeds must populate the evidence before "
+            "a real ranking can pass.",
         ],
     }

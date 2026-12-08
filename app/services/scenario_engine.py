@@ -259,6 +259,12 @@ def build_projection_uncertainty_scenarios(
     distribution is reweighted to preserve the mean. Candidate outcomes are treated
     as independent because no validated correlation input is available here.
     """
+    if (
+        not recommended_player_id.strip()
+        or not alternative_player_id.strip()
+        or recommended_player_id == alternative_player_id
+    ):
+        raise ValueError("projection scenarios require two distinct player identities")
     values = (
         recommended_points,
         recommended_standard_deviation,

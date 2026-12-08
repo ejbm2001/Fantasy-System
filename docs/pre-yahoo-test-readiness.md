@@ -196,3 +196,12 @@ Passing these checks is not a production deployment and does not prove real-worl
 - Low-probability branches remain visible with their probability, conditional points and downside. The synthetic acceptance test includes a 15% late-starter/backup-workload branch and separately calculates a 65% lineup win probability from supplied team outcome scenarios.
 - Exact code head `662e1f93ac2b36c0e0af29ee07f25e95b4acd46a` passed all four CI jobs in [run 47963010718](https://github.com/ejbm2001/Fantasy-System/actions/runs/47963010718). Python 3.11 and 3.12 each report **357 passed, 8 skipped, 5 warnings**; PostgreSQL acceptance reports **8 passed**; backup/restore, migrations, lint/format and dependency audit passed.
 - Important limitation: this module computes from supplied joint scenarios; it does not yet generate scenario probabilities from live NFL feeds or independently derive player/team outcome distributions. It is not yet wired into the public API or D.N.A. orchestrator, and no real-world calibration is claimed. Integration and live-source validation remain open.
+
+
+
+## Primary decision-engine integration — 2026-12-08
+
+- Exposed the scenario-weighted analysis through `app.services.decision_engine.analyze_start_sit_scenarios`, so callers can route structured scenario inputs through the primary decision-engine service rather than importing the lower-level scenario module directly.
+- Added a regression test proving the primary service wrapper returns the scenario-weighted player preference and team win probability.
+- Exact code head `a1deda2258cfa0a1ecddf8749a3182e6cffd5bd5` passed all four CI jobs in [run 47963719774](https://github.com/ejbm2001/Fantasy-System/actions/runs/47963719774). Python 3.11 and 3.12 each report **358 passed, 8 skipped, 5 warnings**; PostgreSQL acceptance reports **8 passed**; backup/restore, migrations, lint/format and dependency audit passed.
+- This is service-level integration only. It is not yet a public API route or an orchestrator that retrieves persisted usage/matchup/availability evidence and generates scenario probabilities. Live-source generation, API authorization/persistence, pre-kickoff ledger capture, and calibration remain open.

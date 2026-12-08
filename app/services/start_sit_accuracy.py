@@ -183,8 +183,24 @@ def record_start_sit_decision(
         recommended_kickoff_at=recommended_kickoff_at,
         alternative_kickoff_at=alternative_kickoff_at,
     )
-    session.add(row)
-    session.flush()
+    try:
+        with session.begin_nested():
+            session.add(row)
+            session.flush()
+    except IntegrityError:
+        concurrent = session.scalar(
+            select(StartSitDecisionRow).where(
+                StartSitDecisionRow.owner_id == owner_id,
+                StartSitDecisionRow.decision_key == decision_key,
+            )
+        )
+        if concurrent is None:
+            raise
+        if concurrent.decision_digest != digest:
+            raise ValueError(
+                "decision key is already bound to a different immutable snapshot"
+            )
+        return concurrent
     return row
 
 

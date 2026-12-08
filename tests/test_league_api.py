@@ -689,5 +689,9 @@ def test_waiver_add_drop_capture_is_bound_to_verified_league_and_immutable(
 )
 def test_decision_write_schemas_reject_caller_supplied_owner_id(schema):
     # Tenant ownership must come from the verified bearer identity, never request JSON.
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError) as error:
         schema.model_validate({"owner_id": "victim"})
+    assert any(
+        item["loc"] == ("owner_id",) and item["type"] == "extra_forbidden"
+        for item in error.value.errors()
+    )

@@ -11,7 +11,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.config import Settings
 from app.db.base import Base
-from app.db.models import EvidenceRow, LeagueProfileRow, LeagueRosterPlayerRow, SourceRegistryRow
+from app.db.models import EvidenceRow, LeagueProfileRow, LeagueRosterPlayerRow, PlayerCrosswalkRow, SourceRegistryRow
 from app.db.predictions import StartSitDecisionRow, WaiverDecisionRow
 from app.db.repositories import store_league_profile
 from app.db.session import get_db_session
@@ -109,11 +109,31 @@ def seed_player_decision_evidence(session: Session, player_ids: list[str]) -> No
         )
     )
     retrieved_at = datetime.now(UTC)
-    for player_id in player_ids:
+    for player_index, player_id in enumerate(player_ids):
+        provider_player_id = f"provider-player-{player_index + 1}"
+        session.add(
+            PlayerCrosswalkRow(
+                provider="trusted-test-feed",
+                provider_player_id=provider_player_id,
+                canonical_player_id=player_id,
+            )
+        )
         for index, category in enumerate(categories):
             if category == "opponent_defense":
                 continue
-            if category == "player_usage":
+            if category == "projection":
+                value = json.dumps(
+                    {
+                        "player_id": player_id,
+                        "season": 2026,
+                        "season_type": "REG",
+                        "week": 14,
+                        "scoring_format": "ppr",
+                        "projected_points": 18.5 if player_index == 0 else 15.0,
+                        "standard_deviation": 4.0,
+                    }
+                )
+            elif category == "player_usage":
                 value = json.dumps(
                     {
                         "snap_share": 0.82,
@@ -148,7 +168,11 @@ def seed_player_decision_evidence(session: Session, player_ids: list[str]) -> No
                     category=category,
                     value=value,
                     provider="trusted-test-feed",
-                    provider_record_id=f"{player_id}:{index}",
+                    provider_record_id=(
+                        f"projection:2026REG:14:{provider_player_id}"
+                        if category == "projection"
+                        else f"{player_id}:{index}"
+                    ),
                     state="verified",
                     retrieved_at=retrieved_at,
                 )
@@ -373,10 +397,11 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
         "alternative_position": "WR",
         "recommended_eligibility_verified": True,
         "alternative_eligibility_verified": True,
-        "recommended_projected_points": 18.5,
-        "alternative_projected_points": 15.0,
-        "confidence": 0.82,
-        "model_version": "dna-start-sit-test",
+        # Deliberately false caller values prove that the server ignores them.
+        "recommended_projected_points": 1.0,
+        "alternative_projected_points": 100.0,
+        "confidence": 0.99,
+        "model_version": "caller-controlled-model",
         "roster_snapshot": {"eligible": ["canonical-player-a", "canonical-player-b"]},
         "evidence_snapshot": {"injury": "verified", "usage": "verified"},
         "explanation": explanation_payload("start_sit"),
@@ -396,7 +421,11 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
             provider_league_id="131831",
             provider_team_id="8",
             season=2026,
-            configuration={"roster": {"FLEX": 1}, "scoring": {"format": "ppr"}},
+            configuration={
+                "roster": {"FLEX": 1},
+                "scoring": {"format": "ppr"},
+                "scoring_format": "ppr",
+            },
             configuration_hash="b" * 64,
             verification_state="verified",
             retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
@@ -443,6 +472,18 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
     assert stored.alternative_eligibility_verified is True
     assert stored.recommended_position == "RB"
     assert stored.alternative_position == "WR"
+    assert stored.recommended_player_id == "canonical-player-a"
+    assert stored.alternative_player_id == "canonical-player-b"
+    assert stored.recommended_projected_points == 18.5
+    assert stored.alternative_projected_points == 15.0
+    assert stored.confidence is None
+    assert stored.model_version == "dna-start-sit-normal-v1"
+    assert (
+        stored.evidence_snapshot["server_generated_projection_comparison"][
+            "preferred_player_id"
+        ]
+        == "canonical-player-a"
+    )
     assert stored.roster_snapshot["source"] == "authenticated_yahoo_roster"
     assert stored.evidence_snapshot["roster_eligibility"]["canonical-player-a"]["status"] == "allow"
     assert "injury" not in stored.evidence_snapshot

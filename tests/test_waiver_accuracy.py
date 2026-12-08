@@ -222,6 +222,7 @@ def test_database_rejects_duplicate_waiver_outcome_horizon(session):
         session.flush()
     session.rollback()
 
+
 def test_waiver_capture_recovers_identical_concurrent_insert(session, monkeypatch):
     first = record_waiver_decision(session, **decision_kwargs())
     original_scalar = session.scalar
@@ -238,6 +239,7 @@ def test_waiver_capture_recovers_identical_concurrent_insert(session, monkeypatc
     replay = record_waiver_decision(session, **decision_kwargs())
 
     assert replay.id == first.id
+
 
 
 def test_waiver_capture_rejects_racing_changed_snapshot(session, monkeypatch):

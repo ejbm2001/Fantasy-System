@@ -157,16 +157,11 @@ def test_low_probability_scenario_is_visible_with_evidence_provenance():
     ],
 )
 def test_stale_critical_evidence_blocks_scenario_analysis(evidence_key, timestamp, message):
-    evidence = candidate_evidence("player-a", "BUF").model_dump()
-    evidence[evidence_key]["retrieved_at"] = timestamp
-    changed = candidate_evidence("player-a", "BUF").model_copy(
-        update={
-            evidence_key: {
-                **getattr(candidate_evidence("player-a", "BUF"), evidence_key).model_dump(),
-                "retrieved_at": timestamp,
-            }
-        }
+    original = candidate_evidence("player-a", "BUF")
+    changed_component = getattr(original, evidence_key).model_copy(
+        update={"retrieved_at": timestamp}
     )
+    changed = original.model_copy(update={evidence_key: changed_component})
     current = decision()
     candidate_rows = list(current.candidate_evidence)
     candidate_rows[0] = changed

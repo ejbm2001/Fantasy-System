@@ -241,7 +241,6 @@ def test_waiver_capture_recovers_identical_concurrent_insert(session, monkeypatc
     assert replay.id == first.id
 
 
-
 def test_waiver_capture_rejects_racing_changed_snapshot(session, monkeypatch):
     record_waiver_decision(session, **decision_kwargs())
     original_scalar = session.scalar

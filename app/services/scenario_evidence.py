@@ -8,9 +8,9 @@ from sqlalchemy.orm import Session
 
 from app.db.models import EvidenceRow, SourceRegistryRow
 from app.services.decision_gate import (
-    GateStatus,
     REQUIRED_OPPONENT_TEAM_CATEGORIES,
     REQUIRED_SCENARIO_PLAYER_CATEGORIES,
+    GateStatus,
     evaluate_decision_safety,
     evaluate_persisted_player_evidence,
     evaluate_persisted_team_evidence,

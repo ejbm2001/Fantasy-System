@@ -147,8 +147,7 @@ def load_verified_opponent_team(
     for row in rows:
         source = enabled_sources.get(row.provider.strip().lower())
         authorized = (
-            source is not None
-            and EvidenceCategory.OPPONENT.value in source.supported_categories
+            source is not None and EvidenceCategory.OPPONENT.value in source.supported_categories
         )
         record = EvidenceRecord(
             entity_type="player",

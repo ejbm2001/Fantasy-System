@@ -10,6 +10,8 @@ from math import erf, isfinite, sqrt
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.services.scenario_engine import ScenarioDecisionInput, analyze_scenarios
+
 MODEL_VERSION = "dna-start-sit-normal-v1"
 PROJECTION_MAX_AGE = timedelta(hours=6)
 LEAGUE_TRUTH_MAX_AGE = timedelta(days=7)
@@ -186,3 +188,14 @@ def compare_start_sit(
             "Custom scoring is accepted only when upstream projections already use that format.",
         ],
     }
+
+
+
+def analyze_start_sit_scenarios(
+    decision: ScenarioDecisionInput | dict,
+    *,
+    now: datetime | None = None,
+) -> dict:
+    """Route scenario-weighted analysis through the primary decision-engine service."""
+    validated = ScenarioDecisionInput.model_validate(decision)
+    return analyze_scenarios(validated, now=now)

@@ -118,7 +118,9 @@ def _normalize_claim_value(category: EvidenceCategory, value: str, *, player_nam
     if category in {EvidenceCategory.TEAM_ASSIGNMENT, EvidenceCategory.OPPONENT}:
         team = value.strip().upper()
         if team not in _NFL_TEAM_CODES:
-            raise ValueError("team assignment and opponent evidence must use a recognized NFL team code")
+            raise ValueError(
+                "team assignment and opponent evidence must use a recognized NFL team code"
+            )
         return team
     if category in {EvidenceCategory.INJURY, EvidenceCategory.GAME_STATUS}:
         non_confirming_states = {

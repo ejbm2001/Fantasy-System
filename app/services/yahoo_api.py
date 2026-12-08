@@ -260,3 +260,36 @@ def fetch_yahoo_user_teams(
         transport=transport,
         sleep=sleep,
     )
+
+
+def fetch_yahoo_available_players(
+    access_token: str,
+    league_key: str,
+    *,
+    start: int = 0,
+    count: int = 25,
+    timeout_seconds: float = 8.0,
+    max_attempts: int = 3,
+    transport: httpx.BaseTransport | None = None,
+    sleep=time.sleep,
+) -> dict[str, Any]:
+    """Fetch one bounded page of Yahoo league free agents; pagination is caller-owned."""
+    if not access_token.strip():
+        raise ValueError("Yahoo access token is required")
+    if not 0 < timeout_seconds <= 20:
+        raise ValueError("Yahoo request timeout must be greater than zero and at most 20s")
+    if not 1 <= max_attempts <= 3:
+        raise ValueError("Yahoo request attempts must be between 1 and 3")
+    if not isinstance(start, int) or start < 0:
+        raise ValueError("Yahoo available-player start offset must be nonnegative")
+    if not isinstance(count, int) or not 1 <= count <= 25:
+        raise ValueError("Yahoo available-player page size must be between 1 and 25")
+    safe_key = _validate_league_key(league_key)
+    return _fetch_user_collection(
+        access_token,
+        f"league/{safe_key}/players;status=A;start={start};count={count}",
+        timeout_seconds=timeout_seconds,
+        max_attempts=max_attempts,
+        transport=transport,
+        sleep=sleep,
+    )

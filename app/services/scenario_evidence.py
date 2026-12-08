@@ -218,9 +218,7 @@ def load_candidate_evidence(
         raise ValueError("now must include a timezone")
     checked_at = checked_at.astimezone(UTC)
     normalized_team = opponent_team.strip().upper()
-    persisted_opponent = load_verified_opponent_team(
-        session, player_id=player_id, now=checked_at
-    )
+    persisted_opponent = load_verified_opponent_team(session, player_id=player_id, now=checked_at)
     if persisted_opponent != normalized_team:
         raise ValueError("opponent team does not match verified persisted schedule evidence")
 

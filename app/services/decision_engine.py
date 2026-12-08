@@ -190,7 +190,6 @@ def compare_start_sit(
     }
 
 
-
 def analyze_start_sit_scenarios(
     decision: ScenarioDecisionInput | dict,
     *,

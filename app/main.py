@@ -589,7 +589,10 @@ def create_start_sit_decision(
         raise HTTPException(
             status_code=409,
             detail={
-                "message": "Scenario evidence gate requires current verified usage, availability, opponent and defense evidence",
+                "message": (
+                    "Scenario evidence gate requires current verified usage, availability, "
+                    "opponent and defense evidence"
+                ),
                 "reason": str(exc),
             },
         ) from exc

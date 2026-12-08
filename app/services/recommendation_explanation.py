@@ -53,7 +53,8 @@ def build_recommendation_explanation(
     checked_at = checked_at.astimezone(UTC)
 
     required = set(COMMON_REQUIRED) | TYPE_REQUIRED[explanation.recommendation_type]
-    if explanation.weather_relevant:
+    # Kicker decisions always require stadium weather; callers cannot disable this gate.
+    if explanation.weather_relevant or explanation.recommendation_type.value == "kicker":
         required.add("weather")
 
     covered = {item.category for item in explanation.evidence}

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -379,14 +380,57 @@ def ingest_sportsdataio_feeds(
             if canonical_id is None:
                 continue
             fantasy_points = row.get("FantasyPoints")
-            if fantasy_points is None:
-                raise SportsDataIOMappingError("projection record lacks FantasyPoints")
+            if isinstance(fantasy_points, bool) or fantasy_points is None:
+                raise SportsDataIOMappingError("projection record lacks numeric FantasyPoints")
+            try:
+                projected_points = float(fantasy_points)
+            except (TypeError, ValueError) as exc:
+                raise SportsDataIOMappingError("projection FantasyPoints must be numeric") from exc
+            if not math.isfinite(projected_points):
+                raise SportsDataIOMappingError("projection FantasyPoints must be finite")
+
+            raw_scoring_format = row.get("ScoringFormat")
+            scoring_format = (
+                str(raw_scoring_format).strip().lower() if raw_scoring_format is not None else None
+            )
+            supported_scoring_formats = {"ppr", "half_ppr", "non_ppr", "custom"}
+            if scoring_format and scoring_format not in supported_scoring_formats:
+                raise SportsDataIOMappingError("projection ScoringFormat is not supported")
+
+            standard_deviation = row.get("StandardDeviation")
+            if standard_deviation is not None:
+                if isinstance(standard_deviation, bool):
+                    raise SportsDataIOMappingError("projection StandardDeviation must be numeric")
+                try:
+                    standard_deviation = float(standard_deviation)
+                except (TypeError, ValueError) as exc:
+                    raise SportsDataIOMappingError(
+                        "projection StandardDeviation must be numeric"
+                    ) from exc
+                if (
+                    not math.isfinite(standard_deviation)
+                    or standard_deviation <= 0
+                    or standard_deviation > 40
+                ):
+                    raise SportsDataIOMappingError(
+                        "projection StandardDeviation must be finite and between 0 and 40"
+                    )
+
             provider_player_id = _required_id(row, "PlayerID")
+            projection_payload = {
+                "player_id": canonical_id,
+                "season": int(season[:4]),
+                "season_type": season[4:].upper(),
+                "week": week,
+                "scoring_format": scoring_format,
+                "projected_points": projected_points,
+                "standard_deviation": standard_deviation,
+            }
             persist(
                 _claim(
                     canonical_id=canonical_id,
                     category=EvidenceCategory.PROJECTION,
-                    value=str(fantasy_points),
+                    value=json.dumps(projection_payload, sort_keys=True, separators=(",", ":")),
                     record_id=f"projection:{season}:{week}:{provider_player_id}",
                     retrieved_at=current,
                     row=row,

@@ -166,6 +166,90 @@ def _normalize_claim_value(category: EvidenceCategory, value: str, *, player_nam
     raise ValueError("unsupported player evidence category")
 
 
+def _normalize_projection_value(
+    value: str,
+    *,
+    player_id: str,
+    provider_record_id: str,
+) -> str:
+    """Validate a scoped projection payload and preserve its scoring metadata."""
+    try:
+        payload = json.loads(value)
+    except (TypeError, json.JSONDecodeError) as exc:
+        raise ValueError("projection evidence must be a structured JSON object") from exc
+    if not isinstance(payload, dict):
+        raise ValueError("projection evidence must be a structured JSON object")
+    if payload.get("player_id") != player_id:
+        raise ValueError("projection evidence player identity does not match the canonical player")
+
+    season = payload.get("season")
+    week = payload.get("week")
+    season_type = str(payload.get("season_type", "")).strip().upper()
+    if isinstance(season, bool) or not isinstance(season, int) or not 2000 <= season <= 2100:
+        raise ValueError("projection season must be a valid NFL season")
+    if isinstance(week, bool) or not isinstance(week, int) or not 1 <= week <= 22:
+        raise ValueError("projection week must be between 1 and 22")
+    if season_type not in {"REG", "POST"}:
+        raise ValueError("projection season_type must be REG or POST")
+
+    record_parts = provider_record_id.split(":")
+    if len(record_parts) < 4 or record_parts[0] != "projection":
+        raise ValueError("projection provider record ID must include season and week scope")
+    record_season = record_parts[1]
+    try:
+        record_week = int(record_parts[2])
+    except ValueError as exc:
+        raise ValueError("projection provider record ID has an invalid week") from exc
+    if record_season != f"{season}{season_type}" or record_week != week:
+        raise ValueError("projection payload does not match its provider record scope")
+
+    scoring_format = payload.get("scoring_format")
+    if scoring_format is not None:
+        scoring_format = str(scoring_format).strip().lower()
+        if scoring_format not in {"ppr", "half_ppr", "non_ppr", "custom"}:
+            raise ValueError("projection scoring_format is not supported")
+
+    raw_points = payload.get("projected_points")
+    if isinstance(raw_points, bool):
+        raise ValueError("projection points must be numeric")
+    try:
+        points = Decimal(str(raw_points))
+    except (InvalidOperation, TypeError, ValueError) as exc:
+        raise ValueError("projection points must be numeric") from exc
+    if not points.is_finite() or points < 0:
+        raise ValueError("projection points must be finite and non-negative")
+
+    raw_deviation = payload.get("standard_deviation")
+    deviation = None
+    if raw_deviation is not None:
+        if isinstance(raw_deviation, bool):
+            raise ValueError("projection standard deviation must be numeric")
+        try:
+            deviation_decimal = Decimal(str(raw_deviation))
+        except (InvalidOperation, TypeError, ValueError) as exc:
+            raise ValueError("projection standard deviation must be numeric") from exc
+        if (
+            not deviation_decimal.is_finite()
+            or deviation_decimal <= 0
+            or deviation_decimal > 40
+        ):
+            raise ValueError(
+                "projection standard deviation must be finite and between 0 and 40"
+            )
+        deviation = float(deviation_decimal)
+
+    normalized = {
+        "player_id": player_id,
+        "season": season,
+        "season_type": season_type,
+        "week": week,
+        "scoring_format": scoring_format,
+        "projected_points": float(points),
+        "standard_deviation": deviation,
+    }
+    return json.dumps(normalized, sort_keys=True, separators=(",", ":"))
+
+
 def _normalize_structured_player_value(
     category: EvidenceCategory,
     value: str,
@@ -233,7 +317,13 @@ def ingest_nfl_claim(
     player = session.get(NFLPlayerRow, claim.canonical_player_id)
     if player is None:
         raise ValueError("claim references an unknown canonical NFL player")
-    if claim.category in {EvidenceCategory.PLAYER_USAGE, EvidenceCategory.AVAILABILITY}:
+    if claim.category == EvidenceCategory.PROJECTION:
+        normalized_value = _normalize_projection_value(
+            claim.value,
+            player_id=claim.canonical_player_id,
+            provider_record_id=claim.provider_record_id,
+        )
+    elif claim.category in {EvidenceCategory.PLAYER_USAGE, EvidenceCategory.AVAILABILITY}:
         normalized_value = _normalize_structured_player_value(
             claim.category,
             claim.value,

@@ -79,7 +79,20 @@ def claim(category=EvidenceCategory.INJURY, value="questionable", **overrides):
         (EvidenceCategory.GAME_STATUS, "active"),
         (EvidenceCategory.TRANSACTION, "completed"),
         (EvidenceCategory.DEPTH_CHART, "starter"),
-        (EvidenceCategory.PROJECTION, "12.5"),
+        (
+            EvidenceCategory.PROJECTION,
+            json.dumps(
+                {
+                    "player_id": "nfl:player:1",
+                    "season": 2026,
+                    "season_type": "REG",
+                    "week": 14,
+                    "scoring_format": "ppr",
+                    "projected_points": 12.5,
+                    "standard_deviation": 4.0,
+                }
+            ),
+        ),
         (EvidenceCategory.OPPONENT, "BUF"),
     ],
 )
@@ -90,7 +103,15 @@ def test_all_required_player_evidence_categories_are_validated_and_persisted(
     row = ingest_nfl_claim(
         session,
         source_key="trusted-feed",
-        claim=claim(category=category, value=value, provider_record_id=f"record-{category.value}"),
+        claim=claim(
+            category=category,
+            value=value,
+            provider_record_id=(
+                "projection:2026REG:14:provider-123"
+                if category == EvidenceCategory.PROJECTION
+                else f"record-{category.value}"
+            ),
+        ),
         now=NOW,
     )
     assert row.category == category.value

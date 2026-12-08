@@ -227,9 +227,7 @@ def test_low_confidence_evidence_is_flagged_instead_of_hidden():
 
 def test_out_player_cannot_be_used_as_a_start_sit_candidate():
     evidence = candidate_evidence("player-a", "BUF")
-    changed_availability = evidence.availability.model_copy(
-        update={"player_status": "out"}
-    )
+    changed_availability = evidence.availability.model_copy(update={"player_status": "out"})
     with pytest.raises(ValueError, match="out candidate"):
         decision(
             candidate_evidence=[

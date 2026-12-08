@@ -197,16 +197,8 @@ def record_waiver_outcome(
         )
     ):
         raise ValueError("waiver horizon outcome is immutable and already recorded")
-    add_points = (
-        _finite(add_actual_points, "add_actual_points")
-        if add_actual_points is not None
-        else None
-    )
-    drop_points = (
-        _finite(drop_actual_points, "drop_actual_points")
-        if drop_actual_points is not None
-        else None
-    )
+    add_points = _finite(add_actual_points, "add_actual_points") if add_actual_points is not None else None
+    drop_points = _finite(drop_actual_points, "drop_actual_points") if drop_actual_points is not None else None
     row = WaiverDecisionOutcomeRow(
         id=str(uuid4()),
         decision_id=decision_id,

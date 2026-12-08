@@ -13,14 +13,15 @@ from app.services.waiver_accuracy import (
     waiver_accuracy_report,
 )
 
-@pytest.fixture
 
+@pytest.fixture
 def session():
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
     with Session(engine) as db:
         yield db
     engine.dispose()
+
 
 def decision_kwargs(**overrides):
     values = {
@@ -47,11 +48,13 @@ def decision_kwargs(**overrides):
     values.update(overrides)
     return values
 
+
 def test_waiver_decision_captured_pre_deadline_with_digest(session):
     decision = record_waiver_decision(session, **decision_kwargs())
     assert len(decision.decision_digest) == 64
     assert decision.issued_at < decision.waiver_deadline_at
     assert decision.move_intent == "temporary"
+
 
 def test_waiver_decision_rejects_late_or_invalid_moves(session):
     with pytest.raises(ValueError, match="before its deadline"):
@@ -63,6 +66,7 @@ def test_waiver_decision_rejects_late_or_invalid_moves(session):
     with pytest.raises(ValueError, match="temporary or permanent"):
         record_waiver_decision(session, **decision_kwargs(move_intent="maybe"))
 
+
 def test_waiver_decision_key_is_idempotent_and_digest_protected(session):
     first = record_waiver_decision(session, **decision_kwargs())
     assert record_waiver_decision(session, **decision_kwargs()).id == first.id
@@ -70,6 +74,7 @@ def test_waiver_decision_key_is_idempotent_and_digest_protected(session):
     assert record_waiver_decision(session, **retry_after_deadline).id == first.id
     with pytest.raises(ValueError, match="different immutable snapshot"):
         record_waiver_decision(session, **decision_kwargs(add_projected_points=99))
+
 
 def test_acquisition_and_horizon_outcomes_are_separate_and_immutable(session):
     decision = record_waiver_decision(session, **decision_kwargs())
@@ -111,6 +116,7 @@ def test_acquisition_and_horizon_outcomes_are_separate_and_immutable(session):
     assert report["add_wins"] == 1
     assert report["average_points_delta"] == 15
 
+
 def test_failed_claim_is_counted_but_not_given_fake_player_value(session):
     decision = record_waiver_decision(session, **decision_kwargs())
     with pytest.raises(ValueError, match="before the waiver deadline"):
@@ -138,6 +144,7 @@ def test_failed_claim_is_counted_but_not_given_fake_player_value(session):
     assert report["not_acquired"] == 1
     assert report["scored_outcomes"] == 0
     assert report["average_points_delta"] is None
+
 
 def test_waiver_report_is_tenant_and_league_scoped(session):
     first = record_waiver_decision(session, **decision_kwargs())
@@ -168,6 +175,7 @@ def test_waiver_report_is_tenant_and_league_scoped(session):
     assert report["average_points_delta"] == 9
     assert session.query(WaiverDecisionOutcomeRow).count() == 2
 
+
 def test_database_rejects_duplicate_waiver_decision_key(session):
     first = record_waiver_decision(session, **decision_kwargs())
     duplicate = WaiverDecisionRow(
@@ -181,6 +189,7 @@ def test_database_rejects_duplicate_waiver_decision_key(session):
     with pytest.raises(IntegrityError):
         session.flush()
     session.rollback()
+
 
 def test_database_rejects_duplicate_waiver_outcome_horizon(session):
     decision = record_waiver_decision(session, **decision_kwargs())

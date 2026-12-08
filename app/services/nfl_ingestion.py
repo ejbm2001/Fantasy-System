@@ -70,6 +70,7 @@ _SUPPORTED_PLAYER_CATEGORIES = {
     EvidenceCategory.PROJECTION,
     EvidenceCategory.PLAYER_USAGE,
     EvidenceCategory.AVAILABILITY,
+    EvidenceCategory.OPPONENT,
 }
 _NFL_TEAM_CODES = {
     "ARI",
@@ -114,10 +115,10 @@ def _normalize_claim_value(category: EvidenceCategory, value: str, *, player_nam
         if normalized.replace("_", " ") != player_name.strip().lower():
             raise ValueError("player identity claim does not match the canonical player")
         return player_name.strip()
-    if category == EvidenceCategory.TEAM_ASSIGNMENT:
+    if category in {EvidenceCategory.TEAM_ASSIGNMENT, EvidenceCategory.OPPONENT}:
         team = value.strip().upper()
         if team not in _NFL_TEAM_CODES:
-            raise ValueError("team assignment must use a recognized NFL team code")
+            raise ValueError("team assignment and opponent evidence must use a recognized NFL team code")
         return team
     if category in {EvidenceCategory.INJURY, EvidenceCategory.GAME_STATUS}:
         non_confirming_states = {

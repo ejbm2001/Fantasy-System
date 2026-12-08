@@ -181,11 +181,7 @@ def _normalize_structured_player_value(
     if not isinstance(payload, dict):
         raise ValueError("structured player evidence must be a JSON object")
 
-    evidence_model = (
-        PlayerUsageEvidence
-        if category == EvidenceCategory.PLAYER_USAGE
-        else AvailabilityEvidence
-    )
+    evidence_model = PlayerUsageEvidence if category == EvidenceCategory.PLAYER_USAGE else AvailabilityEvidence
     evidence = evidence_model.model_validate(
         {
             **payload,
@@ -196,9 +192,7 @@ def _normalize_structured_player_value(
         }
     )
     return json.dumps(
-        evidence.model_dump(
-            exclude={"player_id", "source", "source_record_id", "retrieved_at"}
-        ),
+        evidence.model_dump(exclude={"player_id", "source", "source_record_id", "retrieved_at"}),
         sort_keys=True,
         separators=(",", ":"),
     )

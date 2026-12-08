@@ -587,7 +587,7 @@ def test_waiver_decision_capture_is_authenticated_tenant_scoped_and_requires_ver
             configuration={"roster": {"RB": 2}, "scoring": {"format": "ppr"}},
             configuration_hash="c" * 64,
             verification_state="verified",
-            retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
+            retrieved_at=datetime.now(UTC),
         )
     )
     database_session.flush()

@@ -143,9 +143,7 @@ def record_waiver_decision(
         if concurrent is None:
             raise
         if concurrent.decision_digest != digest:
-            raise ValueError(
-                "decision key is already bound to a different immutable snapshot"
-            )
+            raise ValueError("decision key is already bound to a different immutable snapshot")
         return concurrent
     return row
 

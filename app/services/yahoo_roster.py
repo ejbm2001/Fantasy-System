@@ -67,15 +67,17 @@ def parse_yahoo_roster_players(
     """Parse roster members and resolve each Yahoo ID through the canonical crosswalk.
 
     Names are display-only and are never used for identity resolution. Unknown IDs,
-    missing canonical players, duplicate provider IDs, and position conflicts fail closed.
-    Eligibility is labelled provider_observed_unverified because this parser alone
-    cannot prove the payload came from the authenticated Yahoo account.
+    missing canonical players, duplicate provider IDs, duplicate canonical identities,
+    and position conflicts fail closed. Eligibility is labelled
+    provider_observed_unverified because this parser alone cannot prove the payload
+    came from the authenticated Yahoo account.
     """
     if not isinstance(payload, dict):
         raise ValueError("Yahoo roster payload must be an object")
 
     players = []
-    seen_ids: set[str] = set()
+    seen_provider_ids: set[str] = set()
+    seen_canonical_ids: set[str] = set()
     for node in _walk(payload):
         raw_id = node.get("player_id")
         if raw_id is None:
@@ -88,13 +90,17 @@ def parse_yahoo_roster_players(
         provider_id = str(raw_id).strip()
         if not provider_id:
             raise ValueError("Yahoo roster contains a blank provider player ID")
-        if provider_id in seen_ids:
-            continue
-        seen_ids.add(provider_id)
+        if provider_id in seen_provider_ids:
+            raise ValueError("Yahoo roster contains duplicate provider player identities")
+        seen_provider_ids.add(provider_id)
 
         canonical_id = resolve_canonical_player_id(
             session, provider="yahoo", provider_player_id=provider_id
         )
+        if canonical_id in seen_canonical_ids:
+            raise ValueError("Yahoo roster contains duplicate canonical player identities")
+        seen_canonical_ids.add(canonical_id)
+
         canonical = session.get(NFLPlayerRow, canonical_id)
         if canonical is None:
             raise LookupError("Yahoo roster mapping references a missing canonical player")

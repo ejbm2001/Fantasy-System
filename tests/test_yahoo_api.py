@@ -141,3 +141,49 @@ def test_user_collection_rejects_untrusted_game_key(game_key):
 
     with pytest.raises(ValueError, match="game key"):
         fetch_yahoo_user_leagues("token", game_key=game_key)
+
+
+def test_fetch_yahoo_available_players_uses_league_scoped_read_only_endpoint():
+    from app.services.yahoo_api import fetch_yahoo_available_players
+
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(200, json={"fantasy_content": {"league": []}})
+
+    payload = fetch_yahoo_available_players(
+        "opaque-token",
+        "470.l.131831",
+        start=25,
+        count=10,
+        transport=httpx.MockTransport(handler),
+    )
+
+    assert "fantasy_content" in payload
+    assert requests[0].url.host == "fantasysports.yahooapis.com"
+    assert requests[0].method == "GET"
+    assert requests[0].headers["Authorization"] == "Bearer opaque-token"
+    assert requests[0].url.path.endswith(
+        "/league/470.l.131831/players;status=A;start=25;count=10"
+    )
+
+
+@pytest.mark.parametrize(
+    ("start", "count"),
+    [(-1, 10), (0, 0), (0, 26), (1.5, 10)],
+)
+def test_fetch_yahoo_available_players_rejects_invalid_pagination(start, count):
+    from app.services.yahoo_api import fetch_yahoo_available_players
+
+    with pytest.raises(ValueError, match="available-player"):
+        fetch_yahoo_available_players(
+            "token", "470.l.131831", start=start, count=count
+        )
+
+
+def test_fetch_yahoo_available_players_rejects_invalid_league_key():
+    from app.services.yahoo_api import fetch_yahoo_available_players
+
+    with pytest.raises(ValueError, match="Yahoo"):
+        fetch_yahoo_available_players("token", "evil.com/path")

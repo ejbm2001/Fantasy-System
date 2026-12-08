@@ -682,7 +682,6 @@ def test_waiver_add_drop_capture_is_bound_to_verified_league_and_immutable(
     assert "different immutable snapshot" in changed_replay.json()["detail"]
 
 
-
 @pytest.mark.parametrize(
     "schema",
     [StartSitDecisionCreate, WaiverDecisionCreate],

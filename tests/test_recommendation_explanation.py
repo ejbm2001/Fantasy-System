@@ -375,4 +375,3 @@ def test_each_kicker_context_category_is_mandatory(missing_category):
 
     assert report["decision_status"] == "incomplete_evidence"
     assert missing_category in report["coverage"]["missing_categories"]
-

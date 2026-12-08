@@ -717,37 +717,46 @@ def create_start_sit_decision(
         candidate_a.standard_deviation is not None
         and candidate_b.standard_deviation is not None
     ):
-        scenario_input = ScenarioDecisionInput(
-            league_id=profile.provider_league_id,
-            league_configuration_hash=profile.configuration_hash,
-            league_truth_verified=True,
-            league_truth_retrieved_at=league_retrieved_at,
-            scoring_format=scoring_format.value,
-            lineup_slot=payload.lineup_slot,
-            recommended_player_id=candidate_a.player_id,
-            alternative_player_id=candidate_b.player_id,
-            recommended_eligibility_verified=True,
-            alternative_eligibility_verified=True,
-            evidence_gate_passed=all(
-                result.status == GateStatus.ALLOW for result in safety_results.values()
-            ),
-            candidate_evidence=list(scenario_evidence.values()),
-            pair_scenarios=build_projection_uncertainty_scenarios(
+        try:
+            scenario_input = ScenarioDecisionInput(
+                league_id=profile.provider_league_id,
+                league_configuration_hash=profile.configuration_hash,
+                league_truth_verified=True,
+                league_truth_retrieved_at=league_retrieved_at,
+                scoring_format=scoring_format.value,
+                lineup_slot=payload.lineup_slot,
                 recommended_player_id=candidate_a.player_id,
-                recommended_points=candidate_a.projected_points,
-                recommended_standard_deviation=candidate_a.standard_deviation,
                 alternative_player_id=candidate_b.player_id,
-                alternative_points=candidate_b.projected_points,
-                alternative_standard_deviation=candidate_b.standard_deviation,
-            ),
-            lock_at=payload.lock_at,
-            recommended_kickoff_at=payload.recommended_kickoff_at,
-            alternative_kickoff_at=payload.alternative_kickoff_at,
-        )
-        scenario_analysis = analyze_start_sit_scenarios(
-            scenario_input,
-            now=checked_at,
-        )
+                recommended_eligibility_verified=True,
+                alternative_eligibility_verified=True,
+                evidence_gate_passed=all(
+                    result.status == GateStatus.ALLOW for result in safety_results.values()
+                ),
+                candidate_evidence=list(scenario_evidence.values()),
+                pair_scenarios=build_projection_uncertainty_scenarios(
+                    recommended_player_id=candidate_a.player_id,
+                    recommended_points=candidate_a.projected_points,
+                    recommended_standard_deviation=candidate_a.standard_deviation,
+                    alternative_player_id=candidate_b.player_id,
+                    alternative_points=candidate_b.projected_points,
+                    alternative_standard_deviation=candidate_b.standard_deviation,
+                ),
+                lock_at=payload.lock_at,
+                recommended_kickoff_at=payload.recommended_kickoff_at,
+                alternative_kickoff_at=payload.alternative_kickoff_at,
+            )
+            scenario_analysis = analyze_start_sit_scenarios(
+                scenario_input,
+                now=checked_at,
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "message": "Projection scenario analysis could not safely run",
+                    "reason": str(exc),
+                },
+            ) from exc
     preferred_id = (
         scenario_analysis["preferred_player_id"]
         if scenario_analysis is not None

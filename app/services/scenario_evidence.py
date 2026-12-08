@@ -115,6 +115,91 @@ def _load_typed_record(
     )
 
 
+def load_verified_opponent_team(
+    session: Session,
+    *,
+    player_id: str,
+    now: datetime | None = None,
+) -> str:
+    """Resolve a player's opponent only from current, authorized schedule evidence."""
+    player_id = player_id.strip()
+    if not player_id:
+        raise ValueError("player_id must not be blank")
+    checked_at = now or datetime.now(UTC)
+    if checked_at.tzinfo is None or checked_at.utcoffset() is None:
+        raise ValueError("now must include a timezone")
+    checked_at = checked_at.astimezone(UTC)
+    rows = session.scalars(
+        select(EvidenceRow).where(
+            EvidenceRow.entity_type == "player",
+            EvidenceRow.entity_id == player_id,
+            EvidenceRow.category == EvidenceCategory.OPPONENT.value,
+        )
+    ).all()
+    source_rows = session.scalars(
+        select(SourceRegistryRow).where(
+            SourceRegistryRow.provider_key.in_({row.provider.strip().lower() for row in rows})
+        )
+    ).all()
+    enabled_sources = {row.provider_key: row for row in source_rows if row.enabled}
+    records = []
+    current_rows = []
+    for row in rows:
+        source = enabled_sources.get(row.provider.strip().lower())
+        authorized = source is not None and EvidenceCategory.OPPONENT.value in source.supported_categories
+        record = EvidenceRecord(
+            entity_type="player",
+            entity_id=player_id,
+            category=EvidenceCategory.OPPONENT,
+            value=row.value,
+            provider=row.provider,
+            provider_record_id=row.provider_record_id,
+            state=row.state if authorized else EvidenceState.UNKNOWN,
+            retrieved_at=_as_utc(row.retrieved_at),
+            source_url=row.source_url,
+            payload_sha256=row.payload_sha256,
+        )
+        records.append(record)
+        if (
+            authorized
+            and row.state == EvidenceState.VERIFIED.value
+            and evidence_is_current(record, now=checked_at)
+        ):
+            current_rows.append(row)
+
+    gate = evaluate_decision_safety(
+        records,
+        entity_type="player",
+        entity_id=player_id,
+        required_categories={EvidenceCategory.OPPONENT},
+        now=checked_at,
+    )
+    if gate.status == GateStatus.BLOCK:
+        raise ValueError("; ".join(gate.reasons))
+    if not current_rows:
+        raise ValueError("verified opponent schedule evidence is unavailable")
+    opponents = {row.value.strip().upper() for row in current_rows}
+    if len(opponents) != 1:
+        raise ValueError("conflicting opponent schedule evidence")
+    return next(iter(opponents))
+
+
+def load_candidate_evidence_for_player(
+    session: Session,
+    *,
+    player_id: str,
+    now: datetime | None = None,
+) -> CandidateEvidence:
+    """Load a candidate and resolve its opponent from verified persisted schedule evidence."""
+    opponent_team = load_verified_opponent_team(session, player_id=player_id, now=now)
+    return load_candidate_evidence(
+        session,
+        player_id=player_id,
+        opponent_team=opponent_team,
+        now=now,
+    )
+
+
 def load_candidate_evidence(
     session: Session,
     *,
@@ -131,6 +216,11 @@ def load_candidate_evidence(
         raise ValueError("now must include a timezone")
     checked_at = checked_at.astimezone(UTC)
     normalized_team = opponent_team.strip().upper()
+    persisted_opponent = load_verified_opponent_team(
+        session, player_id=player_id, now=checked_at
+    )
+    if persisted_opponent != normalized_team:
+        raise ValueError("opponent team does not match verified persisted schedule evidence")
 
     player_gate = evaluate_persisted_player_evidence(
         session,

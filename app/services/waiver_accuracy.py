@@ -197,6 +197,16 @@ def record_waiver_outcome(
         )
     ):
         raise ValueError("waiver horizon outcome is immutable and already recorded")
+    add_points = (
+        _finite(add_actual_points, "add_actual_points")
+        if add_actual_points is not None
+        else None
+    )
+    drop_points = (
+        _finite(drop_actual_points, "drop_actual_points")
+        if drop_actual_points is not None
+        else None
+    )
     row = WaiverDecisionOutcomeRow(
         id=str(uuid4()),
         decision_id=decision_id,
@@ -204,16 +214,8 @@ def record_waiver_outcome(
         acquisition_source=acquisition_source,
         acquisition_record_id=acquisition_record_id,
         horizon_weeks=horizon_weeks,
-        add_actual_points=(
-            _finite(add_actual_points, "add_actual_points")
-            if add_actual_points is not None
-            else None
-        ),
-        drop_actual_points=(
-            _finite(drop_actual_points, "drop_actual_points")
-            if drop_actual_points is not None
-            else None
-        ),
+        add_actual_points=add_points,
+        drop_actual_points=drop_points,
         add_actual_source=add_actual_source,
         drop_actual_source=drop_actual_source,
         add_source_record_id=add_source_record_id,
@@ -221,8 +223,37 @@ def record_waiver_outcome(
         retrieved_at=retrieved_at,
         scored_at=scored_at,
     )
-    session.add(row)
-    session.flush()
+    try:
+        with session.begin_nested():
+            session.add(row)
+            session.flush()
+    except IntegrityError:
+        concurrent = session.scalar(
+            select(WaiverDecisionOutcomeRow).where(
+                WaiverDecisionOutcomeRow.decision_id == decision_id,
+                WaiverDecisionOutcomeRow.horizon_weeks == horizon_weeks,
+            )
+        )
+        if concurrent is None:
+            raise
+        same_outcome = (
+            concurrent.acquisition_status == acquisition_status
+            and concurrent.acquisition_source == acquisition_source
+            and concurrent.acquisition_record_id == acquisition_record_id
+            and concurrent.add_actual_points == add_points
+            and concurrent.drop_actual_points == drop_points
+            and concurrent.add_actual_source == add_actual_source
+            and concurrent.drop_actual_source == drop_actual_source
+            and concurrent.add_source_record_id == add_source_record_id
+            and concurrent.drop_source_record_id == drop_source_record_id
+            and _utc(concurrent.retrieved_at) == retrieved
+            and _utc(concurrent.scored_at) == scored
+        )
+        if not same_outcome:
+            raise ValueError(
+                "waiver horizon outcome is immutable and already recorded with different evidence"
+            )
+        return concurrent
     return row
 
 

@@ -15,7 +15,10 @@ from app.services.nfl_ingestion import (
     ingest_nfl_claim,
     ingest_nfl_team_claim,
 )
-from app.services.scenario_evidence import load_candidate_evidence
+from app.services.scenario_evidence import (
+    load_candidate_evidence,
+    load_candidate_evidence_for_player,
+)
 
 NOW = datetime(2026, 12, 1, 12, tzinfo=UTC)
 
@@ -77,6 +80,7 @@ def claim(category=EvidenceCategory.INJURY, value="questionable", **overrides):
         (EvidenceCategory.TRANSACTION, "completed"),
         (EvidenceCategory.DEPTH_CHART, "starter"),
         (EvidenceCategory.PROJECTION, "12.5"),
+        (EvidenceCategory.OPPONENT, "BUF"),
     ],
 )
 def test_all_required_player_evidence_categories_are_validated_and_persisted(
@@ -101,6 +105,7 @@ def test_all_required_player_evidence_categories_are_validated_and_persisted(
         (EvidenceCategory.PROJECTION, "NaN"),
         (EvidenceCategory.PROJECTION, "-1"),
         (EvidenceCategory.PLAYER_IDENTITY, "Different Player"),
+        (EvidenceCategory.OPPONENT, "NOT_A_TEAM"),
     ],
 )
 def test_invalid_category_specific_values_are_rejected(session, category, value):
@@ -291,7 +296,7 @@ def test_scenario_evidence_loader_uses_only_verified_persisted_player_and_team_c
     add_source(
         session,
         enabled=True,
-        categories=["player_usage", "availability", "opponent_defense"],
+        categories=["player_usage", "availability", "opponent", "opponent_defense"],
     )
     usage = {
         "snap_share": 0.82,
@@ -340,6 +345,16 @@ def test_scenario_evidence_loader_uses_only_verified_persisted_player_and_team_c
         ),
         now=NOW,
     )
+    ingest_nfl_claim(
+        session,
+        source_key="trusted-feed",
+        claim=claim(
+            category=EvidenceCategory.OPPONENT,
+            value="BUF",
+            provider_record_id="player-opponent-loader-1",
+        ),
+        now=NOW,
+    )
     ingest_nfl_team_claim(
         session,
         source_key="trusted-feed",
@@ -357,7 +372,11 @@ def test_scenario_evidence_loader_uses_only_verified_persisted_player_and_team_c
     loaded = load_candidate_evidence(
         session, player_id="nfl:player:1", opponent_team="buf", now=NOW
     )
+    loaded_from_schedule = load_candidate_evidence_for_player(
+        session, player_id="nfl:player:1", now=NOW
+    )
 
+    assert loaded_from_schedule.opponent_team == "BUF"
     assert loaded.player_id == "nfl:player:1"
     assert loaded.opponent_team == "BUF"
     assert loaded.usage.route_participation == 0.91
@@ -366,7 +385,7 @@ def test_scenario_evidence_loader_uses_only_verified_persisted_player_and_team_c
 
 
 def test_scenario_evidence_loader_blocks_missing_usage_or_opponent_data(session):
-    add_source(session, enabled=True, categories=["player_usage", "availability"])
+    add_source(session, enabled=True, categories=["player_usage", "availability", "opponent"])
     usage = {
         "snap_share": 0.82,
         "route_participation": 0.91,
@@ -398,6 +417,16 @@ def test_scenario_evidence_loader_blocks_missing_usage_or_opponent_data(session)
             category=EvidenceCategory.AVAILABILITY,
             value=json.dumps(availability),
             provider_record_id="availability-missing-opponent",
+        ),
+        now=NOW,
+    )
+    ingest_nfl_claim(
+        session,
+        source_key="trusted-feed",
+        claim=claim(
+            category=EvidenceCategory.OPPONENT,
+            value="BUF",
+            provider_record_id="player-opponent-missing-defense",
         ),
         now=NOW,
     )

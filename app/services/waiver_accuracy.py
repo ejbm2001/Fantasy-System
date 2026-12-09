@@ -20,6 +20,13 @@ def _utc(value: datetime) -> datetime:
     return value.astimezone(UTC)
 
 
+def _stored_utc(value: datetime) -> datetime:
+    """Normalize SQLite-loaded naive DateTime values, which represent stored UTC."""
+    if value.tzinfo is None or value.utcoffset() is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
 def _finite(value: float, field: str) -> float:
     result = float(value)
     if not math.isfinite(result):
@@ -178,7 +185,7 @@ def record_waiver_outcome(
     decision = session.get(WaiverDecisionRow, decision_id)
     if decision is None:
         raise ValueError("waiver decision does not exist")
-    if retrieved < _utc(decision.waiver_deadline_at):
+    if retrieved < _stored_utc(decision.waiver_deadline_at):
         raise ValueError("waiver outcome cannot be retrieved before the waiver deadline")
     has_points = add_actual_points is not None or drop_actual_points is not None
     if acquisition_status == "acquired" and has_points:
@@ -242,8 +249,8 @@ def record_waiver_outcome(
             and concurrent.drop_actual_source == drop_actual_source
             and concurrent.add_source_record_id == add_source_record_id
             and concurrent.drop_source_record_id == drop_source_record_id
-            and _utc(concurrent.retrieved_at) == retrieved
-            and _utc(concurrent.scored_at) == scored
+            and _stored_utc(concurrent.retrieved_at) == retrieved
+            and _stored_utc(concurrent.scored_at) == scored
         )
         if not same_outcome:
             raise ValueError(

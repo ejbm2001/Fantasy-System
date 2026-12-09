@@ -2,11 +2,13 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from app.services.market_environment import GameMarketEvidence
 from app.services.decision_engine import (
     MODEL_VERSION,
     PlayerProjection,
     StartSitComparisonInput,
     compare_start_sit,
+    evaluate_dst_market_candidate,
 )
 
 NOW = datetime(2026, 12, 7, 15, 0, tzinfo=UTC)
@@ -161,3 +163,31 @@ def test_comparison_withholds_probability_when_projection_uncertainty_is_missing
     assert result["differential_p10"] is None
     assert result["differential_p90"] is None
     assert result["probability_basis"] == "unavailable_projection_uncertainty"
+
+
+
+def test_primary_decision_engine_routes_dst_market_context():
+    market = GameMarketEvidence(
+        game_id="synthetic-dst-game",
+        home_team="BUF",
+        away_team="KC",
+        sportsbook="Synthetic Sportsbook",
+        source_record_id="dst-market-1",
+        retrieved_at=NOW - timedelta(minutes=30),
+        kickoff_at=NOW + timedelta(hours=3),
+        game_total_points=39.5,
+        home_spread=-3.5,
+        home_implied_team_total=21.5,
+        away_implied_team_total=18.0,
+        confidence=0.9,
+    )
+
+    result = evaluate_dst_market_candidate(
+        market, team="BUF", opponent_team="KC", now=NOW
+    )
+
+    assert result["position_group"] == "DST"
+    assert result["opponent_implied_total_points"] == 18.0
+    assert "low_opponent_implied_total" in result["favorable_context"]
+    assert "low_game_total" in result["favorable_context"]
+    assert "turnover" in " ".join(result["limitations"]).lower()

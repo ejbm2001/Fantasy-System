@@ -46,9 +46,7 @@ def score_weekly_results_refresh(
         client=client,
     )
     if not results:
-        raise ValueError(
-            "weekly scoring blocked: finalized results feed returned no rows"
-        )
+        raise ValueError("weekly scoring blocked: finalized results feed returned no rows")
 
     preview = preview_weekly_result_reconciliation(
         session,

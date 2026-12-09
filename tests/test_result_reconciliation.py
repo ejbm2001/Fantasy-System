@@ -33,19 +33,32 @@ def result(player_id="gsis-1", points=21.0, week=14):
 
 
 def add_prediction(
-    session, *, owner="tenant-a", player="canonical-1", provider_player="gsis-1", scored=False
+    session,
+    *,
+    owner="tenant-a",
+    player="canonical-1",
+    provider_player="gsis-1",
+    scored=False,
+    league_id="league-1",
 ):
-    session.add(
-        PlayerCrosswalkRow(
-            provider="nflverse",
-            provider_player_id=provider_player,
-            canonical_player_id=player,
+    crosswalk = session.scalar(
+        select(PlayerCrosswalkRow).where(
+            PlayerCrosswalkRow.provider == "nflverse",
+            PlayerCrosswalkRow.provider_player_id == provider_player,
         )
     )
+    if crosswalk is None:
+        session.add(
+            PlayerCrosswalkRow(
+                provider="nflverse",
+                provider_player_id=provider_player,
+                canonical_player_id=player,
+            )
+        )
     prediction = PredictionRow(
         owner_id=owner,
-        prediction_key=f"projection-{player}",
-        league_id="league-1",
+        prediction_key=f"projection-{player}-{league_id}",
+        league_id=league_id,
         season=2026,
         week=14,
         season_type="REG",
@@ -112,6 +125,24 @@ def test_preview_classifies_unscored_same_and_corrected_rows_without_writes(sess
     )
     assert outcome.actual_value == 21.0
     assert session.query(PredictionOutcomeRow).count() == 1
+
+
+def test_partial_scoring_across_leagues_remains_ready_to_score(session):
+    add_prediction(session, scored=True, league_id="league-1")
+    pending = add_prediction(session, league_id="league-2")
+
+    preview = preview_weekly_result_reconciliation(
+        session, [result()], owner_id="tenant-a", season=2026, week=14
+    )
+
+    assert preview["counts"] == {"ready_to_score": 1}
+    assert set(preview["items"][0]["prediction_ids"]) == {
+        pending.id,
+        session.scalar(
+            select(PredictionRow.id).where(PredictionRow.league_id == "league-1")
+        ),
+    }
+    assert preview["writes_performed"] == 0
 
 
 def test_preview_is_tenant_scoped_and_rejects_mixed_week_rows(session):

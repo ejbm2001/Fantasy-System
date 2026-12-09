@@ -9,6 +9,7 @@ from math import isfinite
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
+from app.services.waiver_accuracy import record_waiver_decision
 from app.services.waiver_availability import WaiverPoolSnapshot, evaluate_waiver_move_eligibility
 
 WAIVER_EVIDENCE_MAX_AGE = {
@@ -370,3 +371,73 @@ def optimize_waiver_move(
         "blockers": blockers,
         "checked_at": checked_at.isoformat(),
     }
+
+
+def evaluate_and_record_waiver_candidate(
+    session: Session,
+    decision: WaiverOptimizationInput | dict,
+    *,
+    pool: WaiverPoolSnapshot | None,
+    decision_key: str,
+    roster_snapshot: dict,
+    waiver_deadline_at: datetime,
+    now: datetime | None = None,
+) -> dict:
+    """Evaluate a verified waiver move and capture its immutable pre-deadline proof.
+
+    Blocked evaluations are returned but never recorded as recommendations.
+    The caller must provide the provider-observed roster snapshot and deadline.
+    """
+    payload = (
+        decision.model_dump(mode="python")
+        if isinstance(decision, WaiverOptimizationInput)
+        else decision
+    )
+    item = WaiverOptimizationInput.model_validate(payload)
+    checked_at = now or item.checked_at
+    result = optimize_waiver_move(session, item, pool=pool, now=checked_at)
+    if result["status"] != "EVALUATED":
+        result["ledger_capture"] = {"status": "not_recorded", "reason": "evaluation_blocked"}
+        return result
+
+    expected_add_points = sum(
+        scenario.probability * scenario.add_weekly_points[0]
+        for scenario in item.scenarios
+    )
+    expected_drop_points = sum(
+        scenario.probability * scenario.drop_weekly_points[0]
+        for scenario in item.scenarios
+    )
+    evidence_snapshot = {
+        "optimizer_result": result,
+        "decision_input": item.model_dump(mode="json"),
+    }
+    row = record_waiver_decision(
+        session,
+        owner_id=item.owner_id,
+        decision_key=decision_key,
+        league_id=item.league_id,
+        league_configuration_hash=item.league_configuration_hash,
+        season=item.season,
+        week=item.week,
+        add_player_id=item.add_player.player_id,
+        drop_player_id=item.drop_player.player_id,
+        waiver_priority=item.waiver_priority,
+        move_intent=item.move_intent,
+        short_term_weeks=item.short_term_weeks,
+        model_version=result["model_version"],
+        add_projected_points=expected_add_points,
+        drop_projected_points=expected_drop_points,
+        roster_snapshot=roster_snapshot,
+        evidence_snapshot=evidence_snapshot,
+        issued_at=item.checked_at,
+        waiver_deadline_at=waiver_deadline_at,
+        now=checked_at,
+    )
+    result["ledger_capture"] = {
+        "status": "recorded",
+        "decision_id": row.id,
+        "decision_digest": row.decision_digest,
+        "decision_key": row.decision_key,
+    }
+    return result

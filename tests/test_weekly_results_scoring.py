@@ -143,6 +143,26 @@ def test_full_weekly_refresh_scores_forecast_and_populates_accuracy_ledger(sessi
         lock_at=datetime(2026, 12, 6, 13, tzinfo=UTC),
         kickoff_at=datetime(2026, 12, 6, 13, 5, tzinfo=UTC),
     )
+    other_owner_prediction = record_prediction(
+        session,
+        owner_id="tenant-b",
+        prediction_key="week14-other-owner-projection",
+        league_id="other-owner-league",
+        season=2026,
+        week=14,
+        subject_type="player",
+        subject_id="canonical-player-1",
+        position="RB",
+        prediction_type="projection",
+        scoring_format="ppr",
+        predicted_value=19.0,
+        confidence=0.7,
+        model_version="dna-integration-test",
+        evidence_snapshot={"test_fixture": "tenant-isolation"},
+        issued_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
+        lock_at=datetime(2026, 12, 6, 13, tzinfo=UTC),
+        kickoff_at=datetime(2026, 12, 6, 13, 5, tzinfo=UTC),
+    )
     session.flush()
     monkeypatch.setattr(
         weekly_results_scoring,
@@ -161,6 +181,9 @@ def test_full_weekly_refresh_scores_forecast_and_populates_accuracy_ledger(sessi
     )
 
     outcome = session.query(PredictionOutcomeRow).filter_by(prediction_id=prediction.id).one()
+    other_owner_outcome = session.query(PredictionOutcomeRow).filter_by(
+        prediction_id=other_owner_prediction.id
+    ).one_or_none()
     accuracy = projection_accuracy_report(
         session,
         owner_id="tenant-a",
@@ -176,5 +199,6 @@ def test_full_weekly_refresh_scores_forecast_and_populates_accuracy_ledger(sessi
     assert outcome.actual_source == "nflverse:stats_player_week"
     assert outcome.source_record_id == "nflverse:2026:REG:14:gsis-1"
     assert outcome.retrieved_at.replace(tzinfo=UTC) == retrieved
+    assert other_owner_outcome is None
     assert accuracy["count"] == 1
     assert accuracy["mae"] == pytest.approx(3.5)

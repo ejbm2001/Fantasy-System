@@ -380,9 +380,7 @@ def test_waiver_report_excludes_missing_or_invalid_calibration_probabilities(ses
         session,
         **decision_kwargs(
             evidence_snapshot={
-                "optimizer_result": {
-                    "probability_add_outscores_drop_short_term": 1.5
-                }
+                "optimizer_result": {"probability_add_outscores_drop_short_term": 1.5}
             },
         ),
     )
@@ -403,9 +401,7 @@ def test_waiver_report_excludes_missing_or_invalid_calibration_probabilities(ses
         scored_at=datetime(2026, 12, 20, 12, 5, tzinfo=UTC),
     )
 
-    report = waiver_accuracy_report(
-        session, owner_id="tenant-a", season=2026, horizon_weeks=2
-    )
+    report = waiver_accuracy_report(session, owner_id="tenant-a", season=2026, horizon_weeks=2)
 
     assert report["scored_outcomes"] == 1
     assert report["calibration_sample_size"] == 0

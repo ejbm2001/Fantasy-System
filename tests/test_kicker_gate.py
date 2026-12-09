@@ -387,9 +387,7 @@ def test_low_market_implied_team_total_is_integrated_as_kicker_risk():
         away_implied_team_total=23.5,
         confidence=0.9,
     )
-    result = evaluate_kicker_gate(
-        kicker_decision(market_evidence=low_total), now=NOW
-    )
+    result = evaluate_kicker_gate(kicker_decision(market_evidence=low_total), now=NOW)
 
     assert result["status"] == "CAUTION"
     assert "market_low_own_team_implied_total" in result["risk_flags"]
@@ -411,9 +409,7 @@ def test_stale_sportsbook_market_context_blocks_kicker_ranking():
         away_implied_team_total=22.5,
         confidence=0.9,
     )
-    result = evaluate_kicker_gate(
-        kicker_decision(market_evidence=stale_market), now=NOW
-    )
+    result = evaluate_kicker_gate(kicker_decision(market_evidence=stale_market), now=NOW)
 
     assert result["status"] == "BLOCK"
     assert any("sportsbook market evidence is stale" in item for item in result["blockers"])

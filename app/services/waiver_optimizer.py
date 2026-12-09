@@ -207,7 +207,11 @@ def optimize_waiver_move(
     now: datetime | None = None,
 ) -> dict:
     """Return scenario-weighted add/drop value, never a fabricated confidence score."""
-    payload = decision.model_dump(mode="python") if isinstance(decision, WaiverOptimizationInput) else decision
+    payload = (
+        decision.model_dump(mode="python")
+        if isinstance(decision, WaiverOptimizationInput)
+        else decision
+    )
     item = WaiverOptimizationInput.model_validate(payload)
     checked_at = now or item.checked_at
     if checked_at.tzinfo is None or checked_at.utcoffset() is None:
@@ -279,7 +283,10 @@ def optimize_waiver_move(
         for evidence in player.evidence
     )
     if confidence < WAIVER_MIN_CONFIDENCE:
-        blockers.append("one or more required evidence sources are below the minimum confidence threshold")
+        blockers.append(
+            "one or more required evidence sources are below the minimum "
+            "confidence threshold"
+        )
 
     if blockers:
         recommendation = "blocked"
@@ -334,13 +341,28 @@ def optimize_waiver_move(
             for player in (item.add_player, item.drop_player)
         },
         "advantages": [
-            "Expected value is computed from explicit scenario probabilities and supplied weekly projections.",
-            "Short-term and full-horizon value are shown separately to expose temporary versus permanent move trade-offs.",
+            (
+                "Expected value is computed from explicit scenario probabilities "
+                "and supplied weekly projections."
+            ),
+            (
+                "Short-term and full-horizon value are shown separately to expose "
+                "temporary versus permanent move trade-offs."
+            ),
         ],
         "risks": [
-            "Scenario probabilities and player projections are upstream inputs and are not independently calibrated here.",
-            "Future-week weather and market lines are not inferred when reliable forecasts or odds are unavailable.",
-            "A positive point delta does not automatically outweigh roster scarcity, waiver priority, or future flexibility.",
+            (
+                "Scenario probabilities and player projections are upstream inputs "
+                "and are not independently calibrated here."
+            ),
+            (
+                "Future-week weather and market lines are not inferred when reliable "
+                "forecasts or odds are unavailable."
+            ),
+            (
+                "A positive point delta does not automatically outweigh roster "
+                "scarcity, waiver priority, or future flexibility."
+            ),
         ],
         "uncertainty": {
             "scenario_probability_basis": "explicit_upstream_inputs",

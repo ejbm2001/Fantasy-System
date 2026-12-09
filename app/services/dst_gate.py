@@ -227,8 +227,7 @@ def evaluate_dst_gate(decision: DSTGateInput | dict, *, now: datetime | None = N
     qb_status = item.opponent_offense.quarterback_status
     if qb_status in {"unknown", "not_reported", "out", "inactive"}:
         blockers.append(
-            "opponent quarterback status is unknown or unavailable; "
-            "resolve starter identity/status"
+            "opponent quarterback status is unknown or unavailable; resolve starter identity/status"
         )
     elif qb_status in {"questionable", "doubtful"}:
         warnings.append("opponent quarterback availability is uncertain")
@@ -254,9 +253,9 @@ def evaluate_dst_gate(decision: DSTGateInput | dict, *, now: datetime | None = N
     return {
         "gate": "dst_pre_ranking",
         "status": status,
-        "recommended_action": "do_not_rank" if blockers else (
-            "rank_only_with_risk_disclosure" if warnings else "eligible_for_ranking"
-        ),
+        "recommended_action": "do_not_rank"
+        if blockers
+        else ("rank_only_with_risk_disclosure" if warnings else "eligible_for_ranking"),
         "game_id": item.game_id,
         "team": item.team,
         "opponent_team": item.opponent_team,

@@ -156,7 +156,6 @@ def test_preview_is_tenant_scoped_and_rejects_mixed_week_rows(session):
         )
 
 
-
 def test_conflicting_result_in_one_league_blocks_owner_batch_without_crossing_tenants(session):
     scored = add_prediction(session, scored=True, league_id="league-1")
     pending = add_prediction(session, league_id="league-2")

@@ -181,9 +181,7 @@ def test_primary_decision_engine_routes_dst_market_context():
         confidence=0.9,
     )
 
-    result = evaluate_dst_market_candidate(
-        market, team="BUF", opponent_team="KC", now=NOW
-    )
+    result = evaluate_dst_market_candidate(market, team="BUF", opponent_team="KC", now=NOW)
 
     assert result["position_group"] == "DST"
     assert result["opponent_implied_total_points"] == 17.5

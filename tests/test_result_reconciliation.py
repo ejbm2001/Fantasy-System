@@ -107,11 +107,7 @@ def test_preview_classifies_unscored_same_and_corrected_rows_without_writes(sess
     }
     assert preview["writes_performed"] == 0
     assert session.get(PredictionRow, pending.id).id == pending.id
-    outcome = session.scalar(
-        select(PredictionOutcomeRow).where(
-            PredictionOutcomeRow.prediction_id == scored.id
-        )
-    )
+    outcome = session.scalar(\n        select(PredictionOutcomeRow).where(PredictionOutcomeRow.prediction_id == scored.id)\n    )
     assert outcome.actual_value == 21.0
     assert session.query(PredictionOutcomeRow).count() == 1
 

@@ -6,7 +6,10 @@ from sqlalchemy.orm import Session
 
 from app.db.base import Base
 from app.db.models import LeagueProfileRow, LeagueRosterPlayerRow
-from app.services.decision_engine import evaluate_waiver_candidate
+from app.services.decision_engine import (
+    evaluate_and_record_waiver_candidate as route_and_capture_waiver,
+    evaluate_waiver_candidate,
+)
 from app.services.waiver_availability import WaiverPoolSnapshot
 from app.services.waiver_optimizer import (
     WaiverEvidence,
@@ -380,3 +383,19 @@ def test_blocked_waiver_candidate_is_not_recorded_as_recommendation(session):
     from app.db.predictions import WaiverDecisionRow
 
     assert session.query(WaiverDecisionRow).count() == 0
+
+
+
+def test_primary_engine_routes_waiver_recommendation_and_proof_capture(session):
+    result = route_and_capture_waiver(
+        session,
+        decision(),
+        pool=make_pool(),
+        decision_key="engine-routed-waiver-capture",
+        roster_snapshot={"rostered_player_ids": ["player-drop"]},
+        waiver_deadline_at=NOW + timedelta(days=1),
+        now=NOW,
+    )
+
+    assert result["recommendation"] == "add"
+    assert result["ledger_capture"]["status"] == "recorded"

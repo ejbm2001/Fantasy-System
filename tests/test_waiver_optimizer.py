@@ -10,8 +10,8 @@ from app.services.decision_engine import (
     evaluate_and_record_waiver_candidate as route_and_capture_waiver,
 )
 from app.services.decision_engine import evaluate_waiver_candidate
-from app.services.waiver_availability import WaiverPoolSnapshot
 from app.services.waiver_accuracy import record_waiver_outcome, waiver_accuracy_report
+from app.services.waiver_availability import WaiverPoolSnapshot
 from app.services.waiver_optimizer import (
     WaiverEvidence,
     WaiverOptimizationInput,
@@ -307,7 +307,6 @@ def test_primary_decision_engine_routes_waiver_optimizer(session):
     assert result["status"] == "EVALUATED"
 
 
-
 def test_evaluated_waiver_candidate_is_captured_in_immutable_prediction_ledger(session):
     result = evaluate_and_record_waiver_candidate(
         session,
@@ -386,7 +385,6 @@ def test_blocked_waiver_candidate_is_not_recorded_as_recommendation(session):
     assert session.query(WaiverDecisionRow).count() == 0
 
 
-
 def test_primary_engine_routes_waiver_recommendation_and_proof_capture(session):
     result = route_and_capture_waiver(
         session,
@@ -400,6 +398,7 @@ def test_primary_engine_routes_waiver_recommendation_and_proof_capture(session):
 
     assert result["recommendation"] == "add"
     assert result["ledger_capture"]["status"] == "recorded"
+
 
 def test_optimizer_capture_flows_through_outcome_and_calibration_report(session):
     deadline = NOW + timedelta(days=1)

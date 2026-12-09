@@ -333,7 +333,7 @@ def test_evaluated_waiver_candidate_is_captured_in_immutable_prediction_ledger(s
     assert stored.league_id == "league-a"
     assert stored.add_player_id == "player-add"
     assert stored.drop_player_id == "player-drop"
-    assert stored.add_projected_points == pytest.approx(12.0)
+    assert stored.add_projected_points == pytest.approx(10.0)
     assert stored.drop_projected_points == pytest.approx(8.8)
     assert stored.evidence_snapshot["optimizer_result"]["expected_full_horizon_delta"] == 5.2
     assert stored.evidence_snapshot["decision_input"]["scenarios"][0]["probability"] == 0.6

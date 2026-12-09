@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
@@ -32,11 +32,13 @@ def result(player_id="gsis-1", points=21.0, week=14):
     )
 
 
-def add_prediction(\n    session, *, owner="tenant-a", player="canonical-1", provider_player="gsis-1", scored=False\n):
+def add_prediction(
+    session, *, owner="tenant-a", player="canonical-1", provider_player="gsis-1", scored=False
+):
     session.add(
         PlayerCrosswalkRow(
             provider="nflverse",
-            provider_player_id="gsis-1",
+            provider_player_id=provider_player,
             canonical_player_id=player,
         )
     )
@@ -69,7 +71,7 @@ def add_prediction(\n    session, *, owner="tenant-a", player="canonical-1", pro
                 prediction_id=prediction.id,
                 actual_value=21.0,
                 actual_source="nflverse:stats_player_week",
-                source_record_id="nflverse:2026:REG:14:gsis-1",
+                source_record_id=f"nflverse:2026:REG:14:{provider_player}",
                 retrieved_at=datetime(2026, 12, 10, 12, tzinfo=UTC),
                 scored_at=datetime(2026, 12, 10, 12, tzinfo=UTC),
             )
@@ -80,17 +82,13 @@ def add_prediction(\n    session, *, owner="tenant-a", player="canonical-1", pro
 
 def test_preview_classifies_unscored_same_and_corrected_rows_without_writes(session):
     pending = add_prediction(session)
-    scored = add_prediction(\n        session, owner="tenant-a", player="canonical-2", provider_player="gsis-2", scored=True\n    )
-    # Give the second canonical player its own provider identity.
-    session.add(
-        PlayerCrosswalkRow(
-            provider="nflverse",
-            provider_player_id="gsis-2",
-            canonical_player_id="canonical-2",
-        )
+    scored = add_prediction(
+        session,
+        owner="tenant-a",
+        player="canonical-2",
+        provider_player="gsis-2",
+        scored=True,
     )
-    session.flush()
-
     rows = [
         result(),
         result(player_id="gsis-2"),
@@ -109,7 +107,12 @@ def test_preview_classifies_unscored_same_and_corrected_rows_without_writes(sess
     }
     assert preview["writes_performed"] == 0
     assert session.get(PredictionRow, pending.id).id == pending.id
-    assert session.get(PredictionOutcomeRow, scored.id).actual_value == 21.0
+    outcome = session.scalar(
+        select(PredictionOutcomeRow).where(
+            PredictionOutcomeRow.prediction_id == scored.id
+        )
+    )
+    assert outcome.actual_value == 21.0
     assert session.query(PredictionOutcomeRow).count() == 1
 
 

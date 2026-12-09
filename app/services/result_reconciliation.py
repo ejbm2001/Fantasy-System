@@ -3,6 +3,7 @@
 The preview separates first-time scoring from immutable-outcome corrections. It
 never writes outcomes or silently overwrites an already-scored forecast.
 """
+
 from __future__ import annotations
 
 from collections import Counter
@@ -79,17 +80,17 @@ def preview_weekly_result_reconciliation(
                         PredictionOutcomeRow.prediction_id.in_(prediction_ids)
                     )
                 ).all()
-                if not outcomes:
-                    status = "ready_to_score"
-                elif any(
+                if any(
                     row.actual_value != result.fantasy_points_ppr
                     or row.actual_source != result.source
                     or row.source_record_id != result.source_record_id
                     for row in outcomes
                 ):
                     status = "correction_review"
-                else:
+                elif len(outcomes) == len(predictions):
                     status = "already_scored"
+                else:
+                    status = "ready_to_score"
 
         counts[status] += 1
         items.append(

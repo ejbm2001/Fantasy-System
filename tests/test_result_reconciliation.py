@@ -138,9 +138,7 @@ def test_partial_scoring_across_leagues_remains_ready_to_score(session):
     assert preview["counts"] == {"ready_to_score": 1}
     assert set(preview["items"][0]["prediction_ids"]) == {
         pending.id,
-        session.scalar(
-            select(PredictionRow.id).where(PredictionRow.league_id == "league-1")
-        ),
+        session.scalar(select(PredictionRow.id).where(PredictionRow.league_id == "league-1")),
     }
     assert preview["writes_performed"] == 0
 

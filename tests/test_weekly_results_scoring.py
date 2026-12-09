@@ -143,6 +143,26 @@ def test_full_weekly_refresh_scores_forecast_and_populates_accuracy_ledger(sessi
         lock_at=datetime(2026, 12, 6, 13, tzinfo=UTC),
         kickoff_at=datetime(2026, 12, 6, 13, 5, tzinfo=UTC),
     )
+    second_league_prediction = record_prediction(
+        session,
+        owner_id="tenant-a",
+        prediction_key="week14-rb-projection-second-league",
+        league_id="league-2",
+        season=2026,
+        week=14,
+        subject_type="player",
+        subject_id="canonical-player-1",
+        position="RB",
+        prediction_type="projection",
+        scoring_format="ppr",
+        predicted_value=18.0,
+        confidence=0.75,
+        model_version="dna-integration-test",
+        evidence_snapshot={"test_fixture": "same-owner-multiple-leagues"},
+        issued_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
+        lock_at=datetime(2026, 12, 6, 13, tzinfo=UTC),
+        kickoff_at=datetime(2026, 12, 6, 13, 5, tzinfo=UTC),
+    )
     other_owner_prediction = record_prediction(
         session,
         owner_id="tenant-b",
@@ -181,10 +201,22 @@ def test_full_weekly_refresh_scores_forecast_and_populates_accuracy_ledger(sessi
     )
 
     outcome = session.query(PredictionOutcomeRow).filter_by(prediction_id=prediction.id).one()
+    second_league_outcome = (
+        session.query(PredictionOutcomeRow)
+        .filter_by(prediction_id=second_league_prediction.id)
+        .one()
+    )
     other_owner_outcome = (
         session.query(PredictionOutcomeRow)
         .filter_by(prediction_id=other_owner_prediction.id)
         .one_or_none()
+    )
+    second_league_accuracy = projection_accuracy_report(
+        session,
+        owner_id="tenant-a",
+        season=2026,
+        week=14,
+        league_id="league-2",
     )
     accuracy = projection_accuracy_report(
         session,
@@ -201,6 +233,9 @@ def test_full_weekly_refresh_scores_forecast_and_populates_accuracy_ledger(sessi
     assert outcome.actual_source == "nflverse:stats_player_week"
     assert outcome.source_record_id == "nflverse:2026:REG:14:gsis-1"
     assert outcome.retrieved_at.replace(tzinfo=UTC) == retrieved
+    assert second_league_outcome.actual_value == 21.0
     assert other_owner_outcome is None
     assert accuracy["count"] == 1
+    assert second_league_accuracy["count"] == 1
+    assert second_league_accuracy["mae"] == pytest.approx(3.0)
     assert accuracy["mae"] == pytest.approx(3.5)

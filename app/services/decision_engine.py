@@ -10,6 +10,7 @@ from math import erf, isfinite, sqrt
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.services.dst_gate import DSTGateInput, evaluate_dst_gate
 from app.services.kicker_gate import KickerGateInput, evaluate_kicker_gate
 from app.services.market_environment import GameMarketEvidence, evaluate_game_market_context
 from app.services.scenario_engine import ScenarioDecisionInput, analyze_scenarios
@@ -266,3 +267,13 @@ def evaluate_dst_market_candidate(
         position_group="DST",
         now=now,
     )
+
+
+def evaluate_dst_candidate(
+    decision: DSTGateInput | dict,
+    *,
+    now: datetime | None = None,
+) -> dict:
+    """Route D/ST evidence validation through the primary decision engine."""
+    validated = DSTGateInput.model_validate(decision)
+    return evaluate_dst_gate(validated, now=now)

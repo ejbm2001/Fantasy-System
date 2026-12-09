@@ -79,7 +79,6 @@ def preview_weekly_result_reconciliation(
                         PredictionOutcomeRow.prediction_id.in_(prediction_ids)
                     )
                 ).all()
-                outcome_by_prediction = {row.prediction_id: row for row in outcomes}
                 if not outcomes:
                     status = "ready_to_score"
                 elif any(

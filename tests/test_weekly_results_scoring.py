@@ -267,3 +267,26 @@ def test_full_weekly_refresh_scores_forecast_and_populates_accuracy_ledger(sessi
     session.refresh(second_league_outcome)
     assert outcome.actual_value == 21.0
     assert second_league_outcome.actual_value == 21.0
+
+    # The orchestrator's real reconciliation preflight rejects the same correction
+    # before it invokes the immutable scoring service.
+    monkeypatch.setattr(
+        weekly_results_scoring,
+        "fetch_weekly_player_results",
+        lambda *args, **kwargs: [result(points=22.0)],
+    )
+    with pytest.raises(ValueError, match="correction"):
+        weekly_results_scoring.score_weekly_results_refresh(
+            session,
+            owner_id="tenant-a",
+            season=2026,
+            week=14,
+            confirmed_final=True,
+            retrieved_at=retrieved,
+            scored_at=retrieved,
+        )
+
+    session.refresh(outcome)
+    session.refresh(second_league_outcome)
+    assert outcome.actual_value == 21.0
+    assert second_league_outcome.actual_value == 21.0

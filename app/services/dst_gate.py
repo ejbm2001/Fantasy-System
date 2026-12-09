@@ -226,7 +226,10 @@ def evaluate_dst_gate(decision: DSTGateInput | dict, *, now: datetime | None = N
     warnings = []
     qb_status = item.opponent_offense.quarterback_status
     if qb_status in {"unknown", "not_reported", "out", "inactive"}:
-        blockers.append("opponent quarterback status is unknown or unavailable; resolve starter identity/status")
+        blockers.append(
+            "opponent quarterback status is unknown or unavailable; "
+            "resolve starter identity/status"
+        )
     elif qb_status in {"questionable", "doubtful"}:
         warnings.append("opponent quarterback availability is uncertain")
     if item.opponent_offense.offensive_line_availability < 0.80:
@@ -271,7 +274,9 @@ def evaluate_dst_gate(decision: DSTGateInput | dict, *, now: datetime | None = N
         },
         "defensive_personnel": {
             "starter_availability": item.defensive_personnel.defensive_starter_availability,
-            "injured_or_unavailable_starters": item.defensive_personnel.injured_or_unavailable_starters,
+            "injured_or_unavailable_starters": (
+                item.defensive_personnel.injured_or_unavailable_starters
+            ),
         },
         "weather_note": weather_note,
         "weather": {
@@ -284,17 +289,43 @@ def evaluate_dst_gate(decision: DSTGateInput | dict, *, now: datetime | None = N
         "market_context": market_context,
         "evidence_confidence": round(confidence, 4),
         "evidence_provenance": {
-            "defensive_performance": {"source": item.performance.source, "source_record_id": item.performance.source_record_id, "retrieved_at": item.performance.retrieved_at.isoformat()},
-            "opponent_offense": {"source": item.opponent_offense.source, "source_record_id": item.opponent_offense.source_record_id, "retrieved_at": item.opponent_offense.retrieved_at.isoformat()},
-            "defensive_personnel": {"source": item.defensive_personnel.source, "source_record_id": item.defensive_personnel.source_record_id, "retrieved_at": item.defensive_personnel.retrieved_at.isoformat()},
-            "weather": {"source": item.weather.source, "source_record_id": item.weather.source_record_id, "retrieved_at": item.weather.retrieved_at.isoformat()},
-            "sportsbook_market": {"source": item.market.sportsbook, "source_record_id": item.market.source_record_id, "retrieved_at": item.market.retrieved_at.isoformat()},
+            "defensive_performance": {
+                "source": item.performance.source,
+                "source_record_id": item.performance.source_record_id,
+                "retrieved_at": item.performance.retrieved_at.isoformat(),
+            },
+            "opponent_offense": {
+                "source": item.opponent_offense.source,
+                "source_record_id": item.opponent_offense.source_record_id,
+                "retrieved_at": item.opponent_offense.retrieved_at.isoformat(),
+            },
+            "defensive_personnel": {
+                "source": item.defensive_personnel.source,
+                "source_record_id": item.defensive_personnel.source_record_id,
+                "retrieved_at": item.defensive_personnel.retrieved_at.isoformat(),
+            },
+            "weather": {
+                "source": item.weather.source,
+                "source_record_id": item.weather.source_record_id,
+                "retrieved_at": item.weather.retrieved_at.isoformat(),
+            },
+            "sportsbook_market": {
+                "source": item.market.sportsbook,
+                "source_record_id": item.market.source_record_id,
+                "retrieved_at": item.market.retrieved_at.isoformat(),
+            },
         },
         "blockers": blockers,
         "warnings": warnings,
         "limitations": [
-            "PASS admits a candidate to ranking; it is not a projection or start/sit recommendation.",
-            "Market totals are contextual evidence and cannot replace defensive pressure, sacks, turnovers or personnel.",
+            (
+                "PASS admits a candidate to ranking; it is not a projection or "
+                "start/sit recommendation."
+            ),
+            (
+                "Market totals are contextual evidence and cannot replace defensive "
+                "pressure, sacks, turnovers or personnel."
+            ),
             "No scoring weights or win probabilities are calculated by this gate.",
             "All feeds must be independently authenticated and validated by provider adapters.",
         ],

@@ -181,9 +181,11 @@ def test_full_weekly_refresh_scores_forecast_and_populates_accuracy_ledger(sessi
     )
 
     outcome = session.query(PredictionOutcomeRow).filter_by(prediction_id=prediction.id).one()
-    other_owner_outcome = session.query(PredictionOutcomeRow).filter_by(
-        prediction_id=other_owner_prediction.id
-    ).one_or_none()
+    other_owner_outcome = (
+        session.query(PredictionOutcomeRow)
+        .filter_by(prediction_id=other_owner_prediction.id)
+        .one_or_none()
+    )
     accuracy = projection_accuracy_report(
         session,
         owner_id="tenant-a",

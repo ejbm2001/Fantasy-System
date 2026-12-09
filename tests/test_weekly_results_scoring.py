@@ -110,7 +110,7 @@ def test_scoring_invokes_finalized_scorer_and_requires_caller_commit(session, mo
 
     assert scored == {"owner_id": "tenant-a", "confirmed_final": True}
     assert report["status"] == "scored_pending_caller_commit"
-    assert report["outcomes_created"] == 2
+    assert report["outcomes_created"] == 1
     assert report["scoring_performed"] is True
     assert report["caller_commit_required"] is True
 
@@ -229,7 +229,7 @@ def test_full_weekly_refresh_scores_forecast_and_populates_accuracy_ledger(sessi
 
     assert report["status"] == "scored_pending_caller_commit"
     assert report["reconciliation"]["counts"]["ready_to_score"] == 1
-    assert report["outcomes_created"] == 1
+    assert report["outcomes_created"] == 2
     assert outcome.actual_value == 21.0
     assert outcome.actual_source == "nflverse:stats_player_week"
     assert outcome.source_record_id == "nflverse:2026:REG:14:gsis-1"

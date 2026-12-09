@@ -402,12 +402,10 @@ def evaluate_and_record_waiver_candidate(
         return result
 
     expected_add_points = sum(
-        scenario.probability * scenario.add_weekly_points[0]
-        for scenario in item.scenarios
+        scenario.probability * scenario.add_weekly_points[0] for scenario in item.scenarios
     )
     expected_drop_points = sum(
-        scenario.probability * scenario.drop_weekly_points[0]
-        for scenario in item.scenarios
+        scenario.probability * scenario.drop_weekly_points[0] for scenario in item.scenarios
     )
     evidence_snapshot = {
         "optimizer_result": result,

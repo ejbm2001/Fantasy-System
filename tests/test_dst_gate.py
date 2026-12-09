@@ -109,9 +109,7 @@ def test_dst_gate_surfaces_questionable_quarterback_and_weather_risks():
     weather = dst_decision().weather.model_copy(
         update={"wind_mph": 22, "gust_mph": 29, "precipitation_inches": 0.15}
     )
-    result = evaluate_dst_gate(
-        dst_decision(opponent_offense=offense, weather=weather), now=NOW
-    )
+    result = evaluate_dst_gate(dst_decision(opponent_offense=offense, weather=weather), now=NOW)
 
     assert result["status"] == "CAUTION"
     assert "opponent quarterback availability is uncertain" in result["warnings"]
@@ -120,9 +118,7 @@ def test_dst_gate_surfaces_questionable_quarterback_and_weather_risks():
 
 
 def test_dst_gate_blocks_unknown_or_unavailable_quarterback_status():
-    offense = dst_decision().opponent_offense.model_copy(
-        update={"quarterback_status": "unknown"}
-    )
+    offense = dst_decision().opponent_offense.model_copy(update={"quarterback_status": "unknown"})
     result = evaluate_dst_gate(dst_decision(opponent_offense=offense), now=NOW)
 
     assert result["status"] == "BLOCK"
@@ -141,9 +137,7 @@ def test_dst_gate_blocks_unknown_or_unavailable_quarterback_status():
 )
 def test_dst_gate_blocks_stale_required_evidence(field, age, message):
     current = dst_decision()
-    stale = getattr(current, field).model_copy(
-        update={"retrieved_at": NOW - age}
-    )
+    stale = getattr(current, field).model_copy(update={"retrieved_at": NOW - age})
     with pytest.raises(ValueError, match=message):
         evaluate_dst_gate(dst_decision(**{field: stale}), now=NOW)
 

@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from app.services.decision_engine import evaluate_waiver_candidate
 from app.services.waiver_optimizer import (
     WaiverEvidence,
     WaiverOptimizationInput,
@@ -206,3 +207,10 @@ def test_waiver_optimizer_rejects_future_dated_evidence_and_clock():
         optimize_waiver_move(decision(add_player=add.model_copy(update={"evidence": evidence})), now=NOW)
     with pytest.raises(ValueError, match="cannot precede"):
         optimize_waiver_move(decision(), now=NOW - timedelta(minutes=1))
+
+
+def test_primary_decision_engine_routes_waiver_optimizer():
+    result = evaluate_waiver_candidate(decision(), now=NOW)
+
+    assert result["model_version"] == "dna-waiver-scenario-1"
+    assert result["status"] == "EVALUATED"

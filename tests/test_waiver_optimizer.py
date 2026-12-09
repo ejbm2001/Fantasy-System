@@ -11,6 +11,7 @@ from app.services.decision_engine import (
 )
 from app.services.decision_engine import evaluate_waiver_candidate
 from app.services.waiver_availability import WaiverPoolSnapshot
+from app.services.waiver_accuracy import record_waiver_outcome, waiver_accuracy_report
 from app.services.waiver_optimizer import (
     WaiverEvidence,
     WaiverOptimizationInput,
@@ -399,3 +400,48 @@ def test_primary_engine_routes_waiver_recommendation_and_proof_capture(session):
 
     assert result["recommendation"] == "add"
     assert result["ledger_capture"]["status"] == "recorded"
+
+def test_optimizer_capture_flows_through_outcome_and_calibration_report(session):
+    deadline = NOW + timedelta(days=1)
+    result = evaluate_and_record_waiver_candidate(
+        session,
+        decision(),
+        pool=make_pool(),
+        decision_key="end-to-end-calibration-proof",
+        roster_snapshot={"rostered_player_ids": ["player-drop"]},
+        waiver_deadline_at=deadline,
+        now=NOW,
+    )
+    assert result["ledger_capture"]["status"] == "recorded"
+
+    record_waiver_outcome(
+        session,
+        decision_id=result["ledger_capture"]["decision_id"],
+        acquisition_status="acquired",
+        acquisition_source="synthetic-yahoo-transaction",
+        acquisition_record_id="synthetic-claim-e2e",
+        horizon_weeks=2,
+        add_actual_points=24,
+        drop_actual_points=16,
+        add_actual_source="synthetic-official-stats",
+        drop_actual_source="synthetic-official-stats",
+        add_source_record_id="synthetic-add-week14-15",
+        drop_source_record_id="synthetic-drop-week14-15",
+        retrieved_at=deadline + timedelta(days=14),
+        scored_at=deadline + timedelta(days=14, minutes=5),
+    )
+
+    report = waiver_accuracy_report(
+        session,
+        owner_id="tenant-a",
+        season=2026,
+        league_id="league-a",
+        horizon_weeks=2,
+    )
+
+    assert report["decisions"] == 1
+    assert report["scored_outcomes"] == 1
+    assert report["calibration_sample_size"] == 1
+    assert report["mean_predicted_add_win_probability"] == pytest.approx(0.6)
+    assert report["observed_add_win_rate"] == 1.0
+    assert report["brier_score"] == pytest.approx(0.16)

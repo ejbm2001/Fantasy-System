@@ -175,6 +175,6 @@ def test_full_weekly_refresh_scores_forecast_and_populates_accuracy_ledger(sessi
     assert outcome.actual_value == 21.0
     assert outcome.actual_source == "nflverse:stats_player_week"
     assert outcome.source_record_id == "nflverse:2026:REG:14:gsis-1"
-    assert outcome.retrieved_at == retrieved
+    assert outcome.retrieved_at.replace(tzinfo=UTC) == retrieved
     assert accuracy["count"] == 1
     assert accuracy["mae"] == pytest.approx(3.5)

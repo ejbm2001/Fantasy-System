@@ -154,3 +154,32 @@ def test_preview_is_tenant_scoped_and_rejects_mixed_week_rows(session):
         preview_weekly_result_reconciliation(
             session, [result(week=13)], owner_id="tenant-a", season=2026, week=14
         )
+
+
+
+def test_conflicting_result_in_one_league_blocks_owner_batch_without_crossing_tenants(session):
+    scored = add_prediction(session, scored=True, league_id="league-1")
+    pending = add_prediction(session, league_id="league-2")
+    other_owner = add_prediction(session, owner="tenant-b", league_id="other-owner-league")
+    existing_outcome = session.scalar(
+        select(PredictionOutcomeRow).where(
+            PredictionOutcomeRow.prediction_id == scored.id
+        )
+    )
+    existing_outcome.actual_value = 18.0
+    session.flush()
+
+    preview = preview_weekly_result_reconciliation(
+        session, [result()], owner_id="tenant-a", season=2026, week=14
+    )
+
+    assert preview["counts"] == {"correction_review": 1}
+    assert set(preview["items"][0]["prediction_ids"]) == {scored.id, pending.id}
+    assert other_owner.id not in preview["items"][0]["prediction_ids"]
+    assert existing_outcome.actual_value == 18.0
+    assert session.scalar(
+        select(PredictionOutcomeRow).where(
+            PredictionOutcomeRow.prediction_id == other_owner.id
+        )
+    ) is None
+    assert preview["writes_performed"] == 0

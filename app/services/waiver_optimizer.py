@@ -7,6 +7,9 @@ from datetime import UTC, datetime, timedelta
 from math import isfinite
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from sqlalchemy.orm import Session
+
+from app.services.waiver_availability import WaiverPoolSnapshot, evaluate_waiver_move_eligibility
 
 WAIVER_EVIDENCE_MAX_AGE = {
     "team_assignment": timedelta(hours=24),
@@ -144,9 +147,6 @@ class WaiverOptimizationInput(BaseModel):
     season: int = Field(ge=2000, le=2100)
     week: int = Field(ge=1, le=22)
     league_configuration_hash: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
-    league_truth_verified: bool
-    waiver_pool_eligibility_status: str = Field(pattern="^(allow|block)$")
-    roster_snapshot_verified: bool
     move_intent: str = Field(pattern="^(temporary|permanent)$")
     short_term_weeks: int = Field(default=1, ge=1, le=6)
     positional_need: str = Field(pattern="^(critical|normal|low)$")
@@ -200,8 +200,10 @@ def _validate_player_evidence(player: WaiverPlayerContext, now: datetime) -> lis
 
 
 def optimize_waiver_move(
+    session: Session,
     decision: WaiverOptimizationInput | dict,
     *,
+    pool: WaiverPoolSnapshot | None,
     now: datetime | None = None,
 ) -> dict:
     """Return scenario-weighted add/drop value, never a fabricated confidence score."""
@@ -213,12 +215,19 @@ def optimize_waiver_move(
     checked_at = checked_at.astimezone(UTC)
     if checked_at < item.checked_at:
         raise ValueError("optimizer clock cannot precede the decision snapshot")
-    if not item.league_truth_verified:
-        raise ValueError("verified league truth is required")
-    if item.waiver_pool_eligibility_status != "allow":
-        raise ValueError("verified waiver add/drop eligibility must be allowed")
-    if not item.roster_snapshot_verified:
-        raise ValueError("verified roster snapshot is required")
+    eligibility = evaluate_waiver_move_eligibility(
+        session,
+        owner_id=item.owner_id,
+        provider=item.provider,
+        league_id=item.league_id,
+        season=item.season,
+        add_player_id=item.add_player.player_id,
+        drop_player_id=item.drop_player.player_id,
+        pool=pool,
+        now=checked_at,
+    )
+    if eligibility.status != "allow":
+        raise ValueError("; ".join(eligibility.reasons))
 
     blockers = _validate_player_evidence(item.add_player, checked_at)
     blockers.extend(_validate_player_evidence(item.drop_player, checked_at))
@@ -281,6 +290,14 @@ def optimize_waiver_move(
 
     return {
         "model_version": "dna-waiver-scenario-1",
+        "waiver_eligibility": {
+            "status": eligibility.status,
+            "pool_retrieved_at": (
+                eligibility.pool_retrieved_at.isoformat()
+                if eligibility.pool_retrieved_at is not None
+                else None
+            ),
+        },
         "status": "BLOCK" if blockers else "EVALUATED",
         "recommendation": recommendation,
         "move_intent": item.move_intent,

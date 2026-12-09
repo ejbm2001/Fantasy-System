@@ -1,8 +1,13 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
 
+from app.db.base import Base
+from app.db.models import LeagueProfileRow, LeagueRosterPlayerRow
 from app.services.decision_engine import evaluate_waiver_candidate
+from app.services.waiver_availability import WaiverPoolSnapshot
 from app.services.waiver_optimizer import (
     WaiverEvidence,
     WaiverOptimizationInput,
@@ -12,6 +17,64 @@ from app.services.waiver_optimizer import (
 )
 
 NOW = datetime(2026, 12, 9, 12, tzinfo=UTC)
+
+
+@pytest.fixture
+def session():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        db.add(
+            LeagueProfileRow(
+                owner_id="tenant-a",
+                provider="yahoo",
+                provider_user_id="yahoo-user-1",
+                provider_league_id="league-a",
+                provider_team_id="team-1",
+                season=2026,
+                configuration={"roster": {"RB": 2}},
+                configuration_hash="a" * 64,
+                verification_state="verified",
+                retrieved_at=NOW - timedelta(minutes=30),
+            )
+        )
+        db.add(
+            LeagueRosterPlayerRow(
+                owner_id="tenant-a",
+                provider="yahoo",
+                provider_user_id="yahoo-user-1",
+                provider_league_id="league-a",
+                season=2026,
+                canonical_player_id="player-drop",
+                position="RB",
+                eligible_positions=["RB"],
+                verification_state="verified",
+                source_provider="yahoo",
+                source_record_id="yahoo-player-drop",
+                retrieved_at=NOW - timedelta(minutes=30),
+            )
+        )
+        db.flush()
+        yield db
+    engine.dispose()
+
+
+def make_pool(**overrides):
+    values = {
+        "owner_id": "tenant-a",
+        "provider": "yahoo",
+        "provider_user_id": "yahoo-user-1",
+        "provider_league_id": "league-a",
+        "season": 2026,
+        "source_provider": "yahoo",
+        "source_record_id": "yahoo-league-available-players-1",
+        "verification_state": "verified",
+        "complete": True,
+        "retrieved_at": NOW - timedelta(minutes=30),
+        "available_player_ids": ("player-add", "player-other"),
+    }
+    values.update(overrides)
+    return WaiverPoolSnapshot(**values)
 
 
 def player(player_id, position, **overrides):
@@ -60,9 +123,6 @@ def decision(**overrides):
         "season": 2026,
         "week": 14,
         "league_configuration_hash": "a" * 64,
-        "league_truth_verified": True,
-        "waiver_pool_eligibility_status": "allow",
-        "roster_snapshot_verified": True,
         "move_intent": "temporary",
         "short_term_weeks": 2,
         "positional_need": "critical",
@@ -89,8 +149,17 @@ def decision(**overrides):
     return WaiverOptimizationInput.model_validate(values)
 
 
-def test_temporary_waiver_move_uses_explicit_short_term_scenarios():
-    result = optimize_waiver_move(decision(), now=NOW)
+def run(session, item=None, pool=None):
+    return optimize_waiver_move(
+        session,
+        item or decision(),
+        pool=make_pool() if pool is None else pool,
+        now=NOW,
+    )
+
+
+def test_temporary_waiver_move_uses_explicit_short_term_scenarios(session):
+    result = run(session)
 
     assert result["status"] == "EVALUATED"
     assert result["recommendation"] == "add"
@@ -100,9 +169,10 @@ def test_temporary_waiver_move_uses_explicit_short_term_scenarios():
     assert result["probability_add_outscores_drop_over_horizon"] == 0.6
     assert result["uncertainty"]["probability_is_calibrated"] is False
     assert result["evidence_provenance"]["player-add"]
+    assert result["waiver_eligibility"]["status"] == "allow"
 
 
-def test_permanent_move_uses_full_horizon_not_temporary_window():
+def test_permanent_move_uses_full_horizon_not_temporary_window(session):
     item = decision(
         move_intent="permanent",
         short_term_weeks=1,
@@ -121,45 +191,56 @@ def test_permanent_move_uses_full_horizon_not_temporary_window():
             ),
         ],
     )
-    result = optimize_waiver_move(item, now=NOW)
+    result = run(session, item)
 
     assert result["expected_short_term_delta"] > 0
     assert result["expected_full_horizon_delta"] < 0
     assert result["recommendation"] == "hold"
 
 
-@pytest.mark.parametrize(
-    ("field", "value", "message"),
-    [
-        ("league_truth_verified", False, "verified league truth"),
-        ("waiver_pool_eligibility_status", "block", "eligibility must be allowed"),
-        ("roster_snapshot_verified", False, "verified roster snapshot"),
-    ],
-)
-def test_waiver_optimizer_fails_closed_without_verified_scope(field, value, message):
-    with pytest.raises(ValueError, match=message):
-        optimize_waiver_move(decision(**{field: value}), now=NOW)
+def test_waiver_optimizer_uses_persisted_league_roster_and_complete_pool(session):
+    with pytest.raises(ValueError, match="verified league truth"):
+        session.query(LeagueProfileRow).delete()
+        session.flush()
+        run(session)
+
+    session.rollback()
 
 
-def test_waiver_optimizer_rejects_unknown_stale_or_low_confidence_evidence():
+def test_waiver_optimizer_blocks_unverified_or_incomplete_pool(session):
+    with pytest.raises(ValueError, match="not verified"):
+        run(session, pool=make_pool(verification_state="unknown"))
+    with pytest.raises(ValueError, match="incomplete"):
+        run(session, pool=make_pool(complete=False))
+    with pytest.raises(ValueError, match="not listed"):
+        run(session, pool=make_pool(available_player_ids=("player-other",)))
+
+
+def test_waiver_optimizer_requires_drop_on_verified_fresh_roster(session):
+    session.query(LeagueRosterPlayerRow).delete()
+    session.flush()
+    with pytest.raises(ValueError, match="not on this team's"):
+        run(session)
+    session.rollback()
+
+
+def test_waiver_optimizer_rejects_unknown_stale_or_low_confidence_evidence(session):
     add = decision().add_player
     evidence = list(add.evidence)
     evidence[2] = evidence[2].model_copy(update={"state": "unknown"})
     with pytest.raises(ValueError, match="injury evidence is unknown"):
-        optimize_waiver_move(decision(add_player=add.model_copy(update={"evidence": evidence})), now=NOW)
+        run(session, decision(add_player=add.model_copy(update={"evidence": evidence})))
 
     evidence[2] = evidence[2].model_copy(
         update={"state": "verified", "retrieved_at": NOW - timedelta(hours=5)}
     )
     with pytest.raises(ValueError, match="injury evidence is stale"):
-        optimize_waiver_move(decision(add_player=add.model_copy(update={"evidence": evidence})), now=NOW)
+        run(session, decision(add_player=add.model_copy(update={"evidence": evidence})))
 
     evidence[2] = evidence[2].model_copy(
         update={"retrieved_at": NOW - timedelta(minutes=30), "confidence": 0.4}
     )
-    result = optimize_waiver_move(
-        decision(add_player=add.model_copy(update={"evidence": evidence})), now=NOW
-    )
+    result = run(session, decision(add_player=add.model_copy(update={"evidence": evidence})))
     assert result["status"] == "BLOCK"
     assert result["recommendation"] == "blocked"
 
@@ -199,18 +280,23 @@ def test_player_context_requires_usage_metric_and_distinct_players():
         decision(drop_player=player("player-add", "RB"))
 
 
-def test_waiver_optimizer_rejects_future_dated_evidence_and_clock():
+def test_waiver_optimizer_rejects_future_dated_evidence_and_clock(session):
     add = decision().add_player
     evidence = list(add.evidence)
     evidence[0] = evidence[0].model_copy(update={"retrieved_at": NOW + timedelta(minutes=1)})
     with pytest.raises(ValueError, match="future-dated"):
-        optimize_waiver_move(decision(add_player=add.model_copy(update={"evidence": evidence})), now=NOW)
+        run(session, decision(add_player=add.model_copy(update={"evidence": evidence})))
     with pytest.raises(ValueError, match="cannot precede"):
-        optimize_waiver_move(decision(), now=NOW - timedelta(minutes=1))
+        optimize_waiver_move(
+            session,
+            decision(),
+            pool=make_pool(),
+            now=NOW - timedelta(minutes=1),
+        )
 
 
-def test_primary_decision_engine_routes_waiver_optimizer():
-    result = evaluate_waiver_candidate(decision(), now=NOW)
+def test_primary_decision_engine_routes_waiver_optimizer(session):
+    result = evaluate_waiver_candidate(session, decision(), pool=make_pool(), now=NOW)
 
     assert result["model_version"] == "dna-waiver-scenario-1"
     assert result["status"] == "EVALUATED"

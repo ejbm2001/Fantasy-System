@@ -14,6 +14,7 @@ from app.services.dst_gate import DSTGateInput, evaluate_dst_gate
 from app.services.kicker_gate import KickerGateInput, evaluate_kicker_gate
 from app.services.market_environment import GameMarketEvidence, evaluate_game_market_context
 from app.services.scenario_engine import ScenarioDecisionInput, analyze_scenarios
+from app.services.waiver_optimizer import WaiverOptimizationInput, optimize_waiver_move
 
 MODEL_VERSION = "dna-start-sit-normal-v1"
 PROJECTION_MAX_AGE = timedelta(hours=6)
@@ -277,3 +278,13 @@ def evaluate_dst_candidate(
     """Route D/ST evidence validation through the primary decision engine."""
     validated = DSTGateInput.model_validate(decision)
     return evaluate_dst_gate(validated, now=now)
+
+
+def evaluate_waiver_candidate(
+    decision: WaiverOptimizationInput | dict,
+    *,
+    now: datetime | None = None,
+) -> dict:
+    """Route evidence-gated add/drop optimization through the primary engine."""
+    validated = WaiverOptimizationInput.model_validate(decision)
+    return optimize_waiver_move(validated, now=now)

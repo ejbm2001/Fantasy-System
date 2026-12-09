@@ -3,6 +3,7 @@
 This module computes transparent projected point deltas from supplied evidence.
 It does not invent scenario probabilities, player projections, or a composite score.
 """
+
 from datetime import UTC, datetime, timedelta
 from math import isfinite
 

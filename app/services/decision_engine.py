@@ -18,8 +18,10 @@ from app.services.scenario_engine import ScenarioDecisionInput, analyze_scenario
 from app.services.waiver_availability import WaiverPoolSnapshot
 from app.services.waiver_optimizer import (
     WaiverOptimizationInput,
-    evaluate_and_record_waiver_candidate as capture_waiver_candidate,
     optimize_waiver_move,
+)
+from app.services.waiver_optimizer import (
+    evaluate_and_record_waiver_candidate as capture_waiver_candidate,
 )
 
 MODEL_VERSION = "dna-start-sit-normal-v1"

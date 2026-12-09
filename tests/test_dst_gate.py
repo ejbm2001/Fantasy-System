@@ -176,10 +176,13 @@ def test_dst_gate_rejects_mismatched_teams_game_and_kickoff():
             )
         )
     with pytest.raises(ValueError, match="exact game and kickoff"):
-        dst_decision(
-            market=dst_decision().market.model_copy(
-                update={"kickoff_at": KICKOFF + timedelta(minutes=1)}
-            )
+        evaluate_dst_gate(
+            dst_decision(
+                market=dst_decision().market.model_copy(
+                    update={"kickoff_at": KICKOFF + timedelta(minutes=1)}
+                )
+            ),
+            now=NOW,
         )
 
 

@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from app.services.decision_engine import evaluate_kicker_candidate
+from app.services.market_environment import GameMarketEvidence
 from app.services.kicker_gate import (
     KickerAvailabilityEvidence,
     KickerGateInput,
@@ -70,6 +71,20 @@ def kicker_decision(**overrides):
             retrieved_at=NOW - timedelta(hours=2),
             confidence=0.9,
         ),
+        "market_evidence": GameMarketEvidence(
+            game_id="synthetic-game-1",
+            home_team="BUF",
+            away_team="KC",
+            sportsbook="Synthetic Sportsbook",
+            source_record_id="market-1",
+            retrieved_at=NOW - timedelta(minutes=30),
+            kickoff_at=KICKOFF,
+            game_total_points=48.5,
+            home_spread=-3.5,
+            home_implied_team_total=26.0,
+            away_implied_team_total=22.5,
+            confidence=0.9,
+        ),
     }
     values.update(overrides)
     return KickerGateInput.model_validate(values)
@@ -84,6 +99,9 @@ def test_kicker_gate_passes_with_fresh_complete_evidence():
     assert result["weather"]["wind_mph"] == 8
     assert result["kicker_status"]["practice_status"] == "full"
     assert result["offensive_personnel"]["offensive_line_availability"] == 0.95
+    assert result["market_context"]["game_total_points"] == 48.5
+    assert result["market_context"]["team_implied_total_points"] == 26.0
+    assert "sportsbook_market" in result["evidence_provenance"]
 
 
 def test_kicker_gate_surfaces_high_wind_precipitation_and_cold_risk():
@@ -351,3 +369,71 @@ def test_primary_decision_engine_exposes_kicker_pre_finalization_gate():
     assert result["gate"] == "kicker_pre_finalization"
     assert result["status"] == "PASS"
     assert "weather" in result["evidence_provenance"]
+
+
+
+def test_low_market_implied_team_total_is_integrated_as_kicker_risk():
+    low_total = GameMarketEvidence(
+        game_id="synthetic-game-low-total",
+        home_team="BUF",
+        away_team="KC",
+        sportsbook="Synthetic Sportsbook",
+        source_record_id="market-low-total",
+        retrieved_at=NOW - timedelta(minutes=30),
+        kickoff_at=KICKOFF,
+        game_total_points=39.5,
+        home_spread=7.5,
+        home_implied_team_total=16.0,
+        away_implied_team_total=23.5,
+        confidence=0.9,
+    )
+    result = evaluate_kicker_gate(
+        kicker_decision(market_evidence=low_total), now=NOW
+    )
+
+    assert result["status"] == "CAUTION"
+    assert "market_low_own_team_implied_total" in result["risk_flags"]
+    assert "market_low_game_total" in result["risk_flags"]
+
+
+def test_stale_sportsbook_market_context_blocks_kicker_ranking():
+    stale_market = GameMarketEvidence(
+        game_id="synthetic-game-stale-market",
+        home_team="BUF",
+        away_team="KC",
+        sportsbook="Synthetic Sportsbook",
+        source_record_id="market-stale",
+        retrieved_at=NOW - timedelta(hours=7),
+        kickoff_at=KICKOFF,
+        game_total_points=48.5,
+        home_spread=-3.5,
+        home_implied_team_total=26.0,
+        away_implied_team_total=22.5,
+        confidence=0.9,
+    )
+    result = evaluate_kicker_gate(
+        kicker_decision(market_evidence=stale_market), now=NOW
+    )
+
+    assert result["status"] == "BLOCK"
+    assert any("sportsbook market evidence is stale" in item for item in result["blockers"])
+
+
+def test_sportsbook_market_must_match_exact_game_and_kickoff():
+    with pytest.raises(ValueError, match="exact game"):
+        kicker_decision(
+            market_evidence=GameMarketEvidence(
+                game_id="wrong-game",
+                home_team="BUF",
+                away_team="NYJ",
+                sportsbook="Synthetic Sportsbook",
+                source_record_id="market-wrong-game",
+                retrieved_at=NOW - timedelta(minutes=30),
+                kickoff_at=KICKOFF,
+                game_total_points=44.0,
+                home_spread=-3.0,
+                home_implied_team_total=23.5,
+                away_implied_team_total=20.5,
+                confidence=0.9,
+            )
+        )

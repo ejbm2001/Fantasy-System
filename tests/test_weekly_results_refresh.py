@@ -54,6 +54,25 @@ def test_weekly_refresh_preview_fetches_and_never_scores_or_writes(session, monk
     assert report["scoring_performed"] is False
     assert report["final_confirmation_required_to_score"] is True
     assert report["writes_performed"] == 0
+    assert report["retrieved_at"] == retrieved.isoformat()
+
+
+def test_empty_feed_still_records_retrieval_timestamp(session, monkeypatch):
+    calls = {}
+
+    def empty_fetch(season, week, **kwargs):
+        calls.update(kwargs)
+        return []
+
+    monkeypatch.setattr(weekly_results_refresh, "fetch_weekly_player_results", empty_fetch)
+    report = weekly_results_refresh.preview_weekly_results_refresh(
+        session, owner_id="tenant-a", season=2026, week=14
+    )
+
+    assert calls["retrieved_at"].tzinfo is not None
+    assert report["retrieved_at"] == calls["retrieved_at"].isoformat()
+    assert report["feed_row_count"] == 0
+    assert report["writes_performed"] == 0
 
 
 def test_weekly_refresh_preview_propagates_feed_failure(session, monkeypatch):

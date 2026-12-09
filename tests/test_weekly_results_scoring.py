@@ -23,12 +23,12 @@ def session():
     engine.dispose()
 
 
-def result():
+def result(points=21.0):
     return WeeklyPlayerResult(
         player_id="gsis-1",
         season=2026,
         week=14,
-        fantasy_points_ppr=21.0,
+        fantasy_points_ppr=points,
         source="nflverse:stats_player_week",
         source_record_id="nflverse:2026:REG:14:gsis-1",
         retrieved_at=datetime(2026, 12, 10, 12, tzinfo=UTC),

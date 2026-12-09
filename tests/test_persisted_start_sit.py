@@ -95,9 +95,7 @@ def test_start_sit_loads_both_projections_from_persisted_evidence(session):
     assert result["expected_point_differential"] == 4.0
     assert result["projection_source"] == "authorized_persisted_evidence"
     assert result["projection_evidence"]["recommended"]["provider"] == "sportsdataio"
-    assert result["projection_evidence"]["alternative"]["provider_record_id"].endswith(
-        "provider-b"
-    )
+    assert result["projection_evidence"]["alternative"]["provider_record_id"].endswith("provider-b")
 
 
 def test_missing_candidate_projection_fails_closed(session):

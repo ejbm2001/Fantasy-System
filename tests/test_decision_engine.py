@@ -165,7 +165,6 @@ def test_comparison_withholds_probability_when_projection_uncertainty_is_missing
     assert result["probability_basis"] == "unavailable_projection_uncertainty"
 
 
-
 def test_primary_decision_engine_routes_dst_market_context():
     market = GameMarketEvidence(
         game_id="synthetic-dst-game",
@@ -176,9 +175,9 @@ def test_primary_decision_engine_routes_dst_market_context():
         retrieved_at=NOW - timedelta(minutes=30),
         kickoff_at=NOW + timedelta(hours=3),
         game_total_points=39.5,
-        home_spread=-3.5,
-        home_implied_team_total=21.5,
-        away_implied_team_total=18.0,
+        home_spread=-4.5,
+        home_implied_team_total=22.0,
+        away_implied_team_total=17.5,
         confidence=0.9,
     )
 
@@ -187,7 +186,7 @@ def test_primary_decision_engine_routes_dst_market_context():
     )
 
     assert result["position_group"] == "DST"
-    assert result["opponent_implied_total_points"] == 18.0
+    assert result["opponent_implied_total_points"] == 17.5
     assert "low_opponent_implied_total" in result["favorable_context"]
     assert "low_game_total" in result["favorable_context"]
     assert "turnover" in " ".join(result["limitations"]).lower()

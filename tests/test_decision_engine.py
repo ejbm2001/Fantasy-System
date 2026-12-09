@@ -2,7 +2,6 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app.services.market_environment import GameMarketEvidence
 from app.services.decision_engine import (
     MODEL_VERSION,
     PlayerProjection,
@@ -10,6 +9,7 @@ from app.services.decision_engine import (
     compare_start_sit,
     evaluate_dst_market_candidate,
 )
+from app.services.market_environment import GameMarketEvidence
 
 NOW = datetime(2026, 12, 7, 15, 0, tzinfo=UTC)
 

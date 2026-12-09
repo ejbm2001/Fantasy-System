@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
 
@@ -31,11 +31,12 @@ def preview_weekly_results_refresh(
     if not owner_id:
         raise ValueError("owner_id is required")
 
+    retrieval_timestamp = retrieved_at or datetime.now(UTC)
     results = fetch_weekly_player_results(
         season,
         week,
         season_type=season_type,
-        retrieved_at=retrieved_at,
+        retrieved_at=retrieval_timestamp,
         client=client,
     )
     reconciliation = preview_weekly_result_reconciliation(
@@ -46,11 +47,6 @@ def preview_weekly_results_refresh(
         week=week,
         season_type=season_type,
     )
-    retrieval_time = (
-        results[0].retrieved_at.isoformat()
-        if results
-        else (retrieved_at.isoformat() if retrieved_at else None)
-    )
 
     return {
         "status": "preview_only",
@@ -59,7 +55,7 @@ def preview_weekly_results_refresh(
         "week": week,
         "season_type": season_type.upper(),
         "source": "nflverse:stats_player_week",
-        "retrieved_at": retrieval_time,
+        "retrieved_at": retrieval_timestamp.isoformat(),
         "feed_row_count": len(results),
         "reconciliation": reconciliation,
         "scoring_performed": False,

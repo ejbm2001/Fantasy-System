@@ -176,6 +176,9 @@ def evaluate_game_market_context(
             "Sportsbook lines are market context, not guaranteed outcomes or fantasy points.",
             "Implied team totals are derived from the supplied game total and spread.",
             "Thresholds are transparent heuristics and have not been calibrated.",
-            "This context cannot override verified weather, injuries, usage, matchup or league rules.",
+            (
+                "This context cannot override verified weather, injuries, usage, matchup "
+                "or league rules."
+            ),
         ],
     }

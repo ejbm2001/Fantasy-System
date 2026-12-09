@@ -371,7 +371,6 @@ def test_primary_decision_engine_exposes_kicker_pre_finalization_gate():
     assert "weather" in result["evidence_provenance"]
 
 
-
 def test_low_market_implied_team_total_is_integrated_as_kicker_risk():
     low_total = GameMarketEvidence(
         game_id="synthetic-game-low-total",

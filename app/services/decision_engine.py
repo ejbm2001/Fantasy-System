@@ -300,7 +300,6 @@ def evaluate_waiver_candidate(
     return optimize_waiver_move(session, validated, pool=pool, now=now)
 
 
-
 def evaluate_and_record_waiver_candidate(
     session: Session,
     decision: WaiverOptimizationInput | dict,

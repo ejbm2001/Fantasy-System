@@ -11,6 +11,7 @@ from math import erf, isfinite, sqrt
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.services.kicker_gate import KickerGateInput, evaluate_kicker_gate
+from app.services.market_environment import GameMarketEvidence, evaluate_game_market_context
 from app.services.scenario_engine import ScenarioDecisionInput, analyze_scenarios
 
 MODEL_VERSION = "dna-start-sit-normal-v1"
@@ -243,3 +244,25 @@ def evaluate_kicker_candidate(
     """Route mandatory kicker pre-finalization checks through the primary engine."""
     validated = KickerGateInput.model_validate(decision)
     return evaluate_kicker_gate(validated, now=now)
+
+
+def evaluate_dst_market_candidate(
+    market: GameMarketEvidence | dict,
+    *,
+    team: str,
+    opponent_team: str,
+    now: datetime | None = None,
+) -> dict:
+    """Route sourced Vegas context for a D/ST candidate through the primary engine.
+
+    This is a market-context input only, not a complete D/ST ranking or projection.
+    Defensive pressure, turnover creation, injuries, personnel and matchup evidence
+    must be evaluated by their own verified gates before a final recommendation.
+    """
+    return evaluate_game_market_context(
+        market,
+        team=team,
+        opponent_team=opponent_team,
+        position_group="DST",
+        now=now,
+    )

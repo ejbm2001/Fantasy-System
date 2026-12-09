@@ -328,3 +328,79 @@ def test_waiver_outcome_rejects_racing_changed_evidence(session, monkeypatch):
             session,
             **{**outcome_kwargs, "add_actual_points": 99.0},
         )
+
+
+def test_waiver_report_calibrates_recorded_probability_against_paired_actual(session):
+    decision = record_waiver_decision(
+        session,
+        **decision_kwargs(
+            evidence_snapshot={
+                "optimizer_result": {
+                    "probability_add_outscores_drop_short_term": 0.6,
+                    "probability_add_outscores_drop_over_horizon": 0.7,
+                }
+            }
+        ),
+    )
+    record_waiver_outcome(
+        session,
+        decision_id=decision.id,
+        acquisition_status="acquired",
+        acquisition_source="provider",
+        acquisition_record_id="claim-calibration",
+        horizon_weeks=2,
+        add_actual_points=30,
+        drop_actual_points=20,
+        add_actual_source="official-stats",
+        drop_actual_source="official-stats",
+        add_source_record_id="add-two-week",
+        drop_source_record_id="drop-two-week",
+        retrieved_at=datetime(2026, 12, 20, 12, tzinfo=UTC),
+        scored_at=datetime(2026, 12, 20, 12, 5, tzinfo=UTC),
+    )
+
+    report = waiver_accuracy_report(
+        session,
+        owner_id="tenant-a",
+        season=2026,
+        league_id="league-a",
+        horizon_weeks=2,
+    )
+
+    assert report["calibration_sample_size"] == 1
+    assert report["mean_predicted_add_win_probability"] == pytest.approx(0.6)
+    assert report["observed_add_win_rate"] == 1.0
+    assert report["brier_score"] == pytest.approx(0.16)
+
+
+def test_waiver_report_excludes_missing_or_invalid_calibration_probabilities(session):
+    decision = record_waiver_decision(
+        session,
+        **decision_kwargs(
+            evidence_snapshot={"optimizer_result": {"probability_add_outscores_drop_short_term": 1.5}}
+        ),
+    )
+    record_waiver_outcome(
+        session,
+        decision_id=decision.id,
+        acquisition_status="acquired",
+        acquisition_source="provider",
+        acquisition_record_id="claim-invalid-probability",
+        horizon_weeks=2,
+        add_actual_points=10,
+        drop_actual_points=12,
+        add_actual_source="official-stats",
+        drop_actual_source="official-stats",
+        add_source_record_id="add-invalid",
+        drop_source_record_id="drop-invalid",
+        retrieved_at=datetime(2026, 12, 20, 12, tzinfo=UTC),
+        scored_at=datetime(2026, 12, 20, 12, 5, tzinfo=UTC),
+    )
+
+    report = waiver_accuracy_report(
+        session, owner_id="tenant-a", season=2026, horizon_weeks=2
+    )
+
+    assert report["scored_outcomes"] == 1
+    assert report["calibration_sample_size"] == 0
+    assert report["brier_score"] is None

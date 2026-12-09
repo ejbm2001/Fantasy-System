@@ -348,3 +348,54 @@ def test_spearman_uses_average_ranks_for_ties():
     assert _spearman([1.0, 1.0, 3.0], [20.0, 20.0, 5.0]) == pytest.approx(1.0)
     assert _spearman([1.0, 2.0, 3.0], [5.0, 10.0, 20.0]) == pytest.approx(-1.0)
     assert _spearman([1.0, 1.0], [10.0, 5.0]) is None
+
+
+def test_end_to_end_projection_lifecycle_capture_score_and_report(session):
+    """Exercise the full offline forecast -> final result -> accuracy proof path."""
+    add_crosswalk(session)
+    prediction = add_prediction(session, "tenant-a", "lifecycle-projection")
+    original_digest = prediction.prediction_digest
+
+    scored = score_finalized_player_week(
+        session,
+        [player_result(points=21.0)],
+        owner_id="tenant-a",
+        confirmed_final=True,
+        scored_at=datetime(2026, 12, 10, 12, 1, tzinfo=UTC),
+    )
+
+    report = projection_accuracy_report(
+        session,
+        owner_id="tenant-a",
+        season=2026,
+        week=14,
+        league_id="league-1",
+    )
+
+    assert scored == 1
+    assert report["count"] == 1
+    assert report["mae"] == pytest.approx(3.5)
+    assert report["rmse"] == pytest.approx(3.5)
+    assert prediction.prediction_digest == original_digest
+    assert prediction.predicted_value == 17.5
+
+    outcome = (
+        session.query(PredictionOutcomeRow)
+        .filter(PredictionOutcomeRow.prediction_id == prediction.id)
+        .one()
+    )
+    assert outcome.actual_value == 21.0
+    assert outcome.actual_source == "nflverse:stats_player_week"
+    assert outcome.source_record_id == "nflverse:2026:14:nflverse-123"
+
+    # A repeated final-feed replay must not create a second outcome or alter the proof.
+    replay_count = score_finalized_player_week(
+        session,
+        [player_result(points=21.0)],
+        owner_id="tenant-a",
+        confirmed_final=True,
+        scored_at=datetime(2026, 12, 10, 12, 2, tzinfo=UTC),
+    )
+    assert replay_count == 0
+    assert session.query(PredictionOutcomeRow).count() == 1
+    assert prediction.prediction_digest == original_digest

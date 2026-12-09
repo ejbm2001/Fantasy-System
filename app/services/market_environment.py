@@ -177,6 +177,10 @@ def evaluate_game_market_context(
             "Implied team totals are derived from the supplied game total and spread.",
             "Thresholds are transparent heuristics and have not been calibrated.",
             (
+                "For D/ST, this market context does not measure defensive pressure, sacks, "
+                "turnover creation, opponent offensive line health, or defensive personnel."
+            ),
+            (
                 "This context cannot override verified weather, injuries, usage, matchup "
                 "or league rules."
             ),

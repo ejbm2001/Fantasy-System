@@ -42,7 +42,7 @@ def add_prediction(\n    session, *, owner="tenant-a", player="canonical-1", pro
     )
     prediction = PredictionRow(
         owner_id=owner,
-        prediction_key="projection-1",
+        prediction_key=f"projection-{player}",
         league_id="league-1",
         season=2026,
         week=14,

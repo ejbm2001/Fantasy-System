@@ -292,6 +292,14 @@ def waiver_accuracy_report(
             "ties": 0,
             "average_points_delta": None,
             "total_points_delta": None,
+            "calibration_sample_size": 0,
+            "mean_predicted_add_win_probability": None,
+            "observed_add_win_rate": None,
+            "brier_score": None,
+            "calibration_note": (
+                "Descriptive only; interpret with sample size and horizon. "
+                "No calibration claim is made from small samples."
+            ),
         }
     outcomes_query = select(WaiverDecisionOutcomeRow).where(
         WaiverDecisionOutcomeRow.decision_id.in_(decision_ids)
@@ -301,12 +309,13 @@ def waiver_accuracy_report(
             WaiverDecisionOutcomeRow.horizon_weeks == horizon_weeks
         )
     outcomes = session.scalars(outcomes_query).all()
+    acquisition_horizon = horizon_weeks if horizon_weeks is not None else 1
     statuses = {
         item.id: item.acquisition_status
         for item in session.scalars(
             select(WaiverDecisionOutcomeRow).where(
                 WaiverDecisionOutcomeRow.decision_id.in_(decision_ids),
-                WaiverDecisionOutcomeRow.horizon_weeks == 1,
+                WaiverDecisionOutcomeRow.horizon_weeks == acquisition_horizon,
             )
         ).all()
     }

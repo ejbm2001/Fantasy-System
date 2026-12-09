@@ -64,7 +64,7 @@ def test_low_opponent_implied_total_is_positive_dst_context_not_a_projection():
 def test_low_team_total_is_a_kicker_risk_signal():
     low_total = market(
         game_total_points=39.5,
-        home_spread=-7.5,
+        home_spread=7.5,
         home_implied_team_total=16.0,
         away_implied_team_total=23.5,
     )

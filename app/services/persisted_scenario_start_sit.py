@@ -7,7 +7,7 @@ records, then loads projections and football evidence from the authorized eviden
 
 from datetime import UTC, datetime, timedelta
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -46,17 +46,18 @@ class PersistedScenarioStartSitInput(BaseModel):
     recommended_kickoff_at: datetime
     alternative_kickoff_at: datetime
 
+    @field_validator("lock_at", "recommended_kickoff_at", "alternative_kickoff_at")
     @classmethod
-    def model_validate(cls, obj, **kwargs):
-        validated = super().model_validate(obj, **kwargs)
-        for field in ("lock_at", "recommended_kickoff_at", "alternative_kickoff_at"):
-            value = getattr(validated, field)
-            if value.tzinfo is None or value.utcoffset() is None:
-                raise ValueError(f"{field} must include a timezone")
-            setattr(validated, field, value.astimezone(UTC))
-        if validated.recommended_player_id == validated.alternative_player_id:
+    def require_aware_timestamps(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("decision timestamps must include a timezone")
+        return value.astimezone(UTC)
+
+    @model_validator(mode="after")
+    def require_distinct_candidates(self):
+        if self.recommended_player_id == self.alternative_player_id:
             raise ValueError("the two candidates must be different players")
-        return validated
+        return self
 
 
 def _profile_scoring_format(configuration: dict) -> ScoringFormat:

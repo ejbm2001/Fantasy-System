@@ -3,6 +3,7 @@
 This validates sourced inputs before ranking. It deliberately does not invent
 weights, projections, turnover probabilities, or a final start/sit recommendation.
 """
+
 from datetime import UTC, datetime, timedelta
 from math import isfinite
 

@@ -367,6 +367,8 @@ def test_waiver_report_calibrates_recorded_probability_against_paired_actual(ses
         horizon_weeks=2,
     )
 
+    assert report["acquired"] == 1
+    assert report["acquisition_rate"] == 1.0
     assert report["calibration_sample_size"] == 1
     assert report["mean_predicted_add_win_probability"] == pytest.approx(0.6)
     assert report["observed_add_win_rate"] == 1.0

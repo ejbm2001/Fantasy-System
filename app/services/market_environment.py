@@ -4,6 +4,7 @@ Market lines are contextual evidence, not fantasy projections or guarantees. Thi
 module never fetches odds and must receive a sourced, timestamped market snapshot.
 Thresholds below are transparent heuristics and are not calibrated coefficients.
 """
+
 from datetime import UTC, datetime, timedelta
 from math import isfinite
 
@@ -59,17 +60,17 @@ class GameMarketEvidence(BaseModel):
     def validate_market_consistency(self):
         if self.home_team == self.away_team:
             raise ValueError("home and away teams must be different")
-        if abs(
-            self.home_implied_team_total
-            + self.away_implied_team_total
-            - self.game_total_points
-        ) > 1.0:
+        if (
+            abs(
+                self.home_implied_team_total + self.away_implied_team_total - self.game_total_points
+            )
+            > 1.0
+        ):
             raise ValueError("implied team totals must reconcile to the game total")
-        if abs(
-            self.home_implied_team_total
-            - self.away_implied_team_total
-            + self.home_spread
-        ) > 2.0:
+        if (
+            abs(self.home_implied_team_total - self.away_implied_team_total + self.home_spread)
+            > 2.0
+        ):
             raise ValueError("implied team totals do not reconcile to the home spread")
         return self
 

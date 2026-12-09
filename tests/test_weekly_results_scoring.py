@@ -61,9 +61,7 @@ def test_scoring_preflight_blocks_correction_conflicts(session, monkeypatch):
     def unexpected_score(*args, **kwargs):
         pytest.fail("scoring must not run when corrections need review")
 
-    monkeypatch.setattr(
-        weekly_results_scoring, "score_finalized_player_week", unexpected_score
-    )
+    monkeypatch.setattr(weekly_results_scoring, "score_finalized_player_week", unexpected_score)
 
     with pytest.raises(ValueError, match="correction"):
         weekly_results_scoring.score_weekly_results_refresh(
@@ -95,9 +93,7 @@ def test_scoring_invokes_finalized_scorer_and_requires_caller_commit(session, mo
         scored.update(owner_id=kwargs["owner_id"], confirmed_final=kwargs["confirmed_final"])
         return 1
 
-    monkeypatch.setattr(
-        weekly_results_scoring, "score_finalized_player_week", fake_score
-    )
+    monkeypatch.setattr(weekly_results_scoring, "score_finalized_player_week", fake_score)
     report = weekly_results_scoring.score_weekly_results_refresh(
         session,
         owner_id="tenant-a",

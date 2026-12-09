@@ -9,11 +9,13 @@ from enum import StrEnum
 from math import erf, isfinite, sqrt
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from sqlalchemy.orm import Session
 
 from app.services.dst_gate import DSTGateInput, evaluate_dst_gate
 from app.services.kicker_gate import KickerGateInput, evaluate_kicker_gate
 from app.services.market_environment import GameMarketEvidence, evaluate_game_market_context
 from app.services.scenario_engine import ScenarioDecisionInput, analyze_scenarios
+from app.services.waiver_availability import WaiverPoolSnapshot
 from app.services.waiver_optimizer import WaiverOptimizationInput, optimize_waiver_move
 
 MODEL_VERSION = "dna-start-sit-normal-v1"
@@ -281,10 +283,12 @@ def evaluate_dst_candidate(
 
 
 def evaluate_waiver_candidate(
+    session: Session,
     decision: WaiverOptimizationInput | dict,
     *,
+    pool: WaiverPoolSnapshot | None,
     now: datetime | None = None,
 ) -> dict:
-    """Route evidence-gated add/drop optimization through the primary engine."""
+    """Route server-verified add/drop optimization through the primary engine."""
     validated = WaiverOptimizationInput.model_validate(decision)
-    return optimize_waiver_move(validated, now=now)
+    return optimize_waiver_move(session, validated, pool=pool, now=now)

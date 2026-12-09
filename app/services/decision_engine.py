@@ -16,7 +16,11 @@ from app.services.kicker_gate import KickerGateInput, evaluate_kicker_gate
 from app.services.market_environment import GameMarketEvidence, evaluate_game_market_context
 from app.services.scenario_engine import ScenarioDecisionInput, analyze_scenarios
 from app.services.waiver_availability import WaiverPoolSnapshot
-from app.services.waiver_optimizer import WaiverOptimizationInput, optimize_waiver_move
+from app.services.waiver_optimizer import (
+    WaiverOptimizationInput,
+    evaluate_and_record_waiver_candidate as capture_waiver_candidate,
+    optimize_waiver_move,
+)
 
 MODEL_VERSION = "dna-start-sit-normal-v1"
 PROJECTION_MAX_AGE = timedelta(hours=6)
@@ -292,3 +296,27 @@ def evaluate_waiver_candidate(
     """Route server-verified add/drop optimization through the primary engine."""
     validated = WaiverOptimizationInput.model_validate(decision)
     return optimize_waiver_move(session, validated, pool=pool, now=now)
+
+
+
+def evaluate_and_record_waiver_candidate(
+    session: Session,
+    decision: WaiverOptimizationInput | dict,
+    *,
+    pool: WaiverPoolSnapshot | None,
+    decision_key: str,
+    roster_snapshot: dict,
+    waiver_deadline_at: datetime,
+    now: datetime | None = None,
+) -> dict:
+    """Route a verified waiver recommendation and its immutable proof capture."""
+    validated = WaiverOptimizationInput.model_validate(decision)
+    return capture_waiver_candidate(
+        session,
+        validated,
+        pool=pool,
+        decision_key=decision_key,
+        roster_snapshot=roster_snapshot,
+        waiver_deadline_at=waiver_deadline_at,
+        now=now,
+    )

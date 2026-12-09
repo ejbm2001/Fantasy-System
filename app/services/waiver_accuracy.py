@@ -313,11 +313,36 @@ def waiver_accuracy_report(
     acquired = sum(value == "acquired" for value in statuses.values())
     not_acquired = sum(value == "not_acquired" for value in statuses.values())
     unknown = sum(value == "unknown" for value in statuses.values())
-    deltas = [
-        row.add_actual_points - row.drop_actual_points
-        for row in outcomes
-        if row.add_actual_points is not None and row.drop_actual_points is not None
-    ]
+    decision_by_id = {item.id: item for item in decisions}
+    deltas = []
+    calibration_pairs = []
+    for row in outcomes:
+        if row.add_actual_points is None or row.drop_actual_points is None:
+            continue
+        delta = row.add_actual_points - row.drop_actual_points
+        deltas.append(delta)
+        decision = decision_by_id.get(row.decision_id)
+        if decision is None:
+            continue
+        optimizer_result = decision.evidence_snapshot.get("optimizer_result", {})
+        probability_key = (
+            "probability_add_outscores_drop_short_term"
+            if row.horizon_weeks == decision.short_term_weeks
+            else "probability_add_outscores_drop_over_horizon"
+        )
+        probability = optimizer_result.get(probability_key)
+        if isinstance(probability, bool) or not isinstance(probability, (int, float)):
+            continue
+        probability = float(probability)
+        if not math.isfinite(probability) or not 0.0 <= probability <= 1.0:
+            continue
+        calibration_pairs.append((probability, 1.0 if delta > 0 else 0.0))
+    brier_score = (
+        sum((probability - outcome) ** 2 for probability, outcome in calibration_pairs)
+        / len(calibration_pairs)
+        if calibration_pairs
+        else None
+    )
     return {
         "owner_id": owner_id,
         "season": season,
@@ -335,4 +360,20 @@ def waiver_accuracy_report(
         "ties": sum(value == 0 for value in deltas),
         "average_points_delta": sum(deltas) / len(deltas) if deltas else None,
         "total_points_delta": sum(deltas) if deltas else None,
+        "calibration_sample_size": len(calibration_pairs),
+        "mean_predicted_add_win_probability": (
+            sum(probability for probability, _ in calibration_pairs) / len(calibration_pairs)
+            if calibration_pairs
+            else None
+        ),
+        "observed_add_win_rate": (
+            sum(outcome for _, outcome in calibration_pairs) / len(calibration_pairs)
+            if calibration_pairs
+            else None
+        ),
+        "brier_score": brier_score,
+        "calibration_note": (
+            "Descriptive only; interpret with sample size and horizon. "
+            "No calibration claim is made from small samples."
+        ),
     }

@@ -5,8 +5,12 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
+from app.db.models import PlayerCrosswalkRow
+from app.db.predictions import PredictionOutcomeRow
 from app.integrations.nflverse_results import WeeklyPlayerResult
 from app.services import weekly_results_scoring
+from app.services.accuracy_reports import projection_accuracy_report
+from app.services.prediction_ledger import record_prediction
 
 
 @pytest.fixture
@@ -108,3 +112,69 @@ def test_scoring_invokes_finalized_scorer_and_requires_caller_commit(session, mo
     assert report["outcomes_created"] == 1
     assert report["scoring_performed"] is True
     assert report["caller_commit_required"] is True
+
+
+def test_full_weekly_refresh_scores_forecast_and_populates_accuracy_ledger(session, monkeypatch):
+    retrieved = datetime(2026, 12, 10, 12, tzinfo=UTC)
+    session.add(
+        PlayerCrosswalkRow(
+            provider="nflverse",
+            provider_player_id="gsis-1",
+            canonical_player_id="canonical-player-1",
+        )
+    )
+    prediction = record_prediction(
+        session,
+        owner_id="tenant-a",
+        prediction_key="week14-rb-projection",
+        league_id="league-1",
+        season=2026,
+        week=14,
+        subject_type="player",
+        subject_id="canonical-player-1",
+        position="RB",
+        prediction_type="projection",
+        scoring_format="ppr",
+        predicted_value=17.5,
+        confidence=0.8,
+        model_version="dna-integration-test",
+        evidence_snapshot={"test_fixture": "verified-final-feed"},
+        issued_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
+        lock_at=datetime(2026, 12, 6, 13, tzinfo=UTC),
+        kickoff_at=datetime(2026, 12, 6, 13, 5, tzinfo=UTC),
+    )
+    session.flush()
+    monkeypatch.setattr(
+        weekly_results_scoring,
+        "fetch_weekly_player_results",
+        lambda *args, **kwargs: [result()],
+    )
+
+    report = weekly_results_scoring.score_weekly_results_refresh(
+        session,
+        owner_id="tenant-a",
+        season=2026,
+        week=14,
+        confirmed_final=True,
+        retrieved_at=retrieved,
+        scored_at=retrieved,
+    )
+
+    outcome = session.query(PredictionOutcomeRow).filter_by(prediction_id=prediction.id).one()
+    accuracy = projection_accuracy_report(
+        session,
+        owner_id="tenant-a",
+        season=2026,
+        week=14,
+        league_id="league-1",
+    )
+
+    assert report["status"] == "scored_pending_caller_commit"
+    assert report["reconciliation"]["counts"]["ready_to_score"] == 1
+    assert report["outcomes_created"] == 1
+    assert outcome.actual_value == 21.0
+    assert outcome.actual_source == "nflverse:stats_player_week"
+    assert outcome.source_record_id == "nflverse:2026:REG:14:gsis-1"
+    assert outcome.retrieved_at == retrieved
+    assert accuracy["count"] == 1
+    assert accuracy["mae"] == pytest.approx(3.5)

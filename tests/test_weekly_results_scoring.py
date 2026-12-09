@@ -109,7 +109,7 @@ def test_scoring_invokes_finalized_scorer_and_requires_caller_commit(session, mo
 
     assert scored == {"owner_id": "tenant-a", "confirmed_final": True}
     assert report["status"] == "scored_pending_caller_commit"
-    assert report["outcomes_created"] == 1
+    assert report["outcomes_created"] == 2
     assert report["scoring_performed"] is True
     assert report["caller_commit_required"] is True
 

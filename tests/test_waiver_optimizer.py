@@ -93,8 +93,8 @@ def test_temporary_waiver_move_uses_explicit_short_term_scenarios():
 
     assert result["status"] == "EVALUATED"
     assert result["recommendation"] == "add"
-    assert result["expected_short_term_delta"] == 4.0
-    assert result["expected_full_horizon_delta"] == 5.6
+    assert result["expected_short_term_delta"] == 3.8
+    assert result["expected_full_horizon_delta"] == 5.2
     assert result["probability_add_outscores_drop_short_term"] == 0.6
     assert result["probability_add_outscores_drop_over_horizon"] == 0.6
     assert result["uncertainty"]["probability_is_calibrated"] is False

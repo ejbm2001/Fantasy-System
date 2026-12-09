@@ -32,7 +32,7 @@ def result(player_id="gsis-1", points=21.0, week=14):
     )
 
 
-def add_prediction(session, *, owner="tenant-a", player="canonical-1", scored=False):
+def add_prediction(\n    session, *, owner="tenant-a", player="canonical-1", provider_player="gsis-1", scored=False\n):
     session.add(
         PlayerCrosswalkRow(
             provider="nflverse",
@@ -80,7 +80,7 @@ def add_prediction(session, *, owner="tenant-a", player="canonical-1", scored=Fa
 
 def test_preview_classifies_unscored_same_and_corrected_rows_without_writes(session):
     pending = add_prediction(session)
-    scored = add_prediction(session, owner="tenant-a", player="canonical-2", scored=True)
+    scored = add_prediction(\n        session, owner="tenant-a", player="canonical-2", provider_player="gsis-2", scored=True\n    )
     # Give the second canonical player its own provider identity.
     session.add(
         PlayerCrosswalkRow(

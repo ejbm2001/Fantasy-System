@@ -379,7 +379,11 @@ def test_waiver_report_excludes_missing_or_invalid_calibration_probabilities(ses
     decision = record_waiver_decision(
         session,
         **decision_kwargs(
-            evidence_snapshot={"optimizer_result": {"probability_add_outscores_drop_short_term": 1.5}}
+            evidence_snapshot={
+                "optimizer_result": {
+                    "probability_add_outscores_drop_short_term": 1.5
+                }
+            },
         ),
     )
     record_waiver_outcome(

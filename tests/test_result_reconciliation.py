@@ -161,9 +161,7 @@ def test_conflicting_result_in_one_league_blocks_owner_batch_without_crossing_te
     pending = add_prediction(session, league_id="league-2")
     other_owner = add_prediction(session, owner="tenant-b", league_id="other-owner-league")
     existing_outcome = session.scalar(
-        select(PredictionOutcomeRow).where(
-            PredictionOutcomeRow.prediction_id == scored.id
-        )
+        select(PredictionOutcomeRow).where(PredictionOutcomeRow.prediction_id == scored.id)
     )
     existing_outcome.actual_value = 18.0
     session.flush()
@@ -176,9 +174,10 @@ def test_conflicting_result_in_one_league_blocks_owner_batch_without_crossing_te
     assert set(preview["items"][0]["prediction_ids"]) == {scored.id, pending.id}
     assert other_owner.id not in preview["items"][0]["prediction_ids"]
     assert existing_outcome.actual_value == 18.0
-    assert session.scalar(
-        select(PredictionOutcomeRow).where(
-            PredictionOutcomeRow.prediction_id == other_owner.id
+    assert (
+        session.scalar(
+            select(PredictionOutcomeRow).where(PredictionOutcomeRow.prediction_id == other_owner.id)
         )
-    ) is None
+        is None
+    )
     assert preview["writes_performed"] == 0

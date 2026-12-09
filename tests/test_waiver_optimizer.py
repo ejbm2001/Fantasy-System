@@ -13,6 +13,7 @@ from app.services.waiver_optimizer import (
     WaiverOptimizationInput,
     WaiverPlayerContext,
     WaiverScenario,
+    evaluate_and_record_waiver_candidate,
     optimize_waiver_move,
 )
 
@@ -300,3 +301,82 @@ def test_primary_decision_engine_routes_waiver_optimizer(session):
 
     assert result["model_version"] == "dna-waiver-scenario-1"
     assert result["status"] == "EVALUATED"
+
+
+
+def test_evaluated_waiver_candidate_is_captured_in_immutable_prediction_ledger(session):
+    result = evaluate_and_record_waiver_candidate(
+        session,
+        decision(),
+        pool=make_pool(),
+        decision_key="tenant-a-league-a-week-14-player-add-player-drop",
+        roster_snapshot={
+            "provider": "yahoo",
+            "league_id": "league-a",
+            "rostered_player_ids": ["player-drop"],
+            "available_player_ids": ["player-add", "player-other"],
+        },
+        waiver_deadline_at=NOW + timedelta(days=1),
+        now=NOW,
+    )
+
+    assert result["status"] == "EVALUATED"
+    assert result["ledger_capture"]["status"] == "recorded"
+    from app.db.predictions import WaiverDecisionRow
+
+    stored = session.get(WaiverDecisionRow, result["ledger_capture"]["decision_id"])
+    assert stored is not None
+    assert stored.owner_id == "tenant-a"
+    assert stored.league_id == "league-a"
+    assert stored.add_player_id == "player-add"
+    assert stored.drop_player_id == "player-drop"
+    assert stored.add_projected_points == pytest.approx(12.0)
+    assert stored.drop_projected_points == pytest.approx(8.8)
+    assert stored.evidence_snapshot["optimizer_result"]["expected_full_horizon_delta"] == 5.2
+    assert stored.evidence_snapshot["decision_input"]["scenarios"][0]["probability"] == 0.6
+
+
+def test_blocked_waiver_candidate_is_not_recorded_as_recommendation(session):
+    item = decision(
+        add_player=player(
+            "player-add",
+            "RB",
+            evidence=[
+                WaiverEvidence(
+                    category=category,
+                    source=f"synthetic-{category}",
+                    source_record_id=f"player-add-{category}-1",
+                    retrieved_at=NOW - timedelta(minutes=30),
+                    state="verified",
+                    confidence=0.4 if category == "injury" else 0.9,
+                )
+                for category in (
+                    "team_assignment",
+                    "transaction",
+                    "injury",
+                    "depth_chart",
+                    "player_usage",
+                    "opponent_defense",
+                    "schedule",
+                )
+            ],
+        )
+    )
+    result = evaluate_and_record_waiver_candidate(
+        session,
+        item,
+        pool=make_pool(),
+        decision_key="blocked-waiver-candidate",
+        roster_snapshot={"rostered_player_ids": ["player-drop"]},
+        waiver_deadline_at=NOW + timedelta(days=1),
+        now=NOW,
+    )
+
+    assert result["status"] == "BLOCK"
+    assert result["ledger_capture"] == {
+        "status": "not_recorded",
+        "reason": "evaluation_blocked",
+    }
+    from app.db.predictions import WaiverDecisionRow
+
+    assert session.query(WaiverDecisionRow).count() == 0

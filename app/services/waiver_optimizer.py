@@ -171,8 +171,7 @@ class WaiverOptimizationInput(BaseModel):
             raise ValueError("add and drop projection horizons must match")
         horizon = len(self.scenarios[0].add_weekly_points)
         if any(
-            len(item.add_weekly_points) != horizon
-            or len(item.drop_weekly_points) != horizon
+            len(item.add_weekly_points) != horizon or len(item.drop_weekly_points) != horizon
             for item in self.scenarios
         ):
             raise ValueError("all scenarios must use the same weekly horizon")
@@ -262,9 +261,9 @@ def optimize_waiver_move(
         delta = add_total - drop_total
         if delta > 0:
             positive_probability += scenario.probability
-        short_delta = sum(
-            scenario.add_weekly_points[:short_weeks]
-        ) - sum(scenario.drop_weekly_points[:short_weeks])
+        short_delta = sum(scenario.add_weekly_points[:short_weeks]) - sum(
+            scenario.drop_weekly_points[:short_weeks]
+        )
         if short_delta > 0:
             short_term_positive_probability += scenario.probability
         scenario_results.append(
@@ -284,8 +283,7 @@ def optimize_waiver_move(
     )
     if confidence < WAIVER_MIN_CONFIDENCE:
         blockers.append(
-            "one or more required evidence sources are below the minimum "
-            "confidence threshold"
+            "one or more required evidence sources are below the minimum confidence threshold"
         )
 
     if blockers:

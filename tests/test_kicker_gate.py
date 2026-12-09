@@ -3,7 +3,6 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from app.services.decision_engine import evaluate_kicker_candidate
-from app.services.market_environment import GameMarketEvidence
 from app.services.kicker_gate import (
     KickerAvailabilityEvidence,
     KickerGateInput,
@@ -12,6 +11,7 @@ from app.services.kicker_gate import (
     OpponentKickerDefenseEvidence,
     evaluate_kicker_gate,
 )
+from app.services.market_environment import GameMarketEvidence
 
 NOW = datetime(2026, 12, 8, 14, 0, tzinfo=UTC)
 LOCK = NOW + timedelta(hours=2)

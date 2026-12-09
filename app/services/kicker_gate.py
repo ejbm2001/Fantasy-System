@@ -5,6 +5,8 @@ from math import isfinite
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.services.market_environment import GameMarketEvidence, evaluate_game_market_context
+
 WEATHER_MAX_AGE = timedelta(hours=2)
 KICKER_STATUS_MAX_AGE = timedelta(hours=2)
 OFFENSIVE_PERSONNEL_MAX_AGE = timedelta(hours=4)
@@ -155,6 +157,7 @@ class KickerGateInput(BaseModel):
     kicker_availability: KickerAvailabilityEvidence
     offensive_personnel: OffensivePersonnelEvidence
     opponent_defense: OpponentKickerDefenseEvidence
+    market_evidence: GameMarketEvidence
 
     @field_validator("team", "opponent_team")
     @classmethod
@@ -178,6 +181,13 @@ class KickerGateInput(BaseModel):
             raise ValueError("offensive personnel evidence must match the kicker's team")
         if self.opponent_defense.opponent_team != self.opponent_team:
             raise ValueError("opponent defense evidence must match the kicker's opponent")
+        if self.market_evidence.kickoff_at != self.kickoff_at:
+            raise ValueError("sportsbook market evidence must match the kicker's exact kickoff")
+        if {self.team, self.opponent_team} != {
+            self.market_evidence.home_team,
+            self.market_evidence.away_team,
+        }:
+            raise ValueError("sportsbook market evidence must match the kicker's exact game")
         if self.lineup_lock_at > self.kickoff_at:
             raise ValueError("lineup lock must be no later than kickoff")
         return self
@@ -234,6 +244,17 @@ def evaluate_kicker_gate(
         )
         if reason:
             blockers.append(reason)
+
+    market_context = evaluate_game_market_context(
+        decision.market_evidence,
+        team=decision.team,
+        opponent_team=decision.opponent_team,
+        position_group="K",
+        now=checked_at,
+    )
+    for signal in market_context["unfavorable_context"]:
+        warnings.append(f"sportsbook market context: {signal}")
+        risk_flags.append(f"market_{signal}")
 
     kicker = decision.kicker_availability
     if kicker.status == "out" or kicker.game_designation == "out":
@@ -304,6 +325,7 @@ def evaluate_kicker_gate(
         kicker.confidence,
         personnel.confidence,
         defense.confidence,
+        decision.market_evidence.confidence,
     )
     if confidence < 0.60:
         warnings.append("one or more kicker evidence sources have low confidence")
@@ -352,6 +374,7 @@ def evaluate_kicker_gate(
             "red_zone_td_rate_allowed": defense.red_zone_td_rate_allowed,
             "field_goal_attempts_allowed_per_game": defense.field_goal_attempts_allowed_per_game,
         },
+        "market_context": market_context,
         "evidence_confidence": round(confidence, 4),
         "evidence_provenance": {
             "weather": {
@@ -373,6 +396,11 @@ def evaluate_kicker_gate(
                 "source": defense.source,
                 "source_record_id": defense.source_record_id,
                 "retrieved_at": defense.retrieved_at.isoformat(),
+            },
+            "sportsbook_market": {
+                "sportsbook": decision.market_evidence.sportsbook,
+                "source_record_id": decision.market_evidence.source_record_id,
+                "retrieved_at": decision.market_evidence.retrieved_at.isoformat(),
             },
         },
         "blockers": blockers,

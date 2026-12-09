@@ -8,7 +8,15 @@ from math import isfinite
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-WAIVER_EVIDENCE_MAX_AGE = timedelta(hours=6)
+WAIVER_EVIDENCE_MAX_AGE = {
+    "team_assignment": timedelta(hours=24),
+    "transaction": timedelta(hours=6),
+    "injury": timedelta(hours=4),
+    "depth_chart": timedelta(hours=12),
+    "player_usage": timedelta(hours=24),
+    "opponent_defense": timedelta(hours=24),
+    "schedule": timedelta(days=7),
+}
 WAIVER_MIN_CONFIDENCE = 0.60
 REQUIRED_EVIDENCE = {
     "team_assignment",
@@ -88,6 +96,17 @@ class WaiverPlayerContext(BaseModel):
         categories = [item.category for item in self.evidence]
         if len(categories) != len(set(categories)):
             raise ValueError("player evidence categories must be unique")
+        if not any(
+            value is not None
+            for value in (
+                self.snap_share,
+                self.route_participation,
+                self.target_share,
+                self.carry_share,
+                self.red_zone_opportunities_per_game,
+            )
+        ):
+            raise ValueError("at least one sourced player usage metric is required")
         return self
 
 
@@ -174,7 +193,8 @@ def _validate_player_evidence(player: WaiverPlayerContext, now: datetime) -> lis
         if record.state != "verified":
             issues.append(f"{player.player_id}: {category} evidence is {record.state}")
         age = now - record.retrieved_at
-        if age < timedelta(0) or age > WAIVER_EVIDENCE_MAX_AGE:
+        maximum_age = WAIVER_EVIDENCE_MAX_AGE.get(category, timedelta(hours=6))
+        if age < timedelta(0) or age > maximum_age:
             issues.append(f"{player.player_id}: {category} evidence is stale or future-dated")
     return issues
 
@@ -222,12 +242,18 @@ def optimize_waiver_move(
 
     scenario_results = []
     positive_probability = 0.0
+    short_term_positive_probability = 0.0
     for scenario in item.scenarios:
         add_total = sum(scenario.add_weekly_points)
         drop_total = sum(scenario.drop_weekly_points)
         delta = add_total - drop_total
         if delta > 0:
             positive_probability += scenario.probability
+        short_delta = sum(
+            scenario.add_weekly_points[:short_weeks]
+        ) - sum(scenario.drop_weekly_points[:short_weeks])
+        if short_delta > 0:
+            short_term_positive_probability += scenario.probability
         scenario_results.append(
             {
                 "scenario": scenario.name,
@@ -273,6 +299,7 @@ def optimize_waiver_move(
         "expected_short_term_delta": round(short_term_delta, 4),
         "expected_full_horizon_delta": round(full_horizon_delta, 4),
         "expected_tail_delta": round(tail_delta, 4),
+        "probability_add_outscores_drop_short_term": round(short_term_positive_probability, 6),
         "probability_add_outscores_drop_over_horizon": round(positive_probability, 6),
         "scenario_results": scenario_results,
         "evidence_confidence_floor": round(confidence, 4),

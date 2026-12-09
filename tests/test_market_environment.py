@@ -97,12 +97,18 @@ def test_market_context_rejects_wrong_game_and_stale_or_future_lines():
     with pytest.raises(ValueError, match="stale or future-dated"):
         evaluate_game_market_context(
             market(retrieved_at=NOW - timedelta(hours=7)),
-            team="BUF", opponent_team="KC", position_group="K", now=NOW
+            team="BUF",
+            opponent_team="KC",
+            position_group="K",
+            now=NOW,
         )
     with pytest.raises(ValueError, match="stale or future-dated"):
         evaluate_game_market_context(
             market(retrieved_at=NOW + timedelta(minutes=1)),
-            team="BUF", opponent_team="KC", position_group="K", now=NOW
+            team="BUF",
+            opponent_team="KC",
+            position_group="K",
+            now=NOW,
         )
 
 

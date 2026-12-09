@@ -6,9 +6,9 @@ from sqlalchemy.orm import Session
 
 from app.db.base import Base
 from app.db.models import LeagueProfileRow, LeagueRosterPlayerRow
-from app.services.decision_engine import evaluate_waiver_candidate
 from app.services.decision_engine import (
     evaluate_and_record_waiver_candidate as route_and_capture_waiver,
+    evaluate_waiver_candidate,
 )
 from app.services.waiver_availability import WaiverPoolSnapshot
 from app.services.waiver_optimizer import (

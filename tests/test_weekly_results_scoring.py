@@ -51,6 +51,32 @@ def test_scoring_requires_explicit_confirmation_before_fetch(session, monkeypatc
         )
 
 
+def test_scoring_blocks_empty_finalized_feed(session, monkeypatch):
+    monkeypatch.setattr(
+        weekly_results_scoring,
+        "fetch_weekly_player_results",
+        lambda *args, **kwargs: [],
+    )
+
+    def unexpected_preview(*args, **kwargs):
+        pytest.fail("empty feed must be rejected before reconciliation")
+
+    monkeypatch.setattr(
+        weekly_results_scoring,
+        "preview_weekly_result_reconciliation",
+        unexpected_preview,
+    )
+
+    with pytest.raises(ValueError, match="feed returned no rows"):
+        weekly_results_scoring.score_weekly_results_refresh(
+            session,
+            owner_id="tenant-a",
+            season=2026,
+            week=14,
+            confirmed_final=True,
+        )
+
+
 def test_scoring_preflight_blocks_correction_conflicts(session, monkeypatch):
     monkeypatch.setattr(
         weekly_results_scoring,

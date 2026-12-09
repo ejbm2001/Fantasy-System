@@ -11,6 +11,7 @@ from app.integrations.nflverse_results import WeeklyPlayerResult
 from app.services import weekly_results_scoring
 from app.services.accuracy_reports import projection_accuracy_report
 from app.services.prediction_ledger import record_prediction
+from app.services.results_scoring import score_finalized_player_week
 
 
 @pytest.fixture
@@ -239,3 +240,30 @@ def test_full_weekly_refresh_scores_forecast_and_populates_accuracy_ledger(sessi
     assert second_league_accuracy["count"] == 1
     assert second_league_accuracy["mae"] == pytest.approx(3.0)
     assert accuracy["mae"] == pytest.approx(3.5)
+
+    # Exact retries are idempotent across both leagues for this owner.
+    assert (
+        score_finalized_player_week(
+            session,
+            [result()],
+            owner_id="tenant-a",
+            confirmed_final=True,
+            scored_at=retrieved,
+        )
+        == 0
+    )
+
+    # A changed finalized value cannot rewrite either immutable outcome.
+    with pytest.raises(ValueError, match="immutable prediction outcome"):
+        score_finalized_player_week(
+            session,
+            [result(points=22.0)],
+            owner_id="tenant-a",
+            confirmed_final=True,
+            scored_at=retrieved,
+        )
+
+    session.refresh(outcome)
+    session.refresh(second_league_outcome)
+    assert outcome.actual_value == 21.0
+    assert second_league_outcome.actual_value == 21.0

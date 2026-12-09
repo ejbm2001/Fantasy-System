@@ -245,14 +245,18 @@ def evaluate_kicker_gate(
         if reason:
             blockers.append(reason)
 
-    market_context = evaluate_game_market_context(
-        decision.market_evidence,
-        team=decision.team,
-        opponent_team=decision.opponent_team,
-        position_group="K",
-        now=checked_at,
-    )
-    for signal in market_context["unfavorable_context"]:
+    try:
+        market_context = evaluate_game_market_context(
+            decision.market_evidence,
+            team=decision.team,
+            opponent_team=decision.opponent_team,
+            position_group="K",
+            now=checked_at,
+        )
+    except ValueError as exc:
+        blockers.append(str(exc))
+        market_context = {"status": "unavailable", "blockers": [str(exc)]}
+    for signal in market_context.get("unfavorable_context", []):
         warnings.append(f"sportsbook market context: {signal}")
         risk_flags.append(f"market_{signal}")
 

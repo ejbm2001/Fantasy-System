@@ -190,7 +190,10 @@ def _fresh(record: _Evidence, now: datetime, maximum_age: timedelta, label: str)
 
 def evaluate_dst_gate(decision: DSTGateInput | dict, *, now: datetime | None = None) -> dict:
     """Return BLOCK, CAUTION or PASS; PASS means eligible for ranking only."""
-    item = DSTGateInput.model_validate(decision)
+    # Pydantic does not revalidate existing model instances by default. Round-trip
+    # instances through plain data so nested evidence models are revalidated too.
+    payload = decision.model_dump(mode="python") if isinstance(decision, DSTGateInput) else decision
+    item = DSTGateInput.model_validate(payload)
     checked_at = now or datetime.now(UTC)
     if checked_at.tzinfo is None or checked_at.utcoffset() is None:
         raise ValueError("now must include a timezone")

@@ -139,6 +139,7 @@ def test_scoring_invokes_finalized_scorer_and_requires_caller_commit(session, mo
     assert report["outcomes_created"] == 1
     assert report["scoring_performed"] is True
     assert report["caller_commit_required"] is True
+    assert report["retrieved_at"] == retrieved.isoformat()
 
 
 def test_full_weekly_refresh_scores_forecast_and_populates_accuracy_ledger(session, monkeypatch):

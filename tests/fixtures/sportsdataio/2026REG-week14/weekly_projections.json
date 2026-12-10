@@ -1,0 +1,9 @@
+[
+  {
+    "PlayerID": 123,
+    "DeclaredInactive": true,
+    "FantasyPoints": 15.2,
+    "ScoringFormat": "ppr",
+    "StandardDeviation": 5.0
+  }
+]

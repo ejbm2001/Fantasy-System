@@ -259,3 +259,86 @@ def test_league_profile_cannot_be_rebound_to_different_provider_account(session)
     )
     assert stored.id == original.id
     assert stored.provider_user_id == "yahoo-account-a"
+
+
+def test_evidence_ingestion_is_idempotent_for_same_provider_record(session):
+    first = EvidenceRecord(
+        entity_type="player",
+        entity_id="nfl:123",
+        category=EvidenceCategory.INJURY,
+        value="questionable",
+        provider="feed-a",
+        provider_record_id="p-123",
+        state=EvidenceState.VERIFIED,
+        retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
+        payload_sha256="a" * 64,
+    )
+    refreshed = first.model_copy(update={"retrieved_at": datetime(2026, 12, 1, 13, tzinfo=UTC)})
+
+    original = store_evidence(session, first)
+    replay = store_evidence(session, refreshed)
+
+    assert replay.id == original.id
+    assert session.scalar(select(func.count()).select_from(EvidenceRow)) == 1
+    assert replay.retrieved_at == first.retrieved_at
+
+
+def test_evidence_ingestion_rejects_changed_content_for_same_provider_record(session):
+    first = EvidenceRecord(
+        entity_type="player",
+        entity_id="nfl:123",
+        category=EvidenceCategory.INJURY,
+        value="questionable",
+        provider="feed-a",
+        provider_record_id="p-123",
+        state=EvidenceState.VERIFIED,
+        retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
+        payload_sha256="a" * 64,
+    )
+    store_evidence(session, first)
+
+    with pytest.raises(ValueError, match="different content"):
+        store_evidence(session, first.model_copy(update={"value": "out"}))
+
+
+def test_crosswalk_recovers_identical_concurrent_insert(session, monkeypatch):
+    first = store_crosswalk(
+        session, provider="yahoo", provider_player_id="race-7", canonical_player_id="nfl:7"
+    )
+    original_scalar = session.scalar
+    hide_first_lookup = True
+
+    def scalar(statement, *args, **kwargs):
+        nonlocal hide_first_lookup
+        if hide_first_lookup:
+            hide_first_lookup = False
+            return None
+        return original_scalar(statement, *args, **kwargs)
+
+    monkeypatch.setattr(session, "scalar", scalar)
+    replay = store_crosswalk(
+        session, provider="yahoo", provider_player_id="race-7", canonical_player_id="nfl:7"
+    )
+
+    assert replay.id == first.id
+
+
+def test_crosswalk_rejects_racing_identity_collision(session, monkeypatch):
+    store_crosswalk(
+        session, provider="yahoo", provider_player_id="race-8", canonical_player_id="nfl:8"
+    )
+    original_scalar = session.scalar
+    hide_first_lookup = True
+
+    def scalar(statement, *args, **kwargs):
+        nonlocal hide_first_lookup
+        if hide_first_lookup:
+            hide_first_lookup = False
+            return None
+        return original_scalar(statement, *args, **kwargs)
+
+    monkeypatch.setattr(session, "scalar", scalar)
+    with pytest.raises(ValueError, match="identity collision"):
+        store_crosswalk(
+            session, provider="yahoo", provider_player_id="race-8", canonical_player_id="nfl:9"
+        )

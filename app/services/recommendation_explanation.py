@@ -22,13 +22,25 @@ TYPE_REQUIRED = {
     "trade": {"roster_fit", "trade_value", "short_long_term_outlook"},
     "ranking": {"positional_competition", "role_stability"},
     "defense": {"pass_rush_matchup", "run_pass_defense_matchup"},
-    "kicker": {"kicker_health", "scoring_environment", "special_teams_context"},
+    "kicker": {
+        "kicker_health",
+        "quarterback_availability",
+        "offensive_line_availability",
+        "key_scoring_weapons_availability",
+        "opponent_defensive_context",
+        "scoring_environment",
+        "special_teams_context",
+    },
 }
 FRESHNESS_LIMITS = {
     "weather": timedelta(hours=2),
     "offense_availability": timedelta(minutes=30),
     "defense_availability": timedelta(minutes=30),
     "kicker_health": timedelta(minutes=30),
+    "quarterback_availability": timedelta(minutes=30),
+    "offensive_line_availability": timedelta(minutes=30),
+    "key_scoring_weapons_availability": timedelta(minutes=30),
+    "opponent_defensive_context": timedelta(minutes=30),
     "waiver_candidates": timedelta(minutes=15),
     "waiver_activity": timedelta(minutes=15),
     "league_context": timedelta(days=7),
@@ -53,11 +65,36 @@ def build_recommendation_explanation(
     checked_at = checked_at.astimezone(UTC)
 
     required = set(COMMON_REQUIRED) | TYPE_REQUIRED[explanation.recommendation_type]
-    if explanation.weather_relevant:
+    # Kicker decisions always require stadium weather; callers cannot disable this gate.
+    if explanation.weather_relevant or explanation.recommendation_type.value == "kicker":
         required.add("weather")
 
     covered = {item.category for item in explanation.evidence}
     missing = sorted(required - covered)
+    required_statuses = (
+        {
+            "weather": {"verified", "projected"},
+            "kicker_health": {"verified"},
+            "offense_availability": {"verified"},
+            "defense_availability": {"verified"},
+            "quarterback_availability": {"verified"},
+            "offensive_line_availability": {"verified"},
+            "key_scoring_weapons_availability": {"verified"},
+            "opponent_defensive_context": {"verified", "projected"},
+            "scoring_environment": {"verified", "projected"},
+            "special_teams_context": {"verified", "projected"},
+        }
+        if explanation.recommendation_type.value == "kicker"
+        else {}
+    )
+    unverified_categories = sorted(
+        category
+        for category, allowed_statuses in required_statuses.items()
+        if not any(
+            item.category == category and item.status.value in allowed_statuses
+            for item in explanation.evidence
+        )
+    )
     stale_categories = set()
     for item in explanation.evidence:
         if item.status == "unknown" or item.retrieved_at is None:
@@ -85,7 +122,7 @@ def build_recommendation_explanation(
         item.model_dump(mode="json") for item in explanation.evidence if item.impact == "neutral"
     ]
     statuses = Counter(item.status for item in explanation.evidence)
-    complete = not missing and not stale_categories
+    complete = not missing and not stale_categories and not unverified_categories
 
     return {
         "recommendation_type": explanation.recommendation_type,
@@ -108,6 +145,7 @@ def build_recommendation_explanation(
             "covered_categories": sorted(covered),
             "missing_categories": missing,
             "stale_categories": sorted(stale_categories),
+            "unverified_categories": unverified_categories,
             "waiver_candidates_reviewed": explanation.waiver_candidates_reviewed,
             "waiver_activity_reviewed": explanation.waiver_activity_reviewed,
         },

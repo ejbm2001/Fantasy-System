@@ -4,22 +4,19 @@ An evidence-led fantasy football decision-support platform. The intended product
 
 ## Current engineering status
 
-This repository contains a FastAPI foundation, tenant-scoped league persistence and reads, evidence and conflict primitives, guarded NFL claim ingestion, a fail-closed decision gate, Yahoo-shaped fixture parsing, a read-only Yahoo API client, OAuth state infrastructure, encrypted OAuth token storage, and an initial immutable prediction-proof ledger with nflverse weekly-results ingestion authenticated projection/ranking accuracy reporting, initial paired start/sit counterfactual capture/scoring, initial waiver add/drop decision capture with acquisition and horizon-based outcome reporting, and an exact-ID Yahoo roster parser that resolves through the canonical player crosswalk.
+This repository contains a tested FastAPI foundation, tenant-scoped league persistence, evidence provenance/conflict controls, guarded NFL ingestion services, a fail-closed decision gate, immutable prediction/start-sit/waiver proof records, accuracy reports, Yahoo read-only API clients, Yahoo OAuth authorization-code/PKCE/OIDC identity validation, encrypted token storage and refresh rotation, authenticated league/team discovery and league/roster import endpoints, server-side roster eligibility snapshots, a scenario-weighted decision service, and a mandatory kicker evidence gate.
 
-**This is not a launch-ready fantasy product.** There is no completed Yahoo OAuth authorization flow, no connected Yahoo account, no live league import, no live NFL data provider, no production recommendation engine, no verified end-to-end waiver accuracy history, no production deployment, and no verified end-to-end fantasy accuracy history. Yahoo roster parsing and a tenant-scoped live-read endpoint are implemented on the feature branch. The latest completed CI run exercised 165 tests and migrations successfully on both Python versions but failed the formatting check in app/main.py; the formatting issue was corrected in commit bd4c612. A fresh full CI run for that corrected head has not yet been observed. Parsed eligibility remains unverified until OAuth identity binding, roster persistence, and server-side eligibility verification are implemented.
+**This is not a launch-ready fantasy product.** The latest acceptance branch CI is green, but no Yahoo developer application has completed live authorization, no real Yahoo account has been connected, no real Yahoo league has been imported, and no live NFL provider feed is activated. Yahoo league profiles remain partial until authoritative settings are reconciled. The start/sit API captures a gated decision record but does not yet generate its complete scenario-weighted recommendation from a live projection/evidence pipeline. Waiver capture records a supplied add/drop proposal; it does not yet rank the waiver pool or optimize acquisition probability. No calibrated real-world accuracy history or production deployment is claimed.
 
-See [the current engineering and verification status](docs/roadmap-status.md).
+### Latest verification — exact branch head
 
-## Verified automated checks
+- Acceptance branch: `acceptance/phase-0-audit-2026-12-07`; draft PR #6 remains open and unmerged.
+- Exact verified head: `4ee856144412cb8a9d05794de3c7697ac8ad01ee`.
+- GitHub Actions run [47967173500](https://github.com/ejbm2001/Fantasy-System/actions/runs/47967173500) completed successfully on that exact head: **381 passed, 8 skipped** on both Python 3.11 and 3.12; Ruff lint and formatting passed; dependency audit found no known vulnerabilities; PostgreSQL 16 migrations/immutability passed; backup/restore parity was verified across Alembic version, six proof-table counts and six immutable triggers.
+- The eight skips are expected environment-gated tests; inspect the test output before treating them as irrelevant to a particular test environment.
+- Synthetic football fixtures are test data only. They are not live NFL data and must never be represented as current player/team evidence or as real-world accuracy.
 
-Latest fully successful CI run: [46972663042](https://github.com/ejbm2001/Fantasy-System/actions/runs/46972663042), commit `8acbb20cea2907e6f254578411d970b257744e77`. This includes prediction, ranking, start/sit and waiver proof, but predates the Yahoo roster parser.
-
-- All tests passed on Python 3.11 and 3.12 for the commit above.
-- Alembic migrations upgraded successfully.
-- Ruff lint and formatting passed.
-- Dependency audit passed.
-
-That green run verified prediction, ranking, start/sit and waiver proof code. Yahoo roster parser tests subsequently passed in a run with 156 tests per Python version, but lint/format checks failed and were corrected; the exact latest head still needs a full green CI run. Passing SQLite CI does not prove production database behavior or real-world fantasy accuracy.
+See [the current engineering and verification status](docs/roadmap-status.md), the [pre-Yahoo test readiness plan](docs/pre-yahoo-test-readiness.md), and the [local pre-Yahoo test runbook](docs/pre-yahoo-test-runbook.md).
 
 ## Accuracy proof model
 

@@ -9,7 +9,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.config import Settings
 from app.db.base import Base
-from app.db.models import NFLPlayerRow
+from app.db.models import LeagueRosterPlayerRow, NFLPlayerRow
 from app.db.repositories import store_league_profile
 from app.db.session import get_db_session
 from app.main import app
@@ -141,9 +141,14 @@ def test_yahoo_roster_api_uses_tenant_token_and_canonical_crosswalk(
     assert calls == [("tenant-private-token", "470.l.131831", "8")]
     body = response.json()
     assert body["roster_identity_state"] == "canonical_crosswalk_resolved"
-    assert body["eligibility_state"] == "provider_observed_unverified"
+    assert body["eligibility_state"] == "verified"
     assert body["players"][0]["canonical_player_id"] == "nfl:player:1"
     assert body["players"][0]["eligible_positions"] == ["WR", "W/R/T"]
+    assert body["players"][0]["eligibility_state"] == "verified"
+    roster_row = database_session.query(LeagueRosterPlayerRow).one()
+    assert roster_row.owner_id == "alice"
+    assert roster_row.provider_league_id == "131831"
+    assert roster_row.verification_state == "verified"
 
 
 def test_yahoo_roster_api_requires_authenticated_tenant_connection(

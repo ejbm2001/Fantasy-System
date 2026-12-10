@@ -133,6 +133,43 @@ class LeagueProfileRow(Base):
     )
 
 
+class LeagueRosterPlayerRow(Base):
+    """Tenant- and league-scoped roster membership and provider-observed eligibility."""
+
+    __tablename__ = "league_roster_players"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_id",
+            "provider",
+            "provider_league_id",
+            "season",
+            "canonical_player_id",
+            name="uq_league_roster_player",
+        ),
+        Index(
+            "ix_league_roster_scope",
+            "owner_id",
+            "provider",
+            "provider_league_id",
+            "season",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    provider: Mapped[str] = mapped_column(String(40), nullable=False)
+    provider_user_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    provider_league_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    season: Mapped[int] = mapped_column(nullable=False)
+    canonical_player_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    position: Mapped[str] = mapped_column(String(8), nullable=False)
+    eligible_positions: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    verification_state: Mapped[str] = mapped_column(String(24), nullable=False)
+    source_provider: Mapped[str] = mapped_column(String(80), nullable=False)
+    source_record_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class OAuthStateRow(Base):
     """Single-use OAuth CSRF state; only a digest of the browser-visible value is stored."""
 
@@ -144,6 +181,8 @@ class OAuthStateRow(Base):
     owner_id: Mapped[str] = mapped_column(String(160), nullable=False)
     provider: Mapped[str] = mapped_column(String(40), nullable=False)
     redirect_uri: Mapped[str] = mapped_column(String(500), nullable=False)
+    nonce_sha256: Mapped[str | None] = mapped_column(String(64))
+    code_verifier_ciphertext: Mapped[str | None] = mapped_column(Text)
     issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

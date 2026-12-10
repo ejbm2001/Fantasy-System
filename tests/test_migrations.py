@@ -26,6 +26,7 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
         "source_registry",
         "nfl_players",
         "league_profiles",
+        "league_roster_players",
         "oauth_states",
         "prediction_records",
         "prediction_outcomes",

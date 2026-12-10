@@ -5,7 +5,9 @@ This module normalizes and persists claims; it does not independently authentica
 provider's truthfulness or fetch data from an external API.
 """
 
-from datetime import UTC, datetime, timedelta
+import json
+from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
@@ -15,12 +17,18 @@ from sqlalchemy.orm import Session
 from app.db.models import EvidenceRow, NFLPlayerRow, SourceRegistryRow
 from app.db.repositories import store_conflict, store_evidence
 from app.services.integrity_firewall import (
+    DEFAULT_FRESHNESS,
     AvailabilityState,
     EvidenceCategory,
     EvidenceConflict,
     EvidenceRecord,
     EvidenceState,
     TransactionState,
+)
+from app.services.scenario_engine import (
+    AvailabilityEvidence,
+    OpponentWeaknessEvidence,
+    PlayerUsageEvidence,
 )
 
 
@@ -52,19 +60,224 @@ class NFLClaim(BaseModel):
         return value.astimezone(UTC)
 
 
-_CATEGORY_MAX_AGE = {
-    EvidenceCategory.INJURY: timedelta(hours=4),
-    EvidenceCategory.TRANSACTION: timedelta(hours=6),
+_SUPPORTED_PLAYER_CATEGORIES = {
+    EvidenceCategory.PLAYER_IDENTITY,
+    EvidenceCategory.TEAM_ASSIGNMENT,
+    EvidenceCategory.INJURY,
+    EvidenceCategory.GAME_STATUS,
+    EvidenceCategory.TRANSACTION,
+    EvidenceCategory.DEPTH_CHART,
+    EvidenceCategory.PROJECTION,
+    EvidenceCategory.PLAYER_USAGE,
+    EvidenceCategory.AVAILABILITY,
+    EvidenceCategory.OPPONENT,
 }
+_NFL_TEAM_CODES = {
+    "ARI",
+    "ATL",
+    "BAL",
+    "BUF",
+    "CAR",
+    "CHI",
+    "CIN",
+    "CLE",
+    "DAL",
+    "DEN",
+    "DET",
+    "GB",
+    "HOU",
+    "IND",
+    "JAX",
+    "KC",
+    "LAC",
+    "LAR",
+    "LV",
+    "MIA",
+    "MIN",
+    "NE",
+    "NO",
+    "NYG",
+    "NYJ",
+    "PHI",
+    "PIT",
+    "SEA",
+    "SF",
+    "TB",
+    "TEN",
+    "WAS",
+}
+_DEPTH_CHART_ROLES = {"starter", "backup", "third_string", "rotational", "practice_squad"}
 
 
-def _normalize_claim_value(category: EvidenceCategory, value: str) -> str:
+def _normalize_claim_value(category: EvidenceCategory, value: str, *, player_name: str) -> str:
     normalized = value.strip().lower().replace(" ", "_")
-    if category == EvidenceCategory.INJURY:
+    if category == EvidenceCategory.PLAYER_IDENTITY:
+        if normalized.replace("_", " ") != player_name.strip().lower():
+            raise ValueError("player identity claim does not match the canonical player")
+        return player_name.strip()
+    if category in {EvidenceCategory.TEAM_ASSIGNMENT, EvidenceCategory.OPPONENT}:
+        team = value.strip().upper()
+        if team not in _NFL_TEAM_CODES:
+            raise ValueError(
+                "team assignment and opponent evidence must use a recognized NFL team code"
+            )
+        return team
+    if category in {EvidenceCategory.INJURY, EvidenceCategory.GAME_STATUS}:
+        non_confirming_states = {
+            EvidenceState.NOT_REPORTED.value,
+            EvidenceState.NOT_DECLARED_INACTIVE.value,
+        }
+        if normalized in non_confirming_states:
+            return normalized
         return AvailabilityState(normalized).value
     if category == EvidenceCategory.TRANSACTION:
-        return TransactionState(normalized).value
-    raise ValueError("NFL ingestion currently accepts injury and transaction claims only")
+        if normalized in {item.value for item in TransactionState}:
+            return TransactionState(normalized).value
+        parts = normalized.split(":")
+        if (
+            len(parts) == 3
+            and parts[0] == TransactionState.COMPLETED.value
+            and parts[1]
+            in {
+                "released",
+                "waived",
+                "signed",
+                "promoted",
+                "elevated",
+                "demoted",
+                "traded",
+            }
+            and (parts[2] == "none" or parts[2].upper() in _NFL_TEAM_CODES)
+        ):
+            return f"completed:{parts[1]}:{parts[2].upper()}"
+        raise ValueError("transaction evidence must be a recognized completed transaction")
+    if category == EvidenceCategory.DEPTH_CHART:
+        if normalized not in _DEPTH_CHART_ROLES:
+            raise ValueError("depth chart value must be a recognized role")
+        return normalized
+    if category == EvidenceCategory.PROJECTION:
+        try:
+            projection = Decimal(value.strip())
+        except InvalidOperation as exc:
+            raise ValueError("projection evidence must be numeric") from exc
+        if not projection.is_finite() or projection < 0:
+            raise ValueError("projection evidence must be finite and non-negative")
+        return str(projection.normalize())
+    raise ValueError("unsupported player evidence category")
+
+
+def _normalize_projection_value(
+    value: str,
+    *,
+    player_id: str,
+    provider_record_id: str,
+) -> str:
+    """Validate a scoped projection payload and preserve its scoring metadata."""
+    try:
+        payload = json.loads(value)
+    except (TypeError, json.JSONDecodeError) as exc:
+        raise ValueError("projection evidence must be a structured JSON object") from exc
+    if not isinstance(payload, dict):
+        raise ValueError("projection evidence must be a structured JSON object")
+    if payload.get("player_id") != player_id:
+        raise ValueError("projection evidence player identity does not match the canonical player")
+
+    season = payload.get("season")
+    week = payload.get("week")
+    season_type = str(payload.get("season_type", "")).strip().upper()
+    if isinstance(season, bool) or not isinstance(season, int) or not 2000 <= season <= 2100:
+        raise ValueError("projection season must be a valid NFL season")
+    if isinstance(week, bool) or not isinstance(week, int) or not 1 <= week <= 22:
+        raise ValueError("projection week must be between 1 and 22")
+    if season_type not in {"REG", "POST"}:
+        raise ValueError("projection season_type must be REG or POST")
+
+    record_parts = provider_record_id.split(":")
+    if len(record_parts) < 4 or record_parts[0] != "projection":
+        raise ValueError("projection provider record ID must include season and week scope")
+    record_season = record_parts[1]
+    try:
+        record_week = int(record_parts[2])
+    except ValueError as exc:
+        raise ValueError("projection provider record ID has an invalid week") from exc
+    if record_season != f"{season}{season_type}" or record_week != week:
+        raise ValueError("projection payload does not match its provider record scope")
+
+    scoring_format = payload.get("scoring_format")
+    if scoring_format is not None:
+        scoring_format = str(scoring_format).strip().lower()
+        if scoring_format not in {"ppr", "half_ppr", "non_ppr", "custom"}:
+            raise ValueError("projection scoring_format is not supported")
+
+    raw_points = payload.get("projected_points")
+    if isinstance(raw_points, bool):
+        raise ValueError("projection points must be numeric")
+    try:
+        points = Decimal(str(raw_points))
+    except (InvalidOperation, TypeError, ValueError) as exc:
+        raise ValueError("projection points must be numeric") from exc
+    if not points.is_finite() or points < 0:
+        raise ValueError("projection points must be finite and non-negative")
+
+    raw_deviation = payload.get("standard_deviation")
+    deviation = None
+    if raw_deviation is not None:
+        if isinstance(raw_deviation, bool):
+            raise ValueError("projection standard deviation must be numeric")
+        try:
+            deviation_decimal = Decimal(str(raw_deviation))
+        except (InvalidOperation, TypeError, ValueError) as exc:
+            raise ValueError("projection standard deviation must be numeric") from exc
+        if not deviation_decimal.is_finite() or deviation_decimal <= 0 or deviation_decimal > 40:
+            raise ValueError("projection standard deviation must be finite and between 0 and 40")
+        deviation = float(deviation_decimal)
+
+    normalized = {
+        "player_id": player_id,
+        "season": season,
+        "season_type": season_type,
+        "week": week,
+        "scoring_format": scoring_format,
+        "projected_points": float(points),
+        "standard_deviation": deviation,
+    }
+    return json.dumps(normalized, sort_keys=True, separators=(",", ":"))
+
+
+def _normalize_structured_player_value(
+    category: EvidenceCategory,
+    value: str,
+    *,
+    player_id: str,
+    provider: str,
+    provider_record_id: str,
+    retrieved_at: datetime,
+) -> str:
+    try:
+        payload = json.loads(value)
+    except json.JSONDecodeError as exc:
+        raise ValueError("structured player evidence must be valid JSON") from exc
+    if not isinstance(payload, dict):
+        raise ValueError("structured player evidence must be a JSON object")
+
+    if category == EvidenceCategory.PLAYER_USAGE:
+        evidence_model = PlayerUsageEvidence
+    else:
+        evidence_model = AvailabilityEvidence
+    evidence = evidence_model.model_validate(
+        {
+            **payload,
+            "player_id": player_id,
+            "source": provider,
+            "source_record_id": provider_record_id,
+            "retrieved_at": retrieved_at,
+        }
+    )
+    return json.dumps(
+        evidence.model_dump(exclude={"player_id", "source", "source_record_id", "retrieved_at"}),
+        sort_keys=True,
+        separators=(",", ":"),
+    )
 
 
 def ingest_nfl_claim(
@@ -88,16 +301,35 @@ def ingest_nfl_claim(
         raise PermissionError("evidence source is not enabled")
     if claim.category.value not in source.supported_categories:
         raise PermissionError("source is not authorized for this evidence category")
-    if claim.category not in _CATEGORY_MAX_AGE:
-        raise ValueError("unsupported NFL evidence category")
+    if claim.category not in _SUPPORTED_PLAYER_CATEGORIES:
+        raise ValueError("unsupported NFL player evidence category")
     if claim.retrieved_at > current:
         raise ValueError("claim timestamp cannot be in the future")
-    if current - claim.retrieved_at > _CATEGORY_MAX_AGE[claim.category]:
+    max_age = DEFAULT_FRESHNESS.get(claim.category)
+    if max_age is None or current - claim.retrieved_at > max_age:
         raise ValueError("claim is stale and cannot enter the current evidence stream")
     player = session.get(NFLPlayerRow, claim.canonical_player_id)
     if player is None:
         raise ValueError("claim references an unknown canonical NFL player")
-    normalized_value = _normalize_claim_value(claim.category, claim.value)
+    if claim.category == EvidenceCategory.PROJECTION:
+        normalized_value = _normalize_projection_value(
+            claim.value,
+            player_id=claim.canonical_player_id,
+            provider_record_id=claim.provider_record_id,
+        )
+    elif claim.category in {EvidenceCategory.PLAYER_USAGE, EvidenceCategory.AVAILABILITY}:
+        normalized_value = _normalize_structured_player_value(
+            claim.category,
+            claim.value,
+            player_id=claim.canonical_player_id,
+            provider=source.provider_key,
+            provider_record_id=claim.provider_record_id,
+            retrieved_at=claim.retrieved_at,
+        )
+    else:
+        normalized_value = _normalize_claim_value(
+            claim.category, claim.value, player_name=player.full_name
+        )
     record = EvidenceRecord(
         entity_type="player",
         entity_id=claim.canonical_player_id,
@@ -160,7 +392,7 @@ def ingest_nfl_claim(
         if winner is None:
             raise
         return verify_replay(winner)
-    cutoff = current - _CATEGORY_MAX_AGE[claim.category]
+    cutoff = current - max_age
     prior = session.scalars(
         select(EvidenceRow).where(
             EvidenceRow.entity_type == "player",
@@ -171,15 +403,138 @@ def ingest_nfl_claim(
         )
     ).all()
     if record.state == EvidenceState.VERIFIED:
-        disagreements = [
-            row for row in prior if row.value != record.value and row.provider != record.provider
-        ]
+        disagreements = [row for row in prior if row.value != record.value]
         if disagreements:
             store_conflict(
                 session,
                 EvidenceConflict(
                     entity_type="player",
                     entity_id=claim.canonical_player_id,
+                    category=claim.category,
+                    values=sorted({record.value, *(row.value for row in disagreements)}),
+                    providers=sorted({record.provider, *(row.provider for row in disagreements)}),
+                    detected_at=current,
+                ),
+            )
+    return stored
+
+
+class NFLTeamClaim(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    team: str = Field(min_length=2, max_length=3)
+    category: EvidenceCategory
+    value: str = Field(min_length=1, max_length=1000)
+    provider_record_id: str = Field(min_length=1, max_length=160)
+    state: EvidenceState = EvidenceState.INFERRED
+    retrieved_at: datetime
+    source_url: str | None = Field(default=None, max_length=500)
+    payload_sha256: str | None = Field(default=None, pattern=r"^[a-fA-F0-9]{64}$")
+
+    @field_validator("team", "value", "provider_record_id")
+    @classmethod
+    def strip_required(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("team, value and provider record ID must not be blank")
+        return value
+
+    @field_validator("team")
+    @classmethod
+    def normalize_team(cls, value: str) -> str:
+        team = value.strip().upper()
+        if team not in _NFL_TEAM_CODES:
+            raise ValueError("team must be a recognized NFL team code")
+        return team
+
+    @field_validator("retrieved_at")
+    @classmethod
+    def require_aware_timestamp(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("retrieved_at must include a timezone")
+        return value.astimezone(UTC)
+
+
+def ingest_nfl_team_claim(
+    session: Session,
+    *,
+    source_key: str,
+    claim: NFLTeamClaim,
+    now: datetime | None = None,
+) -> EvidenceRow:
+    """Persist structured opponent-defense evidence for a verified NFL team identity."""
+    current = now or datetime.now(UTC)
+    if current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("now must include a timezone")
+    current = current.astimezone(UTC)
+    if claim.category != EvidenceCategory.OPPONENT_DEFENSE:
+        raise ValueError("NFL team ingestion currently supports opponent_defense only")
+    source = session.scalar(
+        select(SourceRegistryRow).where(
+            SourceRegistryRow.provider_key == source_key.strip().lower()
+        )
+    )
+    if source is None or not source.enabled:
+        raise PermissionError("evidence source is not enabled")
+    if claim.category.value not in source.supported_categories:
+        raise PermissionError("source is not authorized for this evidence category")
+    max_age = DEFAULT_FRESHNESS.get(claim.category)
+    if claim.retrieved_at > current:
+        raise ValueError("claim timestamp cannot be in the future")
+    if max_age is None or current - claim.retrieved_at > max_age:
+        raise ValueError("claim is stale and cannot enter the current evidence stream")
+    try:
+        payload = json.loads(claim.value)
+    except json.JSONDecodeError as exc:
+        raise ValueError("opponent defense evidence must be valid JSON") from exc
+    if not isinstance(payload, dict):
+        raise ValueError("opponent defense evidence must be a JSON object")
+    evidence = OpponentWeaknessEvidence.model_validate(
+        {
+            **payload,
+            "team": claim.team,
+            "source": source.provider_key,
+            "source_record_id": claim.provider_record_id,
+            "retrieved_at": claim.retrieved_at,
+        }
+    )
+    normalized_value = json.dumps(
+        evidence.model_dump(exclude={"team", "source", "source_record_id", "retrieved_at"}),
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    record = EvidenceRecord(
+        entity_type="team",
+        entity_id=claim.team,
+        category=claim.category,
+        value=normalized_value,
+        provider=source.provider_key,
+        provider_record_id=claim.provider_record_id,
+        state=claim.state,
+        retrieved_at=claim.retrieved_at,
+        source_url=claim.source_url,
+        payload_sha256=claim.payload_sha256,
+    )
+    stored = store_evidence(session, record)
+    if record.state == EvidenceState.VERIFIED:
+        cutoff = current - max_age
+        prior = session.scalars(
+            select(EvidenceRow).where(
+                EvidenceRow.entity_type == "team",
+                EvidenceRow.entity_id == claim.team,
+                EvidenceRow.category == claim.category.value,
+                EvidenceRow.state == EvidenceState.VERIFIED.value,
+                EvidenceRow.retrieved_at >= cutoff,
+                EvidenceRow.id != stored.id,
+            )
+        ).all()
+        disagreements = [row for row in prior if row.value != record.value]
+        if disagreements:
+            store_conflict(
+                session,
+                EvidenceConflict(
+                    entity_type="team",
+                    entity_id=claim.team,
                     category=claim.category,
                     values=sorted({record.value, *(row.value for row in disagreements)}),
                     providers=sorted({record.provider, *(row.provider for row in disagreements)}),

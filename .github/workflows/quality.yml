@@ -2,7 +2,7 @@ name: Python quality
 
 on:
   push:
-    branches: ["main", "foundation/**", "feature/**"]
+    branches: ["main", "foundation/**", "feature/**", "acceptance/**"]
   pull_request:
     branches: ["main", "foundation/**", "feature/**"]
 
@@ -59,3 +59,55 @@ jobs:
           python -m pip install -e ".[dev]"
       - name: Audit installed third-party dependencies
         run: pip-audit --skip-editable
+
+  postgres-immutability:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: dna_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d dna_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install project and development dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: Verify PostgreSQL migrations and immutable proof records
+        env:
+          DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/dna_test
+          DNA_POSTGRES_TEST_URL: postgresql+psycopg://postgres:postgres@localhost:5432/dna_test
+        run: |
+          alembic upgrade head
+          alembic current
+          pytest tests/test_postgres_immutability.py
+      - name: Verify PostgreSQL backup and restore
+        env:
+          PGPASSWORD: postgres
+        run: |
+          docker run --rm --network host -e PGPASSWORD=postgres -v /tmp:/backup postgres:16 pg_dump --host localhost --port 5432 --username postgres --format custom --no-acl --file /backup/dna_test.dump dna_test
+          docker run --rm --network host -e PGPASSWORD=postgres postgres:16 createdb --host localhost --port 5432 --username postgres dna_restore_test
+          docker run --rm --network host -e PGPASSWORD=postgres -v /tmp:/backup postgres:16 pg_restore --host localhost --port 5432 --username postgres --dbname dna_restore_test --no-owner --no-acl --exit-on-error /backup/dna_test.dump
+          source_version=$(docker run --rm --network host -e PGPASSWORD=postgres postgres:16 psql --host localhost --port 5432 --username postgres --dbname dna_test --no-align --tuples-only --command "SELECT version_num FROM alembic_version")
+          restored_version=$(docker run --rm --network host -e PGPASSWORD=postgres postgres:16 psql --host localhost --port 5432 --username postgres --dbname dna_restore_test --no-align --tuples-only --command "SELECT version_num FROM alembic_version")
+          source_counts=$(docker run --rm --network host -e PGPASSWORD=postgres postgres:16 psql --host localhost --port 5432 --username postgres --dbname dna_test --no-align --tuples-only --command "SELECT (SELECT count(*) FROM prediction_records)::text || ':' || (SELECT count(*) FROM prediction_outcomes)::text || ':' || (SELECT count(*) FROM start_sit_decisions)::text || ':' || (SELECT count(*) FROM start_sit_decision_outcomes)::text || ':' || (SELECT count(*) FROM waiver_decisions)::text || ':' || (SELECT count(*) FROM waiver_decision_outcomes)::text")
+          restored_counts=$(docker run --rm --network host -e PGPASSWORD=postgres postgres:16 psql --host localhost --port 5432 --username postgres --dbname dna_restore_test --no-align --tuples-only --command "SELECT (SELECT count(*) FROM prediction_records)::text || ':' || (SELECT count(*) FROM prediction_outcomes)::text || ':' || (SELECT count(*) FROM start_sit_decisions)::text || ':' || (SELECT count(*) FROM start_sit_decision_outcomes)::text || ':' || (SELECT count(*) FROM waiver_decisions)::text || ':' || (SELECT count(*) FROM waiver_decision_outcomes)::text")
+          source_triggers=$(docker run --rm --network host -e PGPASSWORD=postgres postgres:16 psql --host localhost --port 5432 --username postgres --dbname dna_test --no-align --tuples-only --command "SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgname LIKE 'dna_%_immutable'")
+          restored_triggers=$(docker run --rm --network host -e PGPASSWORD=postgres postgres:16 psql --host localhost --port 5432 --username postgres --dbname dna_restore_test --no-align --tuples-only --command "SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgname LIKE 'dna_%_immutable'")
+          test "$source_version" = "$restored_version"
+          test "$source_counts" = "$restored_counts"
+          test "$source_triggers" = "$restored_triggers"
+          test "$restored_triggers" = "6"

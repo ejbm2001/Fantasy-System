@@ -87,6 +87,7 @@ def fetch_weekly_player_results(
                 + ", ".join(sorted(missing))
             )
         results = []
+        seen_player_ids: set[str] = set()
         for row in reader:
             try:
                 row_season = int(row["season"])
@@ -99,7 +100,14 @@ def fetch_weekly_player_results(
             player_id = (row.get("player_id") or "").strip()
             points_raw = (row.get("fantasy_points_ppr") or "").strip()
             if not player_id or not points_raw:
-                continue
+                raise ResultsFeedError(
+                    "nflverse target-week row is missing player ID or fantasy points"
+                )
+            if player_id in seen_player_ids:
+                raise ResultsFeedError(
+                    "nflverse target week contains duplicate player IDs"
+                )
+            seen_player_ids.add(player_id)
             try:
                 points = float(points_raw)
             except ValueError as exc:

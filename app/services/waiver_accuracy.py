@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.predictions import WaiverDecisionOutcomeRow, WaiverDecisionRow
@@ -16,6 +17,13 @@ from app.services.prediction_ledger import prediction_digest
 def _utc(value: datetime) -> datetime:
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError("timestamps must include a timezone")
+    return value.astimezone(UTC)
+
+
+def _stored_utc(value: datetime) -> datetime:
+    """Normalize SQLite-loaded naive DateTime values, which represent stored UTC."""
+    if value.tzinfo is None or value.utcoffset() is None:
+        return value.replace(tzinfo=UTC)
     return value.astimezone(UTC)
 
 
@@ -128,8 +136,22 @@ def record_waiver_decision(
         issued_at=issued_at,
         waiver_deadline_at=waiver_deadline_at,
     )
-    session.add(row)
-    session.flush()
+    try:
+        with session.begin_nested():
+            session.add(row)
+            session.flush()
+    except IntegrityError:
+        concurrent = session.scalar(
+            select(WaiverDecisionRow).where(
+                WaiverDecisionRow.owner_id == owner_id,
+                WaiverDecisionRow.decision_key == decision_key,
+            )
+        )
+        if concurrent is None:
+            raise
+        if concurrent.decision_digest != digest:
+            raise ValueError("decision key is already bound to a different immutable snapshot")
+        return concurrent
     return row
 
 
@@ -163,7 +185,7 @@ def record_waiver_outcome(
     decision = session.get(WaiverDecisionRow, decision_id)
     if decision is None:
         raise ValueError("waiver decision does not exist")
-    if retrieved < _utc(decision.waiver_deadline_at):
+    if retrieved < _stored_utc(decision.waiver_deadline_at):
         raise ValueError("waiver outcome cannot be retrieved before the waiver deadline")
     has_points = add_actual_points is not None or drop_actual_points is not None
     if acquisition_status == "acquired" and has_points:
@@ -182,6 +204,12 @@ def record_waiver_outcome(
         )
     ):
         raise ValueError("waiver horizon outcome is immutable and already recorded")
+    add_points = None
+    if add_actual_points is not None:
+        add_points = _finite(add_actual_points, "add_actual_points")
+    drop_points = None
+    if drop_actual_points is not None:
+        drop_points = _finite(drop_actual_points, "drop_actual_points")
     row = WaiverDecisionOutcomeRow(
         id=str(uuid4()),
         decision_id=decision_id,
@@ -189,16 +217,8 @@ def record_waiver_outcome(
         acquisition_source=acquisition_source,
         acquisition_record_id=acquisition_record_id,
         horizon_weeks=horizon_weeks,
-        add_actual_points=(
-            _finite(add_actual_points, "add_actual_points")
-            if add_actual_points is not None
-            else None
-        ),
-        drop_actual_points=(
-            _finite(drop_actual_points, "drop_actual_points")
-            if drop_actual_points is not None
-            else None
-        ),
+        add_actual_points=add_points,
+        drop_actual_points=drop_points,
         add_actual_source=add_actual_source,
         drop_actual_source=drop_actual_source,
         add_source_record_id=add_source_record_id,
@@ -206,8 +226,37 @@ def record_waiver_outcome(
         retrieved_at=retrieved_at,
         scored_at=scored_at,
     )
-    session.add(row)
-    session.flush()
+    try:
+        with session.begin_nested():
+            session.add(row)
+            session.flush()
+    except IntegrityError:
+        concurrent = session.scalar(
+            select(WaiverDecisionOutcomeRow).where(
+                WaiverDecisionOutcomeRow.decision_id == decision_id,
+                WaiverDecisionOutcomeRow.horizon_weeks == horizon_weeks,
+            )
+        )
+        if concurrent is None:
+            raise
+        same_outcome = (
+            concurrent.acquisition_status == acquisition_status
+            and concurrent.acquisition_source == acquisition_source
+            and concurrent.acquisition_record_id == acquisition_record_id
+            and concurrent.add_actual_points == add_points
+            and concurrent.drop_actual_points == drop_points
+            and concurrent.add_actual_source == add_actual_source
+            and concurrent.drop_actual_source == drop_actual_source
+            and concurrent.add_source_record_id == add_source_record_id
+            and concurrent.drop_source_record_id == drop_source_record_id
+            and _stored_utc(concurrent.retrieved_at) == retrieved
+            and _stored_utc(concurrent.scored_at) == scored
+        )
+        if not same_outcome:
+            raise ValueError(
+                "waiver horizon outcome is immutable and already recorded with different evidence"
+            )
+        return concurrent
     return row
 
 
@@ -250,6 +299,14 @@ def waiver_accuracy_report(
             "ties": 0,
             "average_points_delta": None,
             "total_points_delta": None,
+            "calibration_sample_size": 0,
+            "mean_predicted_add_win_probability": None,
+            "observed_add_win_rate": None,
+            "brier_score": None,
+            "calibration_note": (
+                "Descriptive only; interpret with sample size and horizon. "
+                "No calibration claim is made from small samples."
+            ),
         }
     outcomes_query = select(WaiverDecisionOutcomeRow).where(
         WaiverDecisionOutcomeRow.decision_id.in_(decision_ids)
@@ -259,23 +316,49 @@ def waiver_accuracy_report(
             WaiverDecisionOutcomeRow.horizon_weeks == horizon_weeks
         )
     outcomes = session.scalars(outcomes_query).all()
+    acquisition_horizon = horizon_weeks if horizon_weeks is not None else 1
     statuses = {
         item.id: item.acquisition_status
         for item in session.scalars(
             select(WaiverDecisionOutcomeRow).where(
                 WaiverDecisionOutcomeRow.decision_id.in_(decision_ids),
-                WaiverDecisionOutcomeRow.horizon_weeks == 1,
+                WaiverDecisionOutcomeRow.horizon_weeks == acquisition_horizon,
             )
         ).all()
     }
     acquired = sum(value == "acquired" for value in statuses.values())
     not_acquired = sum(value == "not_acquired" for value in statuses.values())
     unknown = sum(value == "unknown" for value in statuses.values())
-    deltas = [
-        row.add_actual_points - row.drop_actual_points
-        for row in outcomes
-        if row.add_actual_points is not None and row.drop_actual_points is not None
-    ]
+    decision_by_id = {item.id: item for item in decisions}
+    deltas = []
+    calibration_pairs = []
+    for row in outcomes:
+        if row.add_actual_points is None or row.drop_actual_points is None:
+            continue
+        delta = row.add_actual_points - row.drop_actual_points
+        deltas.append(delta)
+        decision = decision_by_id.get(row.decision_id)
+        if decision is None:
+            continue
+        optimizer_result = decision.evidence_snapshot.get("optimizer_result", {})
+        probability_key = (
+            "probability_add_outscores_drop_short_term"
+            if row.horizon_weeks == decision.short_term_weeks
+            else "probability_add_outscores_drop_over_horizon"
+        )
+        probability = optimizer_result.get(probability_key)
+        if isinstance(probability, bool) or not isinstance(probability, (int, float)):
+            continue
+        probability = float(probability)
+        if not math.isfinite(probability) or not 0.0 <= probability <= 1.0:
+            continue
+        calibration_pairs.append((probability, 1.0 if delta > 0 else 0.0))
+    brier_score = (
+        sum((probability - outcome) ** 2 for probability, outcome in calibration_pairs)
+        / len(calibration_pairs)
+        if calibration_pairs
+        else None
+    )
     return {
         "owner_id": owner_id,
         "season": season,
@@ -293,4 +376,20 @@ def waiver_accuracy_report(
         "ties": sum(value == 0 for value in deltas),
         "average_points_delta": sum(deltas) / len(deltas) if deltas else None,
         "total_points_delta": sum(deltas) if deltas else None,
+        "calibration_sample_size": len(calibration_pairs),
+        "mean_predicted_add_win_probability": (
+            sum(probability for probability, _ in calibration_pairs) / len(calibration_pairs)
+            if calibration_pairs
+            else None
+        ),
+        "observed_add_win_rate": (
+            sum(outcome for _, outcome in calibration_pairs) / len(calibration_pairs)
+            if calibration_pairs
+            else None
+        ),
+        "brier_score": brier_score,
+        "calibration_note": (
+            "Descriptive only; interpret with sample size and horizon. "
+            "No calibration claim is made from small samples."
+        ),
     }

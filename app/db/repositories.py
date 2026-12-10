@@ -3,6 +3,7 @@ import json
 from datetime import UTC, datetime
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.models import (
@@ -17,6 +18,28 @@ from app.services.integrity_firewall import EvidenceConflict, EvidenceRecord
 
 
 def store_evidence(session: Session, record: EvidenceRecord) -> EvidenceRow:
+    identity = (
+        EvidenceRow.provider == record.provider,
+        EvidenceRow.provider_record_id == record.provider_record_id,
+        EvidenceRow.entity_type == record.entity_type,
+        EvidenceRow.entity_id == record.entity_id,
+        EvidenceRow.category == record.category.value,
+    )
+
+    def matches(existing: EvidenceRow) -> bool:
+        return (
+            existing.value == record.value
+            and existing.state == record.state.value
+            and existing.source_url == record.source_url
+            and existing.payload_sha256 == record.payload_sha256
+        )
+
+    existing = session.scalar(select(EvidenceRow).where(*identity))
+    if existing is not None:
+        if not matches(existing):
+            raise ValueError("provider evidence identity is already stored with different content")
+        return existing
+
     row = EvidenceRow(
         entity_type=record.entity_type,
         entity_id=record.entity_id,
@@ -29,8 +52,17 @@ def store_evidence(session: Session, record: EvidenceRecord) -> EvidenceRow:
         source_url=record.source_url,
         payload_sha256=record.payload_sha256,
     )
-    session.add(row)
-    session.flush()
+    try:
+        with session.begin_nested():
+            session.add(row)
+            session.flush()
+    except IntegrityError:
+        concurrent = session.scalar(select(EvidenceRow).where(*identity))
+        if concurrent is None:
+            raise
+        if not matches(concurrent):
+            raise ValueError("provider evidence identity is already stored with different content")
+        return concurrent
     return row
 
 
@@ -61,8 +93,22 @@ def store_crosswalk(
         provider_player_id=normalized_player_id,
         canonical_player_id=normalized_canonical_id,
     )
-    session.add(row)
-    session.flush()
+    try:
+        with session.begin_nested():
+            session.add(row)
+            session.flush()
+    except IntegrityError:
+        concurrent = session.scalar(
+            select(PlayerCrosswalkRow).where(
+                PlayerCrosswalkRow.provider == normalized_provider,
+                PlayerCrosswalkRow.provider_player_id == normalized_player_id,
+            )
+        )
+        if concurrent is None:
+            raise
+        if concurrent.canonical_player_id != normalized_canonical_id:
+            raise ValueError("identity collision: provider ID already maps elsewhere")
+        return concurrent
     return row
 
 

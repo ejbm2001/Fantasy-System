@@ -173,3 +173,54 @@ def parse_yahoo_league(payload: dict[str, Any], *, retrieved_at: datetime) -> Ya
         observed_fields=observed_fields,
         retrieved_at=retrieved_at.astimezone(UTC),
     )
+
+
+def extract_yahoo_league_refs(payload: dict[str, Any]) -> list[dict[str, str | None]]:
+    """Extract league keys from Yahoo's logged-in-user leagues collection."""
+    if not isinstance(payload, dict):
+        raise ValueError("Yahoo leagues payload must be an object")
+    leagues: dict[str, dict[str, str | None]] = {}
+    for node in _walk(payload):
+        key = node.get("league_key")
+        if not isinstance(key, str) or not key.strip():
+            continue
+        parts = key.strip().split(".")
+        if (
+            len(parts) != 3
+            or parts[1] != "l"
+            or not parts[2].isdigit()
+            or (not parts[0].isdigit() and parts[0] != "nfl")
+        ):
+            continue
+        league_id = str(node.get("league_id") or parts[2]).strip()
+        name = node.get("name")
+        season = node.get("season")
+        leagues[key.strip()] = {
+            "league_key": key.strip(),
+            "league_id": league_id,
+            "name": str(name).strip() if name is not None else None,
+            "season": str(season).strip() if season is not None else None,
+        }
+    return list(leagues.values())
+
+
+def extract_yahoo_user_team_ids(payload: dict[str, Any]) -> dict[str, str]:
+    """Map league IDs to the authenticated user's Yahoo team IDs."""
+    if not isinstance(payload, dict):
+        raise ValueError("Yahoo teams payload must be an object")
+    teams: dict[str, str] = {}
+    for node in _walk(payload):
+        key = node.get("team_key")
+        if not isinstance(key, str):
+            continue
+        parts = key.strip().split(".")
+        if (
+            len(parts) == 5
+            and (parts[0].isdigit() or parts[0] == "nfl")
+            and parts[1] == "l"
+            and parts[2].isdigit()
+            and parts[3] == "t"
+            and parts[4].isdigit()
+        ):
+            teams[parts[2]] = parts[4]
+    return teams

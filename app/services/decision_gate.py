@@ -4,7 +4,10 @@ from datetime import UTC, datetime
 from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
+from app.db.models import EvidenceRow, SourceRegistryRow
 from app.services.integrity_firewall import (
     DEFAULT_FRESHNESS,
     EvidenceCategory,
@@ -78,3 +81,138 @@ def evaluate_decision_safety(
         entity_type=normalized_type,
         entity_id=normalized_id,
     )
+
+
+REQUIRED_PLAYER_DECISION_CATEGORIES = {
+    EvidenceCategory.PLAYER_IDENTITY,
+    EvidenceCategory.TEAM_ASSIGNMENT,
+    EvidenceCategory.INJURY,
+    EvidenceCategory.GAME_STATUS,
+    EvidenceCategory.TRANSACTION,
+    EvidenceCategory.DEPTH_CHART,
+    EvidenceCategory.PROJECTION,
+}
+REQUIRED_SCENARIO_PLAYER_CATEGORIES = {
+    EvidenceCategory.PLAYER_USAGE,
+    EvidenceCategory.AVAILABILITY,
+    EvidenceCategory.OPPONENT,
+}
+REQUIRED_OPPONENT_TEAM_CATEGORIES = {EvidenceCategory.OPPONENT_DEFENSE}
+
+
+def evaluate_persisted_player_evidence(
+    session: Session,
+    player_ids: list[str],
+    *,
+    now: datetime | None = None,
+    required_categories: set[EvidenceCategory] | None = None,
+) -> dict[str, GateResult]:
+    """Evaluate persisted sourced evidence for each canonical player, failing closed.
+
+    Evidence is read by exact canonical identity. Records for another player can
+    never satisfy this player's required categories.
+    """
+    normalized_ids = sorted({player_id.strip() for player_id in player_ids if player_id.strip()})
+    if not normalized_ids or len(normalized_ids) != len(player_ids):
+        raise ValueError("one or more valid canonical player IDs are required")
+    rows = session.scalars(
+        select(EvidenceRow).where(
+            EvidenceRow.entity_type == "player",
+            EvidenceRow.entity_id.in_(normalized_ids),
+        )
+    ).all()
+    source_rows = session.scalars(
+        select(SourceRegistryRow).where(
+            SourceRegistryRow.provider_key.in_({row.provider.strip().lower() for row in rows})
+        )
+    ).all()
+    enabled_sources = {row.provider_key: row for row in source_rows if row.enabled}
+    records = []
+    for row in rows:
+        source = enabled_sources.get(row.provider.strip().lower())
+        source_is_authorized = source is not None and row.category in source.supported_categories
+        retrieved_at = row.retrieved_at
+        if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
+            retrieved_at = retrieved_at.replace(tzinfo=UTC)
+        records.append(
+            EvidenceRecord(
+                entity_type=row.entity_type,
+                entity_id=row.entity_id,
+                category=row.category,
+                value=row.value,
+                provider=row.provider,
+                provider_record_id=row.provider_record_id,
+                state=row.state if source_is_authorized else EvidenceState.UNKNOWN,
+                retrieved_at=retrieved_at,
+                source_url=row.source_url,
+                payload_sha256=row.payload_sha256,
+            )
+        )
+    categories = required_categories or REQUIRED_PLAYER_DECISION_CATEGORIES
+    return {
+        player_id: evaluate_decision_safety(
+            records,
+            entity_type="player",
+            entity_id=player_id,
+            required_categories=categories,
+            now=now,
+        )
+        for player_id in normalized_ids
+    }
+
+
+def evaluate_persisted_team_evidence(
+    session: Session,
+    team_codes: list[str],
+    *,
+    now: datetime | None = None,
+    required_categories: set[EvidenceCategory] | None = None,
+) -> dict[str, GateResult]:
+    """Evaluate current, authorized evidence for each opponent team independently."""
+    normalized_codes = sorted({team.strip().upper() for team in team_codes if team.strip()})
+    if not normalized_codes or len(normalized_codes) != len(team_codes):
+        raise ValueError("one or more valid NFL team codes are required")
+    rows = session.scalars(
+        select(EvidenceRow).where(
+            EvidenceRow.entity_type == "team",
+            EvidenceRow.entity_id.in_(normalized_codes),
+        )
+    ).all()
+    source_rows = session.scalars(
+        select(SourceRegistryRow).where(
+            SourceRegistryRow.provider_key.in_({row.provider.strip().lower() for row in rows})
+        )
+    ).all()
+    enabled_sources = {row.provider_key: row for row in source_rows if row.enabled}
+    records = []
+    for row in rows:
+        source = enabled_sources.get(row.provider.strip().lower())
+        source_is_authorized = source is not None and row.category in source.supported_categories
+        retrieved_at = row.retrieved_at
+        if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
+            retrieved_at = retrieved_at.replace(tzinfo=UTC)
+        records.append(
+            EvidenceRecord(
+                entity_type=row.entity_type,
+                entity_id=row.entity_id,
+                category=row.category,
+                value=row.value,
+                provider=row.provider,
+                provider_record_id=row.provider_record_id,
+                state=row.state if source_is_authorized else EvidenceState.UNKNOWN,
+                retrieved_at=retrieved_at,
+                source_url=row.source_url,
+                payload_sha256=row.payload_sha256,
+            )
+        )
+    categories = required_categories or REQUIRED_OPPONENT_TEAM_CATEGORIES
+    return {
+        team_code: evaluate_decision_safety(
+            records,
+            entity_type="team",
+            entity_id=team_code,
+            required_categories=categories,
+            now=now,
+        )
+        for team_code in normalized_codes
+    }

@@ -162,3 +162,217 @@ def test_recommendation_requires_at_least_one_evidence_backed_advantage():
             item["impact"] = "neutral"
     with pytest.raises(ValueError, match="at least one evidence-backed advantage"):
         RecommendationExplanationInput.model_validate(raw)
+
+
+def test_kicker_weather_is_mandatory_even_when_weather_relevance_is_disabled():
+    raw = explanation_payload()
+    raw["recommendation_type"] = "kicker"
+    raw["weather_relevant"] = False
+    raw["evidence"] = [item for item in raw["evidence"] if item["category"] != "weather"]
+    for category in (
+        "kicker_health",
+        "quarterback_availability",
+        "offensive_line_availability",
+        "key_scoring_weapons_availability",
+        "opponent_defensive_context",
+        "scoring_environment",
+        "special_teams_context",
+    ):
+        raw["evidence"].append(
+            {
+                "category": category,
+                "finding": f"Evidence finding for {category}.",
+                "impact": "advantage" if category == "kicker_health" else "neutral",
+                "status": "verified",
+                "source": f"test-source:{category}",
+                "retrieved_at": datetime.now(UTC).isoformat(),
+            }
+        )
+
+    report = build_recommendation_explanation(RecommendationExplanationInput.model_validate(raw))
+
+    assert report["decision_status"] == "incomplete_evidence"
+    assert "weather" in report["coverage"]["required_categories"]
+    assert "weather" in report["coverage"]["missing_categories"]
+
+
+def test_kicker_unknown_weather_does_not_satisfy_mandatory_weather_gate():
+    raw = explanation_payload()
+    raw["recommendation_type"] = "kicker"
+    for category in (
+        "kicker_health",
+        "quarterback_availability",
+        "offensive_line_availability",
+        "key_scoring_weapons_availability",
+        "opponent_defensive_context",
+        "scoring_environment",
+        "special_teams_context",
+    ):
+        raw["evidence"].append(
+            {
+                "category": category,
+                "finding": f"Evidence finding for {category}.",
+                "impact": "advantage" if category == "kicker_health" else "neutral",
+                "status": "verified",
+                "source": f"test-source:{category}",
+                "retrieved_at": datetime.now(UTC).isoformat(),
+            }
+        )
+    for item in raw["evidence"]:
+        if item["category"] == "weather":
+            item["status"] = "unknown"
+            item["impact"] = "neutral"
+            item.pop("source", None)
+            item.pop("retrieved_at", None)
+
+    report = build_recommendation_explanation(RecommendationExplanationInput.model_validate(raw))
+
+    assert report["decision_status"] == "incomplete_evidence"
+    assert "weather" in report["coverage"]["unverified_categories"]
+
+
+def test_kicker_unknown_health_or_availability_does_not_pass_gate():
+    raw = explanation_payload()
+    raw["recommendation_type"] = "kicker"
+    for category in (
+        "kicker_health",
+        "quarterback_availability",
+        "offensive_line_availability",
+        "key_scoring_weapons_availability",
+        "opponent_defensive_context",
+        "scoring_environment",
+        "special_teams_context",
+    ):
+        raw["evidence"].append(
+            {
+                "category": category,
+                "finding": f"Evidence finding for {category}.",
+                "impact": "advantage" if category == "kicker_health" else "neutral",
+                "status": "verified",
+                "source": f"test-source:{category}",
+                "retrieved_at": datetime.now(UTC).isoformat(),
+            }
+        )
+    for item in raw["evidence"]:
+        if item["category"] in {"kicker_health", "offense_availability", "defense_availability"}:
+            item["status"] = "unknown"
+            item["impact"] = "neutral"
+            item.pop("source", None)
+            item.pop("retrieved_at", None)
+
+    report = build_recommendation_explanation(RecommendationExplanationInput.model_validate(raw))
+
+    assert report["decision_status"] == "incomplete_evidence"
+    assert {"kicker_health", "offense_availability", "defense_availability"}.issubset(
+        report["coverage"]["unverified_categories"]
+    )
+
+
+def test_kicker_passes_when_weather_health_and_team_availability_are_current():
+    raw = explanation_payload()
+    raw["recommendation_type"] = "kicker"
+    for category in (
+        "kicker_health",
+        "quarterback_availability",
+        "offensive_line_availability",
+        "key_scoring_weapons_availability",
+        "opponent_defensive_context",
+        "scoring_environment",
+        "special_teams_context",
+    ):
+        raw["evidence"].append(
+            {
+                "category": category,
+                "finding": f"Evidence finding for {category}.",
+                "impact": "advantage" if category == "kicker_health" else "neutral",
+                "status": "verified",
+                "source": f"test-source:{category}",
+                "retrieved_at": datetime.now(UTC).isoformat(),
+            }
+        )
+    for item in raw["evidence"]:
+        if item["category"] in {"offense_availability", "defense_availability"}:
+            item["status"] = "verified"
+            item["source"] = f"test-source:{item['category']}"
+            item["retrieved_at"] = datetime.now(UTC).isoformat()
+
+    report = build_recommendation_explanation(RecommendationExplanationInput.model_validate(raw))
+
+    assert report["decision_status"] == "ready_for_human_review"
+    assert report["coverage"]["unverified_categories"] == []
+
+
+def test_kicker_recommendation_requires_quarterback_ol_weapons_and_opponent_context():
+    raw = explanation_payload()
+    raw["recommendation_type"] = "kicker"
+    required = {
+        "kicker_health",
+        "quarterback_availability",
+        "offensive_line_availability",
+        "key_scoring_weapons_availability",
+        "opponent_defensive_context",
+        "scoring_environment",
+        "special_teams_context",
+    }
+    for category in sorted(required):
+        raw["evidence"].append(
+            {
+                "category": category,
+                "finding": f"Evidence finding for {category}.",
+                "impact": "advantage" if category == "kicker_health" else "neutral",
+                "status": "verified",
+                "source": f"test-source:{category}",
+                "retrieved_at": datetime.now(UTC).isoformat(),
+            }
+        )
+    raw["evidence"] = [
+        item for item in raw["evidence"] if item["category"] != "offensive_line_availability"
+    ]
+
+    report = build_recommendation_explanation(RecommendationExplanationInput.model_validate(raw))
+
+    assert report["decision_status"] == "incomplete_evidence"
+    assert "offensive_line_availability" in report["coverage"]["missing_categories"]
+
+
+@pytest.mark.parametrize(
+    "missing_category",
+    [
+        "kicker_health",
+        "quarterback_availability",
+        "offensive_line_availability",
+        "key_scoring_weapons_availability",
+        "opponent_defensive_context",
+        "scoring_environment",
+        "special_teams_context",
+    ],
+)
+def test_each_kicker_context_category_is_mandatory(missing_category):
+    raw = explanation_payload()
+    raw["recommendation_type"] = "kicker"
+    required = {
+        "kicker_health",
+        "quarterback_availability",
+        "offensive_line_availability",
+        "key_scoring_weapons_availability",
+        "opponent_defensive_context",
+        "scoring_environment",
+        "special_teams_context",
+    }
+    for category in sorted(required):
+        raw["evidence"].append(
+            {
+                "category": category,
+                "finding": f"Evidence finding for {category}.",
+                "impact": "advantage" if category == "kicker_health" else "neutral",
+                "status": "verified",
+                "source": f"test-source:{category}",
+                "retrieved_at": datetime.now(UTC).isoformat(),
+            }
+        )
+    raw["evidence"] = [item for item in raw["evidence"] if item["category"] != missing_category]
+
+    report = build_recommendation_explanation(RecommendationExplanationInput.model_validate(raw))
+
+    assert report["decision_status"] == "incomplete_evidence"
+    assert missing_category in report["coverage"]["missing_categories"]

@@ -1,0 +1,15 @@
+[
+  {
+    "TeamID": 12,
+    "Offense": [
+      {
+        "DepthChartID": 9,
+        "PlayerID": 123,
+        "DepthOrder": 1,
+        "Position": "WR"
+      }
+    ],
+    "Defense": [],
+    "SpecialTeams": []
+  }
+]

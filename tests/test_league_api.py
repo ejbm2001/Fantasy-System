@@ -1,19 +1,29 @@
+import json
 from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from app.core.config import Settings
 from app.db.base import Base
-from app.db.models import LeagueProfileRow
-from app.db.predictions import StartSitDecisionRow
+from app.db.models import (
+    EvidenceRow,
+    LeagueProfileRow,
+    LeagueRosterPlayerRow,
+    PlayerCrosswalkRow,
+    SourceRegistryRow,
+)
+from app.db.predictions import StartSitDecisionRow, WaiverDecisionRow
 from app.db.repositories import store_league_profile
 from app.db.session import get_db_session
 from app.main import app
+from app.schemas.start_sit import StartSitDecisionCreate
+from app.schemas.waiver import WaiverDecisionCreate
 from app.services import auth
 from app.services.prediction_ledger import record_outcome, record_prediction
 
@@ -78,6 +88,153 @@ def seed_profile(session: Session, owner: str, team: str) -> None:
         retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
     )
     session.commit()
+
+
+def seed_player_decision_evidence(session: Session, player_ids: list[str]) -> None:
+    categories = [
+        "player_identity",
+        "team_assignment",
+        "injury",
+        "game_status",
+        "transaction",
+        "depth_chart",
+        "projection",
+        "player_usage",
+        "availability",
+        "opponent",
+        "opponent_defense",
+    ]
+    session.add(
+        SourceRegistryRow(
+            provider_key="trusted-test-feed",
+            display_name="Trusted Test Feed",
+            source_type="test",
+            supported_categories=categories,
+            authority_notes="Enabled test-only evidence source",
+            enabled=True,
+        )
+    )
+    retrieved_at = datetime.now(UTC)
+    for player_index, player_id in enumerate(player_ids):
+        provider_player_id = f"provider-player-{player_index + 1}"
+        session.add(
+            PlayerCrosswalkRow(
+                provider="trusted-test-feed",
+                provider_player_id=provider_player_id,
+                canonical_player_id=player_id,
+            )
+        )
+        for index, category in enumerate(categories):
+            if category == "opponent_defense":
+                continue
+            if category == "projection":
+                value = json.dumps(
+                    {
+                        "player_id": player_id,
+                        "season": 2026,
+                        "season_type": "REG",
+                        "week": 14,
+                        "scoring_format": "ppr",
+                        "projected_points": 18.5 if player_index == 0 else 15.0,
+                        "standard_deviation": 4.0,
+                    }
+                )
+            elif category == "player_usage":
+                value = json.dumps(
+                    {
+                        "snap_share": 0.82,
+                        "route_participation": 0.91,
+                        "target_share": 0.24,
+                        "carries_per_game": 3.5,
+                        "red_zone_touches_per_game": 1.2,
+                        "role": "starter",
+                        "confidence": 0.9,
+                    }
+                )
+            elif category == "availability":
+                value = json.dumps(
+                    {
+                        "player_status": "active",
+                        "quarterback_availability": 0.95,
+                        "offensive_line_availability": 0.88,
+                        "key_weapon_availability": 0.9,
+                        "opponent_front_seven_availability": 0.86,
+                        "opponent_secondary_availability": 0.92,
+                        "confidence": 0.9,
+                    }
+                )
+            elif category == "opponent":
+                value = "BUF"
+            else:
+                value = f"{player_id}:{category}"
+            session.add(
+                EvidenceRow(
+                    entity_type="player",
+                    entity_id=player_id,
+                    category=category,
+                    value=value,
+                    provider="trusted-test-feed",
+                    provider_record_id=(
+                        f"projection:2026REG:14:{provider_player_id}"
+                        if category == "projection"
+                        else f"{player_id}:{index}"
+                    ),
+                    state="verified",
+                    retrieved_at=retrieved_at,
+                )
+            )
+    session.add(
+        EvidenceRow(
+            entity_type="team",
+            entity_id="BUF",
+            category="opponent_defense",
+            value=json.dumps(
+                {
+                    "pressure_rate": 0.28,
+                    "sack_rate": 0.075,
+                    "rush_yards_allowed_per_carry": 4.5,
+                    "te_yards_allowed_per_route": 1.35,
+                    "explosive_pass_rate_allowed": 0.12,
+                    "red_zone_td_rate_allowed": 0.58,
+                    "confidence": 0.9,
+                }
+            ),
+            provider="trusted-test-feed",
+            provider_record_id="BUF:opponent-defense",
+            state="verified",
+            retrieved_at=retrieved_at,
+        )
+    )
+    session.flush()
+
+
+def seed_league_roster_eligibility(
+    session: Session,
+    player_positions: dict[str, list[str]],
+    *,
+    owner_id: str = "alice",
+    league_id: str = "131831",
+    season: int = 2026,
+) -> None:
+    retrieved_at = datetime.now(UTC)
+    for player_id, eligible_positions in player_positions.items():
+        session.add(
+            LeagueRosterPlayerRow(
+                owner_id=owner_id,
+                provider="yahoo",
+                provider_user_id="yahoo-user-alice",
+                provider_league_id=league_id,
+                season=season,
+                canonical_player_id=player_id,
+                position=eligible_positions[0],
+                eligible_positions=eligible_positions,
+                verification_state="verified",
+                source_provider="yahoo",
+                source_record_id=f"roster:{player_id}",
+                retrieved_at=retrieved_at,
+            )
+        )
+    session.flush()
 
 
 def test_league_endpoint_uses_authenticated_tenant_not_query_owner(client, database_session):
@@ -246,16 +403,17 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
         "alternative_position": "WR",
         "recommended_eligibility_verified": True,
         "alternative_eligibility_verified": True,
-        "recommended_projected_points": 18.5,
-        "alternative_projected_points": 15.0,
-        "confidence": 0.82,
-        "model_version": "dna-start-sit-test",
+        # Deliberately false caller values prove that the server ignores them.
+        "recommended_projected_points": 1.0,
+        "alternative_projected_points": 100.0,
+        "confidence": 0.99,
+        "model_version": "caller-controlled-model",
         "roster_snapshot": {"eligible": ["canonical-player-a", "canonical-player-b"]},
         "evidence_snapshot": {"injury": "verified", "usage": "verified"},
         "explanation": explanation_payload("start_sit"),
-        "lock_at": "2026-12-07T13:00:00Z",
-        "recommended_kickoff_at": "2026-12-07T13:05:00Z",
-        "alternative_kickoff_at": "2026-12-07T16:25:00Z",
+        "lock_at": (datetime.now(UTC) + timedelta(hours=2)).isoformat(),
+        "recommended_kickoff_at": (datetime.now(UTC) + timedelta(hours=2, minutes=5)).isoformat(),
+        "alternative_kickoff_at": (datetime.now(UTC) + timedelta(hours=5)).isoformat(),
     }
     headers = {"Authorization": f"Bearer {make_token('alice')}"}
     blocked = client.post("/v1/decisions/start-sit", json=payload, headers=headers)
@@ -269,13 +427,46 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
             provider_league_id="131831",
             provider_team_id="8",
             season=2026,
-            configuration={"roster": {"FLEX": 1}, "scoring": {"format": "ppr"}},
+            configuration={
+                "roster": {"FLEX": 1},
+                "scoring": {"format": "ppr"},
+                "scoring_format": "ppr",
+            },
             configuration_hash="b" * 64,
             verification_state="verified",
-            retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
+            retrieved_at=datetime.now(UTC),
         )
     )
     database_session.flush()
+    missing_roster_eligibility = client.post(
+        "/v1/decisions/start-sit", json=payload, headers=headers
+    )
+    assert missing_roster_eligibility.status_code == 409
+    assert (
+        "Server-verified roster eligibility"
+        in missing_roster_eligibility.json()["detail"]["message"]
+    )
+    seed_league_roster_eligibility(
+        database_session,
+        {
+            "canonical-player-a": ["RB", "W/R/T"],
+            "canonical-player-b": ["WR", "W/R/T"],
+        },
+    )
+    missing_evidence = client.post("/v1/decisions/start-sit", json=payload, headers=headers)
+    assert missing_evidence.status_code == 409
+    assert "Scenario evidence gate" in missing_evidence.json()["detail"]["message"]
+    seed_player_decision_evidence(
+        database_session,
+        ["canonical-player-a", "canonical-player-b"],
+    )
+    unconfigured_slot = client.post(
+        "/v1/decisions/start-sit",
+        json={**payload, "decision_key": "league-131831-week14-qb", "lineup_slot": "QB"},
+        headers=headers,
+    )
+    assert unconfigured_slot.status_code == 409
+    assert "not configured" in unconfigured_slot.json()["detail"]
     response = client.post("/v1/decisions/start-sit", json=payload, headers=headers)
     assert response.status_code == 200
     assert response.json()["status"] == "captured_pre_kickoff"
@@ -283,7 +474,53 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
     stored = database_session.query(StartSitDecisionRow).one()
     assert stored.owner_id == "alice"
     assert stored.league_id == "131831"
+    assert stored.recommended_eligibility_verified is True
+    assert stored.alternative_eligibility_verified is True
+    assert stored.recommended_position == "RB"
+    assert stored.alternative_position == "WR"
+    assert stored.recommended_player_id == "canonical-player-a"
+    assert stored.alternative_player_id == "canonical-player-b"
+    assert stored.recommended_projected_points == 18.5
+    assert stored.alternative_projected_points == 15.0
+    assert stored.confidence is None
+    assert stored.model_version == "dna-start-sit-normal-v1"
+    assert (
+        stored.evidence_snapshot["server_generated_projection_comparison"]["preferred_player_id"]
+        == "canonical-player-a"
+    )
+    scenario_result = stored.evidence_snapshot["scenario_analysis"]
+    assert scenario_result["decision_type"] == "scenario_weighted_start_sit"
+    assert scenario_result["preferred_player_id"] == "canonical-player-a"
+    assert scenario_result["expected_recommended_points"] == 18.5
+    assert scenario_result["expected_alternative_points"] == 15.0
+    assert scenario_result["team_win_probability"] is None
+    assert (
+        stored.evidence_snapshot["scenario_analysis_status"]
+        == "projection_uncertainty_scenarios_generated_uncalibrated"
+    )
+    assert (
+        stored.evidence_snapshot["scenario_generation_assumptions"][
+            "candidate_outcomes_assumed_independent"
+        ]
+        is True
+    )
+    assert stored.roster_snapshot["source"] == "authenticated_yahoo_roster"
+    assert stored.evidence_snapshot["roster_eligibility"]["canonical-player-a"]["status"] == "allow"
+    assert "injury" not in stored.evidence_snapshot
+    assert "usage" not in stored.evidence_snapshot
     assert stored.evidence_snapshot["recommendation_explanation"]["advantages"]
+    assert set(stored.evidence_snapshot["scenario_evidence"]) == {
+        "canonical-player-a",
+        "canonical-player-b",
+    }
+    assert all(
+        result["status"] == "allow"
+        for result in stored.evidence_snapshot["decision_safety_gate"].values()
+    )
+    assert set(stored.evidence_snapshot["decision_safety_gate"]) == {
+        "canonical-player-a",
+        "canonical-player-b",
+    }
     assert stored.evidence_snapshot["recommendation_explanation"]["disadvantages_and_risks"]
     assert response.json()["explanation_report"]["decision_status"] == "ready_for_human_review"
     incomplete_payload = {
@@ -333,7 +570,7 @@ def test_waiver_decision_capture_is_authenticated_tenant_scoped_and_requires_ver
         "roster_snapshot": {"bench": ["canonical-drop"]},
         "evidence_snapshot": {"role": "verified"},
         "explanation": explanation_payload("waiver"),
-        "waiver_deadline_at": "2026-12-07T12:00:00Z",
+        "waiver_deadline_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
     }
     headers = {"Authorization": f"Bearer {make_token('alice')}"}
     blocked = client.post("/v1/decisions/waiver", json=payload, headers=headers)
@@ -350,10 +587,14 @@ def test_waiver_decision_capture_is_authenticated_tenant_scoped_and_requires_ver
             configuration={"roster": {"RB": 2}, "scoring": {"format": "ppr"}},
             configuration_hash="c" * 64,
             verification_state="verified",
-            retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
+            retrieved_at=datetime.now(UTC),
         )
     )
     database_session.flush()
+    missing_evidence = client.post("/v1/decisions/waiver", json=payload, headers=headers)
+    assert missing_evidence.status_code == 409
+    assert "Decision Safety Gate" in missing_evidence.json()["detail"]["message"]
+    seed_player_decision_evidence(database_session, ["canonical-add", "canonical-drop"])
     response = client.post("/v1/decisions/waiver", json=payload, headers=headers)
     assert response.status_code == 200
     assert response.json()["status"] == "captured_pre_waiver_deadline"
@@ -363,8 +604,17 @@ def test_waiver_decision_capture_is_authenticated_tenant_scoped_and_requires_ver
     stored = database_session.query(WaiverDecisionRow).one()
     assert stored.owner_id == "alice"
     assert stored.league_id == "131831"
+    assert "role" not in stored.evidence_snapshot
     assert stored.evidence_snapshot["recommendation_explanation"]["advantages"]
     assert stored.evidence_snapshot["recommendation_explanation"]["disadvantages_and_risks"]
+    assert set(stored.evidence_snapshot["decision_safety_gate"]) == {
+        "canonical-add",
+        "canonical-drop",
+    }
+    assert all(
+        result["status"] == "allow"
+        for result in stored.evidence_snapshot["decision_safety_gate"].values()
+    )
     assert response.json()["explanation_report"]["decision_status"] == "ready_for_human_review"
 
 
@@ -420,3 +670,152 @@ def test_waiver_outcome_endpoint_cannot_access_another_tenant(client, database_s
         headers={"Authorization": f"Bearer {make_token('alice')}"},
     )
     assert response.status_code == 404
+
+
+def test_two_leagues_for_one_tenant_keep_settings_and_teams_separate(client, database_session):
+    # These are isolated synthetic profiles, not claims about live league settings.
+    return_config = {
+        "roster": {"QB": 1, "RB": 2, "WR": 2, "TE": 1, "FLEX": 1, "K": 1, "DEF": 1},
+        "scoring": {"format": "ppr", "pass_td": 6},
+        "playoffs": {"weeks": [15, 16, 17], "bye_weeks": [15]},
+    }
+    house_config = {
+        "roster": {"QB": 1, "RB": 2, "WR": 3, "TE": 1, "FLEX": 1, "K": 1, "DEF": 1},
+        "scoring": {"format": "half_ppr", "pass_td": 4},
+        "playoffs": {"weeks": [15, 16, 17], "bye_weeks": []},
+    }
+    retrieved = datetime(2026, 12, 1, 12, tzinfo=UTC)
+    store_league_profile(
+        database_session,
+        owner_id="alice",
+        provider="yahoo",
+        provider_user_id="yahoo-user-alice",
+        provider_league_id="synthetic-return-league",
+        provider_team_id="8",
+        season=2026,
+        configuration=return_config,
+        verification_state="partial",
+        retrieved_at=retrieved,
+    )
+    store_league_profile(
+        database_session,
+        owner_id="alice",
+        provider="yahoo",
+        provider_user_id="yahoo-user-alice",
+        provider_league_id="synthetic-second-league",
+        provider_team_id="2",
+        season=2026,
+        configuration=house_config,
+        verification_state="partial",
+        retrieved_at=retrieved,
+    )
+    database_session.commit()
+    headers = {"Authorization": f"Bearer {make_token('alice')}"}
+
+    return_path = "/v1/leagues/yahoo/synthetic-return-league?season=2026"
+    house_path = "/v1/leagues/yahoo/synthetic-second-league?season=2026"
+    return_response = client.get(return_path, headers=headers)
+    house_response = client.get(house_path, headers=headers)
+
+    assert return_response.status_code == house_response.status_code == 200
+    assert return_response.json()["provider_team_id"] == "8"
+    assert house_response.json()["provider_team_id"] == "2"
+    assert return_response.json()["configuration"] == return_config
+    assert house_response.json()["configuration"] == house_config
+    return_hash = return_response.json()["configuration_hash"]
+    house_hash = house_response.json()["configuration_hash"]
+    assert return_hash != house_hash
+
+
+def test_waiver_add_drop_capture_is_bound_to_verified_league_and_immutable(
+    client, database_session
+):
+    league_hash = "c" * 64
+    database_session.add(
+        LeagueProfileRow(
+            owner_id="alice",
+            provider="yahoo",
+            provider_user_id="yahoo-user-alice",
+            provider_league_id="synthetic-return-league",
+            provider_team_id="8",
+            season=2026,
+            configuration={"roster": {"FLEX": 1}, "scoring": {"format": "ppr"}},
+            configuration_hash=league_hash,
+            verification_state="verified",
+            retrieved_at=datetime.now(UTC),
+        )
+    )
+    database_session.flush()
+    seed_player_decision_evidence(
+        database_session, ["canonical-waiver-add", "canonical-waiver-drop"]
+    )
+    deadline = (datetime.now(UTC) + timedelta(hours=2)).isoformat()
+    payload = {
+        "decision_key": "synthetic-return-week14-waiver",
+        "provider": "yahoo",
+        "league_id": "synthetic-return-league",
+        "league_configuration_hash": league_hash,
+        "season": 2026,
+        "week": 14,
+        "add_player_id": "canonical-waiver-add",
+        "drop_player_id": "canonical-waiver-drop",
+        "waiver_priority": 1,
+        "move_intent": "temporary",
+        "short_term_weeks": 2,
+        "model_version": "dna-synthetic-waiver-1",
+        "add_projected_points": 12.5,
+        "drop_projected_points": 6.0,
+        "roster_snapshot": {
+            "league_id": "synthetic-return-league",
+            "roster_player_ids": ["canonical-waiver-drop"],
+            "add_drop_type": "temporary",
+        },
+        "evidence_snapshot": {"usage": "verified", "availability": "verified"},
+        "explanation": explanation_payload("waiver"),
+        "waiver_deadline_at": deadline,
+    }
+    headers = {"Authorization": f"Bearer {make_token('alice')}"}
+
+    wrong_league_truth = client.post(
+        "/v1/decisions/waiver",
+        json={**payload, "league_configuration_hash": "d" * 64},
+        headers=headers,
+    )
+    assert wrong_league_truth.status_code == 409
+
+    response = client.post("/v1/decisions/waiver", json=payload, headers=headers)
+    assert response.status_code == 200
+    assert response.json()["status"] == "captured_pre_waiver_deadline"
+    stored = database_session.get(WaiverDecisionRow, response.json()["decision_id"])
+    assert stored is not None
+    assert stored.owner_id == "alice"
+    assert stored.league_id == "synthetic-return-league"
+    assert stored.league_configuration_hash == league_hash
+    assert stored.add_player_id == "canonical-waiver-add"
+    assert stored.drop_player_id == "canonical-waiver-drop"
+    assert stored.waiver_priority == 1
+    assert stored.move_intent == "temporary"
+    assert stored.short_term_weeks == 2
+    assert stored.roster_snapshot["league_id"] == "synthetic-return-league"
+
+    changed_replay = client.post(
+        "/v1/decisions/waiver",
+        json={**payload, "add_projected_points": 99.0},
+        headers=headers,
+    )
+    assert changed_replay.status_code == 422
+    assert "different immutable snapshot" in changed_replay.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    "schema",
+    [StartSitDecisionCreate, WaiverDecisionCreate],
+)
+def test_decision_write_schemas_reject_caller_supplied_owner_id(schema):
+    # Tenant ownership must come from the verified bearer identity, never request JSON.
+    with pytest.raises(ValidationError) as error:
+        schema.model_validate({"owner_id": "victim"})
+    assert any(
+        item["loc"] == ("owner_id",) and item["type"] == "extra_forbidden"
+        for item in error.value.errors()
+    )

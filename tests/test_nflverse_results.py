@@ -62,9 +62,9 @@ def test_fetch_rejects_non_finite_points():
 
 def test_fetch_rejects_duplicate_player_rows_for_target_week():
     csv = (
-        "player_id,season,week,season_type,fantasy_points_ppr\\n"
-        "gsis-1,2026,14,REG,18.25\\n"
-        "gsis-1,2026,14,REG,18.25\\n"
+        "player_id,season,week,season_type,fantasy_points_ppr\n"
+        "gsis-1,2026,14,REG,18.25\n"
+        "gsis-1,2026,14,REG,18.25\n"
     )
     client = StubClient(httpx.Response(200, text=csv))
     with pytest.raises(ResultsFeedError, match="duplicate player IDs"):
@@ -73,8 +73,8 @@ def test_fetch_rejects_duplicate_player_rows_for_target_week():
 
 def test_fetch_rejects_incomplete_target_week_rows():
     csv = (
-        "player_id,season,week,season_type,fantasy_points_ppr\\n"
-        ",2026,14,REG,18.25\\n"
+        "player_id,season,week,season_type,fantasy_points_ppr\n"
+        ",2026,14,REG,18.25\n"
     )
     client = StubClient(httpx.Response(200, text=csv))
     with pytest.raises(ResultsFeedError, match="missing player ID or fantasy points"):

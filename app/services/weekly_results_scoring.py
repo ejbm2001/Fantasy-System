@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
 
@@ -38,11 +38,12 @@ def score_weekly_results_refresh(
     if confirmed_final is not True:
         raise ValueError("explicit final confirmation is required before scoring")
 
+    retrieval_timestamp = retrieved_at or datetime.now(UTC)
     results = fetch_weekly_player_results(
         season,
         week,
         season_type=season_type,
-        retrieved_at=retrieved_at,
+        retrieved_at=retrieval_timestamp,
         client=client,
     )
     if not results:
@@ -77,6 +78,7 @@ def score_weekly_results_refresh(
         "week": week,
         "season_type": season_type.upper(),
         "source": "nflverse:stats_player_week",
+        "retrieved_at": retrieval_timestamp.isoformat(),
         "feed_row_count": len(results),
         "reconciliation": preview,
         "outcomes_created": scored_count,

@@ -9,8 +9,8 @@ from dataclasses import dataclass
 from datetime import date
 from urllib.parse import urlsplit
 
-from .http_adapter import JsonFeedConfig, JsonRestNFLAdapter
-from .models import EventKind, EvidenceStatus
+from ..http_adapter import JsonFeedConfig, JsonRestNFLAdapter
+from ..models import EventKind, EvidenceStatus
 
 
 @dataclass(frozen=True)

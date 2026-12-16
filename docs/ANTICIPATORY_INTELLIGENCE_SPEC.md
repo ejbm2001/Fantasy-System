@@ -28,31 +28,31 @@ Model direct and downstream effects across offense and defense, including replac
 ### 2.3 Hidden Usage Intelligence
 Evaluate snaps, routes, route participation, target share, carries, red-zone/goal-line work, third-down and two-minute usage, personnel groupings, and opportunity trends. Separate volume from efficiency and small-sample noise.
 
-### 2.4 Defensive Weakness Identification
+### 2.4 Usage Trend & Coaching Evidence (implementation increment)\nCompare supplied baseline and recent game windows for snap share, route participation, target share, carries, targets, red-zone touches, and goal-line touches. Require minimum sample sizes, consistent player/team identity, unique game IDs, valid metric ranges, and fresh evidence. Material increases/decreases create review flags; future role effects remain inferred even when the underlying statistics are verified.\n\nRepresent coaching changes with separate observed-change and possible-usage-implication fields. Assess evidence status, freshness, and conflicts without converting a coach quote or scheme observation into a guaranteed workload prediction. Live discovery, provider mappings, and scheme modeling remain future work.\n\n### 2.5 Defensive Weakness Identification
 Identify opponent vulnerabilities by position, personnel, scheme, coverage, front, pressure, and recent availability. Evaluate player-specific fit.
 
-### 2.5 Game Script Prediction
+### 2.6 Game Script Prediction
 Estimate plausible game states and effects on pass/rush rate, pace, volume, and scoring. Use spreads, totals, tendencies, personnel, and matchup as evidence, not deterministic truth.
 
-### 2.6 Market Movement Intelligence
+### 2.7 Market Movement Intelligence
 Track game totals, spreads, line movement, and licensed player markets. Markets are supplementary and cannot override verified role, injury, league-scoring, or matchup evidence.
 
-### 2.7 Player Fatigue & Performance Decline
+### 2.8 Player Fatigue & Performance Decline
 Track workload, efficiency, availability, reliable explosiveness proxies, practice participation, and role. Do not diagnose injury/fatigue from performance alone.
 
-### 2.8 Schedule Advantage Forecasting
+### 2.9 Schedule Advantage Forecasting
 Evaluate remaining schedule, fantasy playoff weeks, opponent tendencies, venue, travel/rest, weather, and role stability using the user's actual league format/settings.
 
-### 2.9 Opponent Roster Intelligence
+### 2.10 Opponent Roster Intelligence
 With authorized league data, analyze opponent needs, flexibility, bench depth, bye/injury exposure, and waiver demand. Blocking must not sacrifice user roster value without quantified rationale.
 
-### 2.10 Player Breakout Early-Warning System
+### 2.11 Player Breakout Early-Warning System
 Detect converging leading indicators: increasing usage, role clarity, teammate absences, coaching changes, supporting personnel, matchup, and market movement. Require minimum evidence and detect false positives.
 
-### 2.11 Counterfactual Decision Intelligence
+### 2.12 Counterfactual Decision Intelligence
 Compare each action with no action and realistic alternatives, including drop cost, lineup/bench effects, schedule, opponent impact, roster constraints, and matchup-specific win-probability change. Show ranges when uncertain.
 
-### 2.12 Self-Learning Prediction & Correction Engine
+### 2.13 Self-Learning Prediction & Correction Engine
 Maintain an immutable, timestamped Prediction Ledger with inputs, provenance, model version, confidence, predicted range, and outcome. Evaluate calibration, decision value, and subgroup performance without leakage; use champion/challenger evaluation.
 
 ## 3. Cross-cutting operating requirements

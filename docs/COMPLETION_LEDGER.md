@@ -12,6 +12,7 @@
 | Provider-neutral NFL ingestion contract | Implemented; CI-verified | `dna/data_ingestion.py`; freshness, provenance, deduplication, and conflict tests |
 | Configurable HTTPS JSON feed adapter | Implemented; CI-verified | `dna/http_adapter.py`; runtime secrets, injectable transport, strict field/timestamp validation |
 | Full unit-test suite | CI-verified | Run [49691614386](https://github.com/ejbm2001/Fantasy-System/actions/runs/49691614386); commit `e0b0c1843f643b8f5a6da511e6857b685b5fb38e`; command `python -m unittest discover -s tests -v`; 24 tests passed |
+| Provider evaluation | Documented | [Data provider evaluation](./DATA_PROVIDER_EVALUATION.md); no vendor selected or purchased |
 | Provider credentials and source mapping | Not configured | Vendor selection, paid access approval if required, secret provisioning, and live-feed contract tests |
 | NFL-wide scheduled scanning | Not implemented | Requires configured live provider adapters and scheduling/operations |
 | Coaching/scheme, usage, matchup, and market engines | Not implemented | See [architecture specification](./ANTICIPATORY_INTELLIGENCE_SPEC.md) |

@@ -1,0 +1,31 @@
+name: D.N.A. guarded NFL refresh
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/30 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dna-nfl-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Verify live-feed gates without exposing credentials
+        env:
+          SPORTSDATAIO_API_KEY: ${{ secrets.SPORTSDATAIO_API_KEY }}
+          SPORTSDATAIO_NFL_FEEDS_ENABLED: ${{ vars.SPORTSDATAIO_NFL_FEEDS_ENABLED }}
+          SPORTSDATAIO_NFL_FEEDS_CONFIGURED: ${{ vars.SPORTSDATAIO_NFL_FEEDS_CONFIGURED }}
+        run: python scripts/check_nfl_refresh_gate.py

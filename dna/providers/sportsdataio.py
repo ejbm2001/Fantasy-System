@@ -11,6 +11,8 @@ from urllib.parse import urlsplit
 
 from ..http_adapter import JsonFeedConfig, JsonRestNFLAdapter
 from ..models import EventKind, EvidenceStatus
+from ..reliability import RetryPolicy, retrying_transport
+from time import sleep as _sleep
 
 
 @dataclass(frozen=True)
@@ -50,6 +52,8 @@ def build_sportsdataio_adapter(
     source_url_path: tuple[str, ...] | None = None,
     transport=None,
     clock=None,
+    retry_policy: RetryPolicy = RetryPolicy(),
+    sleep=_sleep,
 ) -> JsonRestNFLAdapter:
     """Build an adapter using SportsDataIO's documented key header.
 
@@ -72,8 +76,13 @@ def build_sportsdataio_adapter(
         auth_header="Ocp-Apim-Subscription-Key",
     )
     kwargs = {}
-    if transport is not None:
-        kwargs["transport"] = transport
+    base_transport = transport
+    if base_transport is None:
+        from ..http_adapter import _https_get
+        base_transport = _https_get
+    kwargs["transport"] = retrying_transport(
+        base_transport, policy=retry_policy, sleep=sleep,
+    )
     if clock is not None:
         kwargs["clock"] = clock
     return JsonRestNFLAdapter(config, secret=secret, **kwargs)

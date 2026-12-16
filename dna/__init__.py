@@ -4,6 +4,9 @@ from .data_ingestion import (
     IngestionConflict, IngestionResult, NFLDataAdapter, RawNFLUpdate,
     ingest_from_adapters, normalize_updates,
 )
+from .event_intelligence import (
+    EventAssessment, PrioritizedOpportunity, assess_events, prioritize_opportunities,
+)
 from .feed_contract import ValidatedFeedContract, load_feed_contract, validate_feed_contract_document
 from .http_adapter import JsonFeedConfig, JsonRestNFLAdapter, ProviderRequestError
 from .reliability import (
@@ -23,14 +26,16 @@ from .providers.sportsdataio import SportsDataIOEndpoints, build_sportsdataio_ad
 __version__ = "0.1.0"
 
 __all__ = [
-    "SQLiteAlertStore", "NFLPollingRunner", "PollingCycle", "SQLitePollingStateStore", "OperationalAlert", "PollFailure", "RefreshResult",
-    "build_alerts", "refresh_adapters", "EventKind", "EvidenceRecord",
-    "EvidenceStatus", "ImpactLink", "NFLSignal", "OpportunityCandidate",
-    "PlayerImpactEdge", "IngestionConflict", "IngestionResult", "NFLDataAdapter",
-    "RawNFLUpdate", "JsonFeedConfig", "JsonRestNFLAdapter", "ProviderRequestError",
-    "HealthTrackedAdapter", "RetryPolicy", "SourceHealth", "SourceHealthRegistry",
-    "SQLiteSourceHealthRegistry", "SourceHealthState", "retrying_transport",
-    "SportsDataIOEndpoints", "build_sportsdataio_adapter", "ValidatedFeedContract",
-    "load_feed_contract", "validate_feed_contract_document", "detect_opportunities",
-    "ingest_from_adapters", "normalize_updates", "propagate_player_impacts",
+    "SQLiteAlertStore", "NFLPollingRunner", "PollingCycle", "SQLitePollingStateStore",
+    "OperationalAlert", "PollFailure", "RefreshResult", "build_alerts", "refresh_adapters",
+    "EventKind", "EvidenceRecord", "EvidenceStatus", "ImpactLink", "NFLSignal",
+    "OpportunityCandidate", "PlayerImpactEdge", "IngestionConflict", "IngestionResult",
+    "NFLDataAdapter", "RawNFLUpdate", "JsonFeedConfig", "JsonRestNFLAdapter",
+    "ProviderRequestError", "HealthTrackedAdapter", "RetryPolicy", "SourceHealth",
+    "SourceHealthRegistry", "SQLiteSourceHealthRegistry", "SourceHealthState",
+    "retrying_transport", "SportsDataIOEndpoints", "build_sportsdataio_adapter",
+    "ValidatedFeedContract", "load_feed_contract", "validate_feed_contract_document",
+    "detect_opportunities", "ingest_from_adapters", "normalize_updates",
+    "propagate_player_impacts", "EventAssessment", "PrioritizedOpportunity",
+    "assess_events", "prioritize_opportunities",
 ]

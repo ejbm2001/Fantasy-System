@@ -155,3 +155,25 @@ class SourceHealthRegistry:
             consecutive_failures=failures,
             last_error=error,
         )
+
+
+class HealthTrackedAdapter:
+    """Wrap an adapter so every poll updates a shared source-health registry."""
+
+    def __init__(self, adapter, registry: SourceHealthRegistry, *, clock: Callable[[], datetime]):
+        self._adapter = adapter
+        self._registry = registry
+        self._clock = clock
+
+    @property
+    def source_name(self) -> str:
+        return self._adapter.source_name
+
+    def fetch_updates(self, *, since: datetime | None = None):
+        try:
+            updates = tuple(self._adapter.fetch_updates(since=since))
+        except Exception as exc:
+            self._registry.record_failure(self.source_name, at=self._clock(), error=exc)
+            raise
+        self._registry.record_success(self.source_name, at=self._clock())
+        return updates

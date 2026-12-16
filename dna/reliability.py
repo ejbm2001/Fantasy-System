@@ -137,12 +137,12 @@ class SourceHealthRegistry:
             last_success = self._success.get(source)
             failures = self._failures.get(source, 0)
             error = self._errors.get(source)
-        if last_success is None:
-            state = SourceHealthState.FAILED if failures >= self._failed_after else SourceHealthState.UNKNOWN
+        if failures >= self._failed_after:
+            state = SourceHealthState.FAILED
+        elif last_success is None:
+            state = SourceHealthState.DEGRADED if failures else SourceHealthState.UNKNOWN
         elif now.astimezone(timezone.utc) - last_success > self._stale_after:
             state = SourceHealthState.STALE
-        elif failures >= self._failed_after:
-            state = SourceHealthState.FAILED
         elif failures:
             state = SourceHealthState.DEGRADED
         else:

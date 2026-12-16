@@ -1,5 +1,13 @@
 """D.N.A. fantasy-football intelligence foundation."""
 
+from .data_ingestion import (
+    IngestionConflict,
+    IngestionResult,
+    NFLDataAdapter,
+    RawNFLUpdate,
+    ingest_from_adapters,
+    normalize_updates,
+)
 from .impact_graph import PlayerImpactEdge, propagate_player_impacts
 from .models import (
     EventKind,
@@ -21,6 +29,12 @@ __all__ = [
     "NFLSignal",
     "OpportunityCandidate",
     "PlayerImpactEdge",
+    "IngestionConflict",
+    "IngestionResult",
+    "NFLDataAdapter",
+    "RawNFLUpdate",
     "detect_opportunities",
+    "ingest_from_adapters",
+    "normalize_updates",
     "propagate_player_impacts",
 ]

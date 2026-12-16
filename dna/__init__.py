@@ -4,6 +4,7 @@ from .data_ingestion import (
     IngestionConflict, IngestionResult, NFLDataAdapter, RawNFLUpdate,
     ingest_from_adapters, normalize_updates,
 )
+from .usage_feed import UsageFeedContract, UsageFeedResult, normalize_usage_payload
 from .coaching_usage import (
     CoachingAssessment, CoachingSignal, UsageObservation, UsageTrend,
     analyze_usage_change, assess_coaching_signals,
@@ -43,5 +44,5 @@ __all__ = [
     "propagate_player_impacts", "EventAssessment", "PrioritizedOpportunity",
     "assess_events", "prioritize_opportunities", "UsageObservation", "UsageTrend",
     "CoachingSignal", "CoachingAssessment", "analyze_usage_change",
-    "assess_coaching_signals",
+    "assess_coaching_signals", "UsageFeedContract", "UsageFeedResult", "normalize_usage_payload",
 ]

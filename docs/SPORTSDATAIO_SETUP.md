@@ -51,3 +51,28 @@ The scheduled workflow currently validates configuration only. Even a valid cont
 4. Add fixture tests and run live authorized acceptance checks in a protected environment.
 5. Complete and review the live polling runner, persistent production storage, monitoring, and authorized notification integration.
 6. Enable scheduled polling only after explicit operational acceptance.
+
+
+## 6. Polling runner and durable state
+
+The repository now includes `dna/polling.py` and `scripts/run_nfl_refresh.py`.
+The runner polls each configured feed independently, keeps successful feed
+results when another feed fails, records sanitized per-source health, persists
+alerts, and advances a source cursor only after a successful fetch. A bounded
+overlap is applied to stored cursors to reduce boundary gaps. Empty successful
+feeds are distinct from failed requests.
+
+The executable entrypoint requires all of the following before making a
+network request:
+- `SPORTSDATAIO_API_KEY` supplied through the runtime secret manager.
+- `SPORTSDATAIO_NFL_FEEDS_ENABLED=true`.
+- `SPORTSDATAIO_NFL_FEEDS_CONFIGURED=true`, set only after licensed schema review.
+- `SPORTSDATAIO_LIVE_POLL_ACCEPTED=true`, an independent explicit operations gate.
+- `DNA_NFL_REFRESH_DB` pointing to a durable writable SQLite database location.
+
+The GitHub scheduled workflow remains a configuration-only gate. It does not
+invoke the live runner because hosted GitHub runner disks are ephemeral and
+would not preserve cursor, health, or alert state between scheduled jobs.
+Run the live entrypoint only in an approved protected environment with durable
+storage, after the vendor contract and sanitized fixture tests have been
+reviewed. Do not enable live polling merely because unit tests pass.

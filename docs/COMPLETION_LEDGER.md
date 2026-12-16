@@ -20,11 +20,11 @@
 | Per-source polling runner | Implemented; prior CI-verified | `dna/polling.py`; independent cursors, partial success, durable health/alerts; live runner separately gated |
 | Evidence-gated event assessment | Implemented; CI-verified | `dna/event_intelligence.py`; conflict/staleness/UNKNOWN blocks promotion; missing evidence fails closed |
 | Opportunity triage | Implemented; CI-verified | Qualitative review tiers only; no projections or calibrated probabilities |
-| Test suite | CI-verified: 78 tests passed | [Run #98](https://github.com/ejbm2001/Fantasy-System/actions/runs/49696048554), commit `1ad97e6ba42f8a909f338b3bfbba80682d474902`; command `python -m unittest discover -s tests -v` |
+| Test suite | CI-verified baseline: 78 tests passed; new usage/coaching tests pending | [Run #98](https://github.com/ejbm2001/Fantasy-System/actions/runs/49696048554); new module requires current CI verification |
 | Provider credentials and field mappings | Blocked on external access/review | Confirm commercial NFL data rights, vendor dictionary, sanitized examples, and secret configuration |
 | Production polling | Not enabled | Durable protected runtime, live acceptance, rollback and monitoring remain required |
 | Notification delivery | Not implemented | Requires authorized notification provider and tests |
-| Coaching/scheme, usage, matchup, market engines | Not implemented | See architecture specification |
+| Usage trend intelligence | Implemented; pending current CI | `dna/coaching_usage.py`; compares snap share, route participation, target share, carries, targets, red-zone and goal-line usage across two windows; stale/unknown evidence is held |\n| Coaching-change evidence assessment | Implemented; pending current CI | `dna/coaching_usage.py`; preserves observed change separately from possible usage implication; conflicts and stale evidence are held |\n| Full coaching/scheme intent model | Not implemented | Current module assesses supplied coaching signals; it does not discover coaching changes or infer scheme effects from live data |\n| Matchup, market, weather engines | Not implemented | See architecture specification |
 | League provider truth/isolation | Not implemented | Requires Yahoo/ESPN/Sleeper contracts and security tests |
 | Win-probability model | Not implemented | Requires historical data, calibration, backtesting |
 | Prediction ledger/self-learning | Not implemented | Requires immutable storage, evaluation, leakage controls |
@@ -34,7 +34,7 @@
 
 - Event assessments are conservative evidence summaries, not player-status adjudications or fantasy recommendations.
 - Conflicts, stale evidence, and UNKNOWN evidence place events/candidates on hold.
-- Opportunity tiers are qualitative queue ordering, not probabilities, projections, start/sit calls, or waiver claims.
+- Opportunity tiers are qualitative queue ordering, not probabilities, projections, start/sit calls, or waiver claims.\n- Usage trends are descriptive changes across supplied game windows; even verified statistics yield an inferred role implication, not verified future usage.\n- Coaching assessments evaluate provenance/freshness/conflicts of supplied signals; they do not autonomously discover coaching intent or prove its fantasy impact.
 - Provider adapters use mocked transports; this is not live vendor verification.
 - The feed-contract validator requires explicit licensed/schema review and rejects unapproved endpoints or mappings.
 - The scheduled workflow remains configuration-only. The protected runner requires separate live-acceptance and durable database gates.

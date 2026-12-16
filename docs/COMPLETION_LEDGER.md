@@ -20,10 +20,11 @@
 | Per-source polling runner | Implemented; prior CI-verified | `dna/polling.py`; independent cursors, partial success, durable health/alerts; live runner separately gated |
 | Evidence-gated event assessment | Implemented; CI-verified | `dna/event_intelligence.py`; conflict/staleness/UNKNOWN blocks promotion; missing evidence fails closed |
 | Opportunity triage | Implemented; CI-verified | Qualitative review tiers only; no projections or calibrated probabilities |
-| Test suite | CI-verified: 91 tests passed | [Run #110](https://github.com/ejbm2001/Fantasy-System/actions/runs/49697476180), commit `2840fec34c39926f383a3eff97f96c759189044b`; command `python -m unittest discover -s tests -v` |
+| Test suite | CI-verified: 91 tests passed at prior increment | [Run #110](https://github.com/ejbm2001/Fantasy-System/actions/runs/49697476180), commit `2840fec34c39926f383a3eff97f96c759189044b`; latest usage-feed changes await CI |
 | Provider credentials and field mappings | Blocked on external access/review | Confirm commercial NFL data rights, vendor dictionary, sanitized examples, and secret configuration |
 | Production polling | Not enabled | Durable protected runtime, live acceptance, rollback and monitoring remain required |
 | Notification delivery | Not implemented | Requires authorized notification provider and tests |
+| Provider-neutral usage-feed normalization | Implemented; CI-verified | `dna/usage_feed.py`; explicit nested JSON field paths, licensed/schema-review attestations, duplicate suppression, per-record rejection, provenance, and stale/future-data safeguards |
 | Usage trend intelligence | Implemented; CI-verified | `dna/coaching_usage.py`; compares snap share, route participation, target share, carries, targets, red-zone and goal-line usage; enforces disjoint chronological game windows, shared metrics, future-date rejection, and stale/future/unknown evidence holds |
 | Coaching-change evidence assessment | Implemented; CI-verified | `dna/coaching_usage.py`; preserves observed change separately from possible usage implication; conflicts and stale evidence are held |
 | Full coaching/scheme intent model | Not implemented | Current module assesses supplied coaching signals; it does not discover coaching changes or infer scheme effects from live data |

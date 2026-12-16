@@ -82,6 +82,15 @@ class ReliabilityTests(unittest.TestCase):
         self.assertEqual(registry.record_failure("sportsdataio", at=now, error=err).state, SourceHealthState.FAILED)
         self.assertEqual(registry.record_success("sportsdataio", at=now + timedelta(minutes=1)).state, SourceHealthState.HEALTHY)
 
+    def test_first_failed_poll_is_degraded_until_threshold(self):
+        registry = SourceHealthRegistry(failed_after=2)
+        now = datetime(2026, 12, 15, 20, tzinfo=timezone.utc)
+        health = registry.record_failure(
+            "sportsdataio", at=now,
+            error=ProviderRequestError("unavailable", status_code=503, retryable=True),
+        )
+        self.assertEqual(health.state, SourceHealthState.DEGRADED)
+
     def test_health_marks_successful_but_old_feed_stale(self):
         registry = SourceHealthRegistry(stale_after=timedelta(minutes=30))
         now = datetime(2026, 12, 15, 20, tzinfo=timezone.utc)

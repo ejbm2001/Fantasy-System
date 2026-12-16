@@ -81,6 +81,12 @@ class FeedContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing"):
             validate_feed_contract_document(doc)
 
+    def test_rejects_unknown_feed_contract_keys(self):
+        doc = valid_contract()
+        doc["feeds"][0]["since_paramter"] = "updatedSince"
+        with self.assertRaisesRegex(ValueError, "unknown keys"):
+            validate_feed_contract_document(doc)
+
     def test_accepts_documented_incremental_cursor_parameter(self):
         doc = valid_contract()
         doc["feeds"][0]["since_query_parameter"] = "updatedSince"

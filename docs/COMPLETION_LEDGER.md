@@ -17,7 +17,7 @@
 | SportsDataIO feed-contract validator | Implemented; CI-verified | `dna/feed_contract.py`; requires explicit licensed/schema-review attestations, exactly three feed contracts, exact host allowlist, explicit field mappings |
 | Disabled feed-contract template | Implemented; CI-verified | `config/sportsdataio_nfl_feeds.json`; deliberately contains no guessed endpoint or field mappings |
 | Guarded refresh workflow | Implemented; CI-verified configuration gate | `.github/workflows/nfl-refresh.yml`; scheduled/manual configuration check only; no live polling |
-| Full unit-test suite | Awaiting CI for this increment | Previous verified run: [run #65](https://github.com/ejbm2001/Fantasy-System/actions/runs/49693614535), 53 tests passed at commit `28c3ca7d58b8f6ba9279983199ca97899c393e1e` |
+| Full unit-test suite | CI-verified | [Run #71](https://github.com/ejbm2001/Fantasy-System/actions/runs/49694096364); 61 tests passed at commit `d72215226c2a954ff15fa2a0093e2932f48dfec0`; command `python -m unittest discover -s tests -v` |
 | Provider credentials and actual field mappings | Blocked on external access/review | Confirm commercial NFL subscription/data rights, obtain current data dictionary and sanitized examples, configure secret outside chat |
 | Live polling runner and production storage | Not implemented | Requires validated vendor contract, runner acceptance, durable deployment storage, rollback and monitoring |
 | Notification delivery | Not implemented | Requires explicitly authorized notification provider and delivery tests |

@@ -14,6 +14,7 @@ from .reliability import (
     RetryPolicy,
     SourceHealth,
     SourceHealthRegistry,
+    SQLiteSourceHealthRegistry,
     SourceHealthState,
     retrying_transport,
 )
@@ -50,6 +51,7 @@ __all__ = [
     "RetryPolicy",
     "SourceHealth",
     "SourceHealthRegistry",
+    "SQLiteSourceHealthRegistry",
     "SourceHealthState",
     "retrying_transport",
     "SportsDataIOEndpoints",

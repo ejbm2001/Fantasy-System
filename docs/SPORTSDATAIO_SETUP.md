@@ -2,7 +2,7 @@
 
 ## Current status
 
-The repository contains a tested, provider-neutral HTTPS JSON adapter and a SportsDataIO adapter scaffold. It does **not** have a live SportsDataIO connection. Do not treat endpoint builders or mocked tests as proof of live data access.
+The repository contains a provider-neutral HTTPS JSON adapter, a SportsDataIO adapter scaffold, and a fail-closed feed-contract validator. It does **not** have a live SportsDataIO connection or verified NFL response mappings. The checked-in contract at `config/sportsdataio_nfl_feeds.json` is intentionally disabled and contains no guessed endpoint or field mappings.
 
 ## 1. Confirm the commercial account and rights
 
@@ -16,25 +16,18 @@ Do not assume a trial or an API key includes NFL access or redistribution rights
 
 ## 2. Store the credential outside source control
 
-For GitHub Actions, add a repository or environment secret named:
+For GitHub Actions, add a repository or environment secret named `SPORTSDATAIO_API_KEY` in GitHub Settings → Secrets and variables → Actions. Enter the key in GitHub's secret form only. Never paste it into chat, commit it, put it in a URL, or add it to a checked-in `.env` file. For local development, inject it from an approved secret manager. Do not print it in logs.
 
-`SPORTSDATAIO_API_KEY`
+## 3. Complete the feed contract
 
-Use GitHub's Settings → Secrets and variables → Actions → New repository secret (or a protected environment secret). Enter the key in GitHub's secret form only. Never paste it into chat, commit it, put it in a URL, or add it to a checked-in `.env` file.
+The JSON contract requires:
+- `contract_version: 1` and `provider: sportsdataio`.
+- Explicit true attestations for `licensed_access_confirmed` and `schema_reviewed`.
+- Exactly one mapping each for injuries, depth charts, and transactions.
+- Exact endpoint URLs on `https://api.sportsdata.io/v3/nfl/` (no userinfo, query string, fragment, alternate port, or other host).
+- Explicit JSON paths for record array, stable record ID, player, team, event timestamp, statement, and optional source URL.
 
-For local development, inject the same variable from an approved secret manager. Do not print it in logs. Rotate it immediately if it is exposed.
-
-## 3. Validate each feed contract before enabling polling
-
-For each endpoint and season/week/date combination:
-1. Obtain an authorized sample response and the matching data dictionary.
-2. Configure explicit JSON paths for record ID, player, team, event/update timestamp, statement, and optional source URL.
-3. Confirm timestamps include timezone offsets and that identifiers are stable across repeated polls.
-4. Add fixture-based contract tests using a sanitized sample response.
-5. Verify source attribution, freshness handling, duplicate suppression, and cross-source conflict reporting.
-6. Confirm the adapter's request headers and rate-limit behavior without logging credentials.
-
-The current factory intentionally requires field paths as inputs; no vendor field mapping is guessed.
+Obtain authorized sample responses and the matching data dictionary before filling mappings. Validate timezone offsets, stable identifiers, status semantics, source attribution, and feed-specific meanings. Add sanitized response fixtures to tests. The validator rejects missing mappings, unknown mapping keys, arbitrary hosts, URL credentials, and incomplete feed sets. It does not certify that a vendor contract is commercially authorized; the two review attestations must only be set after that review actually occurs.
 
 ## 4. Production acceptance gates
 
@@ -42,18 +35,19 @@ Do not enable scheduled ingestion until all gates pass:
 - A live, authorized request succeeds for each required feed.
 - Response schemas are validated against current vendor documentation and sanitized fixtures.
 - Empty results, partial outages, 401/403, 429, 5xx, malformed JSON, and schema drift have explicit tests/monitoring.
-- Retries use bounded backoff and respect provider rate limits; outages are visible and never represented as an empty successful scan.
+- Retries are bounded and respect provider rate limits; outages are never represented as empty successful scans.
 - Every normalized claim preserves provider, record ID, event time, retrieval time, and source URL where available.
-- A second official report corroborates high-impact injury/transaction claims where possible; disagreement is surfaced, not silently resolved.
+- High-impact injury/transaction claims are corroborated by an official report where possible; disagreement is surfaced.
 - Retention, redistribution, privacy, and deletion obligations are documented.
+- A separately reviewed live polling runner, durable production storage, alert delivery, and rollback plan are accepted.
 
-## 5. Next implementation sequence
+The scheduled workflow currently validates configuration only. Even a valid contract and configured secret do not initiate live polling.
 
-1. Confirm account entitlement and data-use rights.
-2. Configure `SPORTSDATAIO_API_KEY` in the secret manager.
-3. Validate injuries, depth-chart, and transaction payload contracts separately.
-4. Add sanitized contract fixtures and integration tests.
-5. Implement bounded retries, rate-limit handling, health checks, and scheduled polling.
-6. Add official-source corroboration and operational conflict alerts.
+## 5. Remaining sequence
 
-A configured secret alone does not establish that the live integration is working. Report live status only after successful authorized requests and passing contract tests.
+1. Confirm NFL subscription entitlement and data-use rights.
+2. Obtain current data dictionary and authorized sanitized examples for all three feeds.
+3. Fill the disabled JSON contract with exact reviewed URLs and field paths.
+4. Add fixture tests and run live authorized acceptance checks in a protected environment.
+5. Complete and review the live polling runner, persistent production storage, monitoring, and authorized notification integration.
+6. Enable scheduled polling only after explicit operational acceptance.

@@ -1,7 +1,7 @@
 # D.N.A. NFL Data Provider Evaluation
 
 **Purpose:** Select reliable, supportable sources for proactive injury, transaction, depth-chart, usage, matchup, and market intelligence.
-**Decision status:** Technical evaluation only. No vendor selected, purchased, or connected.
+**Decision status:** SportsDataIO selected as the planned primary structured NFL provider; official NFL/team reporting is the corroboration layer; Sportradar is the conditional secondary option. No vendor has been purchased or connected.
 
 ## Candidate sources
 
@@ -38,15 +38,16 @@ The repository now has:
 - A provider-neutral `NFLDataAdapter` contract.
 - A common normalized event/evidence schema.
 - A configurable HTTPS JSON adapter with runtime-injected secrets.
+- SportsDataIO documented endpoint URL builders for injuries, all depth charts, and dated transactions, plus an adapter factory using the documented `Ocp-Apim-Subscription-Key` header. Field mappings remain configurable pending authorized sample-payload contract tests.
 - Freshness, duplicate, and conflicting-source handling.
 - Automated tests using mocked provider responses.
 
 The repository does **not** yet contain:
-- A configured SportsDataIO or Sportradar adapter mapping.
+- Verified SportsDataIO field mappings from an authorized NFL subscription response.
 - API credentials or a live provider connection.
 - Verified commercial data rights.
 - Scheduled production polling or operational alerting.
 
 ## Decision gate
 
-Before live integration, confirm the selected provider, commercial access level, allowed data use/retention, and provision credentials through the deployment secret manager. Never commit API keys to source control.
+Before live integration, confirm SportsDataIO commercial access level, allowed data use/retention, and provision credentials through the deployment secret manager. Never commit API keys to source control. Official team/NFL corroboration sources also require an approved source inventory and access/retention review. Sportradar remains a fallback only if a second-provider contract is justified.

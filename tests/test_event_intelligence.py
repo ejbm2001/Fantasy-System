@@ -62,8 +62,8 @@ class EventIntelligenceTests(unittest.TestCase):
             self.candidate(("stale",), "Stale"),
             self.candidate(("inferred-alt",), "Conflict"),
         ]
-        conflict = IngestionConflict("key", ("hypothesis",),
-            ("Backup may receive more work.", "Backup will not receive more work."))
+        conflict = IngestionConflict("key", ("inferred-alt",),
+            ("Separate role hypothesis.", "Separate role rejected."))
         result = prioritize_opportunities(candidates, now=self.now,
             max_age=timedelta(hours=24), conflicts=[conflict])
         self.assertEqual([item.candidate.player_name for item in result],

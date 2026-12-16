@@ -14,7 +14,8 @@
 | Full unit-test suite | CI-verified | Run [49692118426](https://github.com/ejbm2001/Fantasy-System/actions/runs/49692118426); tested commit `a6668211b602e112b15273613c043cf0da80ff5c`; command `python -m unittest discover -s tests -v`; 27 tests passed |
 | Provider evaluation and selection | Documented; SportsDataIO chosen as planned primary | [Data provider evaluation](./DATA_PROVIDER_EVALUATION.md); no subscription purchased or connection established |
 | SportsDataIO endpoint integration scaffold | Implemented; CI-verified | `dna/providers/sportsdataio.py`; documented injuries, depth-chart, and dated-transaction URL builders; runtime API-key header; field paths await licensed sample contract validation |
-| Provider credentials and field mapping | Blocked on access | Confirm commercial NFL subscription, data rights, provision `SPORTSDATAIO_API_KEY` in GitHub Actions/deployment secret store, then validate actual response fields with contract tests |
+| Secure provider setup and acceptance gates | Documented | [SportsDataIO secure setup](./SPORTSDATAIO_SETUP.md); credential must be stored as `SPORTSDATAIO_API_KEY` in GitHub Actions/deployment secret manager; never share it in chat or commit it |
+| Provider credentials and field mapping | Blocked on access | Confirm commercial NFL subscription and data rights, provision secret, then validate actual response fields with sanitized contract fixtures |
 | NFL-wide scheduled scanning | Not implemented | Requires configured live provider adapters and scheduling/operations |
 | Coaching/scheme, usage, matchup, and market engines | Not implemented | See [architecture specification](./ANTICIPATORY_INTELLIGENCE_SPEC.md) |
 | League provider truth/isolation | Not implemented | Requires Yahoo/ESPN/Sleeper contracts and security tests |

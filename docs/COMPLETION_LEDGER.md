@@ -20,7 +20,7 @@
 | Per-source polling runner | Implemented; prior CI-verified | `dna/polling.py`; independent cursors, partial success, durable health/alerts; live runner separately gated |
 | Evidence-gated event assessment | Implemented; CI-verified | `dna/event_intelligence.py`; conflict/staleness/UNKNOWN blocks promotion; missing evidence fails closed |
 | Opportunity triage | Implemented; CI-verified | Qualitative review tiers only; no projections or calibrated probabilities |
-| Test suite | CI-verified: 91 tests passed at prior increment | [Run #110](https://github.com/ejbm2001/Fantasy-System/actions/runs/49697476180), commit `2840fec34c39926f383a3eff97f96c759189044b`; latest usage-feed changes await CI |
+| Test suite | CI-verified: 99 tests passed | [Run #118](https://github.com/ejbm2001/Fantasy-System/actions/runs/49697820323), commit `c76b73b69d34efc99b2e646a62e423cb8c213ec1`; command `python -m unittest discover -s tests -v` |
 | Provider credentials and field mappings | Blocked on external access/review | Confirm commercial NFL data rights, vendor dictionary, sanitized examples, and secret configuration |
 | Production polling | Not enabled | Durable protected runtime, live acceptance, rollback and monitoring remain required |
 | Notification delivery | Not implemented | Requires authorized notification provider and tests |

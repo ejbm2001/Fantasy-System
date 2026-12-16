@@ -67,11 +67,11 @@ class EventIntelligenceTests(unittest.TestCase):
         result = prioritize_opportunities(candidates, now=self.now,
             max_age=timedelta(hours=24), conflicts=[conflict])
         self.assertEqual([item.candidate.player_name for item in result],
-            ["Strong", "Conflict", "Exploratory", "Stale"])
+            ["Strong", "Exploratory", "Conflict", "Stale"])
         self.assertEqual(result[0].priority_tier, "priority_review")
-        self.assertEqual(result[1].priority_tier, "hold")
-        self.assertTrue(result[1].review_required)
-        self.assertEqual(result[2].priority_tier, "exploratory")
+        self.assertEqual(result[1].priority_tier, "exploratory")
+        self.assertEqual(result[2].priority_tier, "hold")
+        self.assertTrue(result[2].review_required)
         self.assertEqual(result[3].priority_tier, "hold")
 
     def test_naive_clock_rejected(self):

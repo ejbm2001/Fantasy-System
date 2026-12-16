@@ -5,6 +5,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from enum import Enum
+import sqlite3
 from threading import RLock
 from typing import TypeAlias
 
@@ -155,6 +156,113 @@ class SourceHealthRegistry:
             consecutive_failures=failures,
             last_error=error,
         )
+
+
+class SQLiteSourceHealthRegistry:
+    """Durable source-health registry backed by SQLite.
+
+    The database stores only timestamps, failure counts, and sanitized error
+    labels. It never stores provider payloads, request headers, or credentials.
+    """
+
+    def __init__(
+        self,
+        database_path: str,
+        *,
+        stale_after: timedelta = timedelta(hours=2),
+        failed_after: int = 3,
+    ) -> None:
+        if not database_path:
+            raise ValueError("database_path is required")
+        if stale_after.total_seconds() < 0 or failed_after < 1:
+            raise ValueError("invalid source-health thresholds")
+        self._stale_after = stale_after
+        self._failed_after = failed_after
+        self._lock = RLock()
+        self._db = sqlite3.connect(database_path, timeout=10, check_same_thread=False)
+        self._db.execute(
+            """CREATE TABLE IF NOT EXISTS source_health (
+                source TEXT PRIMARY KEY,
+                last_success_at TEXT,
+                consecutive_failures INTEGER NOT NULL,
+                last_error TEXT
+            )"""
+        )
+        self._db.commit()
+
+    @staticmethod
+    def _validate(source: str, at: datetime) -> None:
+        if not source.strip():
+            raise ValueError("source is required")
+        if at.tzinfo is None or at.utcoffset() is None:
+            raise ValueError("health timestamps must be timezone-aware")
+
+    @staticmethod
+    def _safe_error(error: BaseException) -> str:
+        if isinstance(error, ProviderRequestError) and error.status_code is not None:
+            return f"ProviderRequestError:HTTP_{error.status_code}"
+        return type(error).__name__
+
+    def record_success(self, source: str, *, at: datetime) -> SourceHealth:
+        self._validate(source, at)
+        with self._lock, self._db:
+            self._db.execute(
+                """INSERT INTO source_health
+                   (source, last_success_at, consecutive_failures, last_error)
+                   VALUES (?, ?, 0, NULL)
+                   ON CONFLICT(source) DO UPDATE SET
+                     last_success_at=excluded.last_success_at,
+                     consecutive_failures=0, last_error=NULL""",
+                (source, at.astimezone(timezone.utc).isoformat()),
+            )
+        return self.snapshot(source, now=at)
+
+    def record_failure(
+        self, source: str, *, at: datetime, error: BaseException
+    ) -> SourceHealth:
+        self._validate(source, at)
+        safe_error = self._safe_error(error)
+        with self._lock, self._db:
+            self._db.execute(
+                """INSERT INTO source_health
+                   (source, last_success_at, consecutive_failures, last_error)
+                   VALUES (?, NULL, 1, ?)
+                   ON CONFLICT(source) DO UPDATE SET
+                     consecutive_failures=source_health.consecutive_failures + 1,
+                     last_error=excluded.last_error""",
+                (source, safe_error),
+            )
+        return self.snapshot(source, now=at)
+
+    def snapshot(self, source: str, *, now: datetime) -> SourceHealth:
+        if now.tzinfo is None or now.utcoffset() is None:
+            raise ValueError("health timestamps must be timezone-aware")
+        with self._lock:
+            row = self._db.execute(
+                """SELECT last_success_at, consecutive_failures, last_error
+                   FROM source_health WHERE source=?""",
+                (source,),
+            ).fetchone()
+        last_success = (
+            datetime.fromisoformat(row[0]) if row and row[0] else None
+        )
+        failures = row[1] if row else 0
+        error = row[2] if row else None
+        if failures >= self._failed_after:
+            state = SourceHealthState.FAILED
+        elif last_success is None:
+            state = SourceHealthState.DEGRADED if failures else SourceHealthState.UNKNOWN
+        elif now.astimezone(timezone.utc) - last_success > self._stale_after:
+            state = SourceHealthState.STALE
+        elif failures:
+            state = SourceHealthState.DEGRADED
+        else:
+            state = SourceHealthState.HEALTHY
+        return SourceHealth(source, state, now, last_success, failures, error)
+
+    def close(self) -> None:
+        with self._lock:
+            self._db.close()
 
 
 class HealthTrackedAdapter:

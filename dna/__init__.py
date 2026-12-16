@@ -18,6 +18,7 @@ from .reliability import (
     SourceHealthState,
     retrying_transport,
 )
+from .monitoring import OperationalAlert, PollFailure, RefreshResult, build_alerts, refresh_adapters
 from .impact_graph import PlayerImpactEdge, propagate_player_impacts
 from .models import (
     EventKind,
@@ -33,6 +34,11 @@ from .providers.sportsdataio import SportsDataIOEndpoints, build_sportsdataio_ad
 __version__ = "0.1.0"
 
 __all__ = [
+    "OperationalAlert",
+    "PollFailure",
+    "RefreshResult",
+    "build_alerts",
+    "refresh_adapters",
     "EventKind",
     "EvidenceRecord",
     "EvidenceStatus",

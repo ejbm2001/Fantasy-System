@@ -1,5 +1,7 @@
 """Tests for bounded retries and NFL provider source-health tracking."""
 import unittest
+import tempfile
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
 from dna.http_adapter import ProviderRequestError
@@ -7,6 +9,7 @@ from dna.reliability import (
     HealthTrackedAdapter,
     RetryPolicy,
     SourceHealthRegistry,
+    SQLiteSourceHealthRegistry,
     SourceHealthState,
     retrying_transport,
 )
@@ -114,6 +117,38 @@ class ReliabilityTests(unittest.TestCase):
         registry = SourceHealthRegistry()
         with self.assertRaises(ValueError):
             registry.record_success("sportsdataio", at=datetime(2026, 12, 15))
+
+    def test_sqlite_health_registry_persists_state_across_reopen(self):
+        now = datetime(2026, 12, 15, 20, tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as folder:
+            database = str(Path(folder) / "health.sqlite3")
+            first = SQLiteSourceHealthRegistry(database, failed_after=2)
+            first.record_success("sportsdataio", at=now)
+            first.record_failure(
+                "sportsdataio", at=now + timedelta(minutes=1),
+                error=ProviderRequestError("temporary", status_code=503, retryable=True),
+            )
+            first.close()
+
+            reopened = SQLiteSourceHealthRegistry(database, failed_after=2)
+            health = reopened.snapshot("sportsdataio", now=now + timedelta(minutes=2))
+            self.assertEqual(health.state, SourceHealthState.DEGRADED)
+            self.assertEqual(health.consecutive_failures, 1)
+            self.assertEqual(health.last_success_at, now)
+            reopened.close()
+
+    def test_sqlite_registry_stores_only_sanitized_error_labels(self):
+        now = datetime(2026, 12, 15, 20, tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as folder:
+            database = str(Path(folder) / "health.sqlite3")
+            registry = SQLiteSourceHealthRegistry(database)
+            health = registry.record_failure(
+                "sportsdataio", at=now,
+                error=ProviderRequestError("secret=never-store", status_code=403),
+            )
+            self.assertEqual(health.last_error, "ProviderRequestError:HTTP_403")
+            self.assertNotIn("never-store", health.last_error)
+            registry.close()
 
     def test_health_tracked_adapter_records_success_and_failure(self):
         now = datetime(2026, 12, 15, 20, tzinfo=timezone.utc)

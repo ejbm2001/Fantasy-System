@@ -128,9 +128,16 @@ def analyze_usage_change(
         raise ValueError("usage windows must belong to the same player and team")
     if len({row.game_id for row in baseline}) != len(baseline):
         raise ValueError("duplicate game_id in baseline window")
-    if len({row.game_id for row in recent}) != len(recent):
-        raise ValueError("duplicate game_id in recent window")
+    game_ids = [row.game_id for row in all_rows]
+    if len(set(game_ids)) != len(game_ids):
+        raise ValueError("duplicate game_id across usage windows")
+    baseline_times = [row.occurred_at.astimezone(timezone.utc) for row in baseline]
+    recent_times = [row.occurred_at.astimezone(timezone.utc) for row in recent]
+    if max(baseline_times) >= min(recent_times):
+        raise ValueError("baseline window must occur strictly before recent window")
     now = now.astimezone(timezone.utc)
+    if any(row.occurred_at.astimezone(timezone.utc) > now for row in all_rows):
+        raise ValueError("usage observations cannot occur in the future")
     limits = dict(DEFAULT_THRESHOLDS)
     if thresholds:
         for metric, value in thresholds.items():
@@ -138,25 +145,30 @@ def analyze_usage_change(
                 raise ValueError(f"invalid threshold for {metric}")
             limits[metric] = float(value)
     metrics = set.intersection(*(set(row.metrics) for row in all_rows))
+    if not metrics:
+        raise ValueError("usage windows must share at least one metric")
     results = []
     for metric in sorted(metrics):
         before = fmean(row.metrics[metric] for row in baseline)
         after = fmean(row.metrics[metric] for row in recent)
         change = after - before
         evidence = tuple(row.evidence for row in all_rows)
-        stale = any(now - item.retrieved_at.astimezone(timezone.utc) > max_evidence_age
-                    for item in evidence)
+        retrieval_times = [item.retrieved_at.astimezone(timezone.utc) for item in evidence]
+        stale = any(now - retrieved_at > max_evidence_age for retrieved_at in retrieval_times)
+        future = any(retrieved_at > now for retrieved_at in retrieval_times)
         unknown = any(item.status is EvidenceStatus.UNKNOWN for item in evidence)
         reasons = []
         if stale:
             reasons.append("stale usage evidence")
+        if future:
+            reasons.append("future-dated usage evidence")
         if unknown:
             reasons.append("unknown usage evidence")
         threshold = limits[metric]
         meaningful = abs(change) >= threshold
         if not meaningful:
             continue
-        if stale or unknown:
+        if stale or future or unknown:
             status = EvidenceStatus.UNKNOWN
             reasons.append("trend held from promotion")
         else:

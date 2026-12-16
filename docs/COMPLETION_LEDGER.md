@@ -30,7 +30,7 @@
 - The HTTP adapter is tested with mocked transport; it does not imply a live vendor connection exists.
 - The adapter uses HTTPS, keeps credentials in headers, rejects malformed records and timezone-naive provider timestamps, and does not log secrets.
 - SportsDataIO requests now use bounded retries for transient transport failures. HTTP 401/403 and other non-transient failures are not retried; excessive Retry-After values stop retrying rather than being ignored.
-- Health tracking is currently in-memory only; it is not durable across process restarts and does not send alerts.
+- Both in-memory and SQLite-backed health registries are available. SQLite persists only source timestamps, failure counts, and sanitized error labels; alert delivery and scheduled polling remain unimplemented.
 - Retry behavior is bounded and only retries explicitly transient transport failures; HTTP 401/403 and other non-transient failures are not retried. A Retry-After longer than the configured maximum stops the retry loop rather than retrying early.
 - Source health tracking is currently in-memory only; it is not durable across process restarts and does not send alerts.
 - Distinguish authored tests, executed tests, integration validation, and production verification.

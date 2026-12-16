@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 from datetime import datetime, timezone
 from pathlib import Path
+from time import sleep
 
 from dna.alert_store import SQLiteAlertStore
 from dna.feed_contract import load_feed_contract
@@ -48,7 +49,7 @@ def main() -> int:
         return 0
 
     secret = os.environ["SPORTSDATAIO_API_KEY"]
-    retrying = retrying_transport(_https_get, policy=RetryPolicy(), sleep=__import__("time").sleep)
+    retrying = retrying_transport(_https_get, policy=RetryPolicy(), sleep=sleep)
     adapters = [
         JsonRestNFLAdapter(contract.config, secret=secret, transport=retrying)
         for contract in contracts

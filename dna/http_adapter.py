@@ -6,6 +6,7 @@ are injected at runtime. No vendor key or paid service is hard-coded.
 from __future__ import annotations
 
 import json
+from email.utils import parsedate_to_datetime
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -20,14 +21,56 @@ from .models import EventKind, EvidenceStatus
 Transport = Callable[[str, Mapping[str, str], float], bytes]
 
 
+class ProviderRequestError(RuntimeError):
+    """Sanitized provider transport failure with retry metadata."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int | None = None,
+        retry_after_seconds: float | None = None,
+        retryable: bool = False,
+    ) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.retry_after_seconds = retry_after_seconds
+        self.retryable = retryable
+
+
+def _retry_after_seconds(value: str | None) -> float | None:
+    if not value:
+        return None
+    try:
+        return max(0.0, float(value))
+    except ValueError:
+        try:
+            retry_at = parsedate_to_datetime(value)
+            if retry_at.tzinfo is None:
+                retry_at = retry_at.replace(tzinfo=timezone.utc)
+            return max(0.0, (retry_at - datetime.now(timezone.utc)).total_seconds())
+        except (TypeError, ValueError, OverflowError):
+            return None
+
+
 def _https_get(url: str, headers: Mapping[str, str], timeout: float) -> bytes:
     request = Request(url, headers=dict(headers), method="GET")
     try:
         with urlopen(request, timeout=timeout) as response:
             return response.read()
-    except (HTTPError, URLError, TimeoutError) as exc:
-        # Do not include request headers or credentials in raised messages.
-        raise RuntimeError(f"NFL provider request failed: {type(exc).__name__}") from exc
+    except HTTPError as exc:
+        # Do not include request headers, URLs, response bodies, or credentials.
+        retryable = exc.code in (408, 425, 429, 500, 502, 503, 504)
+        retry_after = _retry_after_seconds(exc.headers.get("Retry-After") if exc.headers else None)
+        raise ProviderRequestError(
+            f"NFL provider returned HTTP {exc.code}", status_code=exc.code,
+            retry_after_seconds=retry_after, retryable=retryable,
+        ) from exc
+    except (URLError, TimeoutError) as exc:
+        # Network failures and timeouts may be transient; retry policy is bounded.
+        raise ProviderRequestError(
+            f"NFL provider transport failed: {type(exc).__name__}", retryable=True,
+        ) from exc
 
 
 def _read_path(record: object, path: tuple[str, ...]) -> object:

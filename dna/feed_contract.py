@@ -9,6 +9,7 @@ import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+import re
 from urllib.parse import urlsplit
 
 from .http_adapter import JsonFeedConfig
@@ -78,6 +79,13 @@ def validate_feed_contract_document(document: object) -> tuple[ValidatedFeedCont
             event_kind = EventKind(item.get("event_kind"))
         except (TypeError, ValueError) as exc:
             raise ValueError(f"{name}: unsupported event_kind") from exc
+        since_parameter = item.get("since_query_parameter")
+        if since_parameter is not None and (
+            not isinstance(since_parameter, str)
+            or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", since_parameter)
+        ):
+            raise ValueError(f"{name}: since_query_parameter must be a simple documented query-parameter name")
+
         mapping = item.get("mapping")
         if not isinstance(mapping, Mapping) or set(mapping) - (REQUIRED_MAPPING_KEYS | {"source_url"}):
             raise ValueError(f"{name}: mapping has missing or unknown keys")
@@ -102,6 +110,7 @@ def validate_feed_contract_document(document: object) -> tuple[ValidatedFeedCont
             event_kind=event_kind,
             evidence_status=EvidenceStatus.VERIFIED,
             auth_header="Ocp-Apim-Subscription-Key",
+            since_query_parameter=since_parameter,
         )
         validated.append(ValidatedFeedContract(name=name, config=config))
 

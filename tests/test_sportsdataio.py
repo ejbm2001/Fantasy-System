@@ -1,4 +1,5 @@
 """Tests for documented SportsDataIO endpoint construction and auth wiring."""
+import json
 import unittest
 from datetime import date
 
@@ -9,18 +10,9 @@ from dna.providers.sportsdataio import SportsDataIOEndpoints, build_sportsdataio
 class SportsDataIOTests(unittest.TestCase):
     def test_documented_endpoint_paths(self):
         endpoints = SportsDataIOEndpoints()
-        self.assertEqual(
-            endpoints.injuries("2026REG", 16),
-            "https://api.sportsdata.io/v3/nfl/stats/json/Injuries/2026REG/16",
-        )
-        self.assertEqual(
-            endpoints.depth_charts_all(),
-            "https://api.sportsdata.io/v3/nfl/scores/json/DepthChartsAll",
-        )
-        self.assertEqual(
-            endpoints.transactions_by_date(date(2026, 12, 15)),
-            "https://api.sportsdata.io/v3/nfl/scores/json/TransactionsByDate/2026-12-15",
-        )
+        self.assertEqual(endpoints.injuries("2026REG", 16), "https://api.sportsdata.io/v3/nfl/stats/json/Injuries/2026REG/16")
+        self.assertEqual(endpoints.depth_charts_all(), "https://api.sportsdata.io/v3/nfl/scores/json/DepthChartsAll")
+        self.assertEqual(endpoints.transactions_by_date(date(2026, 12, 15)), "https://api.sportsdata.io/v3/nfl/scores/json/TransactionsByDate/2026-12-15")
 
     def test_rejects_non_https_root(self):
         with self.assertRaisesRegex(ValueError, "HTTPS"):
@@ -28,11 +20,11 @@ class SportsDataIOTests(unittest.TestCase):
 
     def test_builder_uses_vendor_auth_header_without_live_call(self):
         seen = []
-        payload = b'[{"id":"x","player":"RB","team":"NE","updated":"2026-12-15T18:00:00Z","note":"signed"}]'
+        payload = json.dumps({"items": [{"id": "x", "player": "RB", "team": "NE", "updated": "2026-12-15T18:00:00Z", "note": "signed"}]}).encode()
         adapter = build_sportsdataio_adapter(
             endpoint_url="https://api.sportsdata.io/v3/nfl/scores/json/TransactionsByDate/2026-12-15",
             event_kind=EventKind.TRANSACTION,
-            records_path=(),
+            records_path=("items",),
             source_record_id_path=("id",),
             player_name_path=("player",),
             team_path=("team",),

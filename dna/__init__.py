@@ -41,5 +41,7 @@ __all__ = [
     "ValidatedFeedContract", "load_feed_contract", "validate_feed_contract_document",
     "detect_opportunities", "ingest_from_adapters", "normalize_updates",
     "propagate_player_impacts", "EventAssessment", "PrioritizedOpportunity",
-    "assess_events", "prioritize_opportunities", "UsageObservation", "UsageTrend",\n    "CoachingSignal", "CoachingAssessment", "analyze_usage_change",\n    "assess_coaching_signals",
+    "assess_events", "prioritize_opportunities", "UsageObservation", "UsageTrend",
+    "CoachingSignal", "CoachingAssessment", "analyze_usage_change",
+    "assess_coaching_signals",
 ]

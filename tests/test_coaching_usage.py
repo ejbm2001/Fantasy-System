@@ -19,7 +19,7 @@ class CoachingUsageTests(unittest.TestCase):
     def rows(self, prefix, values, age_hours=0, status=EvidenceStatus.VERIFIED):
         return tuple(UsageObservation(
             "Example Player", "Example Team", f"{prefix}-{i}",
-            self.now - timedelta(days=i),
+            self.now - timedelta(days=(i + (10 if prefix == "base" else 1))),
             {"snap_share": value, "route_participation": value,
              "target_share": value, "carries_per_game": value * 10},
             self.evidence(f"{prefix}-{i}", status, age_hours),
@@ -78,6 +78,57 @@ class CoachingUsageTests(unittest.TestCase):
         result = assess_coaching_signals([signal], now=self.now,
             conflicted_evidence_ids=["coach-conflict"])
         self.assertEqual(result[0].status, EvidenceStatus.UNKNOWN)
+
+
+    def test_duplicate_game_across_windows_rejected(self):
+        baseline = self.rows("base", [0.4, 0.42])
+        recent = list(self.rows("recent", [0.6, 0.62]))
+        recent[0] = UsageObservation("Example Player", "Example Team",
+            baseline[0].game_id, self.now - timedelta(days=1),
+            recent[0].metrics, recent[0].evidence)
+        with self.assertRaisesRegex(ValueError, "across usage windows"):
+            analyze_usage_change(baseline, recent, now=self.now)
+
+    def test_overlapping_or_reversed_windows_rejected(self):
+        baseline = self.rows("base", [0.4, 0.42])
+        recent = self.rows("recent", [0.6, 0.62])
+        overlapping = (recent[0], UsageObservation("Example Player", "Example Team",
+            "recent-extra", self.now - timedelta(days=20),
+            recent[1].metrics, recent[1].evidence))
+        with self.assertRaisesRegex(ValueError, "strictly before"):
+            analyze_usage_change(baseline, overlapping, now=self.now)
+
+    def test_non_overlapping_metric_sets_rejected(self):
+        baseline = tuple(UsageObservation("Example Player", "Example Team",
+            f"b-{i}", self.now - timedelta(days=10+i),
+            {"snap_share": 0.4}, self.evidence(f"b-{i}")) for i in range(2))
+        recent = tuple(UsageObservation("Example Player", "Example Team",
+            f"r-{i}", self.now - timedelta(days=1+i),
+            {"targets_per_game": 4.0}, self.evidence(f"r-{i}")) for i in range(2))
+        with self.assertRaisesRegex(ValueError, "share at least one metric"):
+            analyze_usage_change(baseline, recent, now=self.now)
+
+    def test_future_retrieval_evidence_is_held(self):
+        baseline = list(self.rows("base", [0.4, 0.42]))
+        recent = list(self.rows("recent", [0.6, 0.62]))
+        row = recent[0]
+        future_evidence = EvidenceRecord("future", EvidenceStatus.VERIFIED,
+            "official/stat feed", self.now + timedelta(minutes=1), "Future retrieval")
+        recent[0] = UsageObservation(row.player_name, row.team, row.game_id,
+            row.occurred_at, row.metrics, future_evidence)
+        result = analyze_usage_change(baseline, recent, now=self.now)
+        snap = next(item for item in result if item.metric == "snap_share")
+        self.assertEqual(snap.status, EvidenceStatus.UNKNOWN)
+        self.assertIn("future-dated usage evidence", snap.reasons)
+
+    def test_future_game_observation_rejected(self):
+        baseline = self.rows("base", [0.4, 0.42])
+        recent = list(self.rows("recent", [0.6, 0.62]))
+        row = recent[0]
+        recent[0] = UsageObservation(row.player_name, row.team, row.game_id,
+            self.now + timedelta(minutes=1), row.metrics, row.evidence)
+        with self.assertRaisesRegex(ValueError, "cannot occur in the future"):
+            analyze_usage_change(baseline, recent, now=self.now)
 
     def test_naive_now_rejected(self):
         with self.assertRaisesRegex(ValueError, "timezone-aware"):

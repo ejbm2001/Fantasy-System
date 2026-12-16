@@ -20,7 +20,9 @@ class EventIntelligenceTests(unittest.TestCase):
                 "Backup is listed next."),
             "hypothesis": EvidenceRecord("hypothesis", EvidenceStatus.INFERRED,
                 "usage review", self.now, "Backup may receive more work."),
-            "inferred-alt": EvidenceRecord("inferred-alt", EvidenceStatus.INFERRED,\n                "separate analysis", self.now, "Separate role hypothesis."),\n            "stale": EvidenceRecord("stale", EvidenceStatus.VERIFIED,
+            "inferred-alt": EvidenceRecord("inferred-alt", EvidenceStatus.INFERRED,
+                "separate analysis", self.now, "Separate role hypothesis."),
+            "stale": EvidenceRecord("stale", EvidenceStatus.VERIFIED,
                 "old report", self.now - timedelta(days=3), "Old status."),
         }
         self.signal = NFLSignal("evt-1", EventKind.INJURY, "Starter",

@@ -58,6 +58,9 @@ def validate_feed_contract_document(document: object) -> tuple[ValidatedFeedCont
     for index, item in enumerate(feeds):
         if not isinstance(item, Mapping):
             raise ValueError(f"feed at index {index} must be an object")
+        allowed_feed_keys = {"name", "endpoint_url", "event_kind", "mapping", "since_query_parameter"}
+        if set(item) - allowed_feed_keys:
+            raise ValueError(f"feed at index {index} has unknown keys")
         name = item.get("name")
         if name not in REQUIRED_FEEDS or name in names:
             raise ValueError(f"feed at index {index} has unknown or duplicate name")

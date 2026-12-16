@@ -8,7 +8,14 @@ from .data_ingestion import (
     ingest_from_adapters,
     normalize_updates,
 )
-from .http_adapter import JsonFeedConfig, JsonRestNFLAdapter
+from .http_adapter import JsonFeedConfig, JsonRestNFLAdapter, ProviderRequestError
+from .reliability import (
+    RetryPolicy,
+    SourceHealth,
+    SourceHealthRegistry,
+    SourceHealthState,
+    retrying_transport,
+)
 from .impact_graph import PlayerImpactEdge, propagate_player_impacts
 from .models import (
     EventKind,
@@ -37,6 +44,12 @@ __all__ = [
     "RawNFLUpdate",
     "JsonFeedConfig",
     "JsonRestNFLAdapter",
+    "ProviderRequestError",
+    "RetryPolicy",
+    "SourceHealth",
+    "SourceHealthRegistry",
+    "SourceHealthState",
+    "retrying_transport",
     "SportsDataIOEndpoints",
     "build_sportsdataio_adapter",
     "detect_opportunities",

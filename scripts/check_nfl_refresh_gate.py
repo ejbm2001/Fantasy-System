@@ -1,5 +1,8 @@
 """Fail-closed gate for the scheduled NFL refresh workflow."""
 import os
+from pathlib import Path
+
+from dna.feed_contract import load_feed_contract
 
 
 def main() -> int:
@@ -13,8 +16,21 @@ def main() -> int:
     if missing:
         print("NFL refresh safely skipped; missing gates: " + ", ".join(missing))
         return 0
-    print("NFL refresh remains blocked: live endpoint mappings and the polling runner have not passed contract acceptance.")
-    print("Do not enable live polling until licensed feed mappings and integration tests are committed.")
+
+    contract_path = Path(os.environ.get(
+        "SPORTSDATAIO_NFL_FEEDS_CONFIG", "config/sportsdataio_nfl_feeds.json"
+    ))
+    try:
+        feeds = load_feed_contract(contract_path)
+    except ValueError as exc:
+        # Validation errors contain field names only, never document values/secrets.
+        print(f"NFL refresh safely blocked; feed contract invalid: {exc}")
+        return 0
+
+    print(
+        f"NFL feed contract validated ({len(feeds)} feeds), but live polling remains "
+        "blocked until a separate live-poll acceptance flag and runner review are approved."
+    )
     return 0
 
 

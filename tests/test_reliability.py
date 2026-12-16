@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from dna.http_adapter import ProviderRequestError
 from dna.reliability import (
+    HealthTrackedAdapter,
     RetryPolicy,
     SourceHealthRegistry,
     SourceHealthState,
@@ -104,6 +105,25 @@ class ReliabilityTests(unittest.TestCase):
         registry = SourceHealthRegistry()
         with self.assertRaises(ValueError):
             registry.record_success("sportsdataio", at=datetime(2026, 12, 15))
+
+    def test_health_tracked_adapter_records_success_and_failure(self):
+        now = datetime(2026, 12, 15, 20, tzinfo=timezone.utc)
+        registry = SourceHealthRegistry()
+        class FakeAdapter:
+            source_name = "sportsdataio"
+            fail = False
+            def fetch_updates(self, *, since=None):
+                if self.fail:
+                    raise ProviderRequestError("outage", status_code=503, retryable=True)
+                return ("update",)
+        adapter = FakeAdapter()
+        tracked = HealthTrackedAdapter(adapter, registry, clock=lambda: now)
+        self.assertEqual(tracked.fetch_updates(), ("update",))
+        self.assertEqual(registry.snapshot("sportsdataio", now=now).state, SourceHealthState.HEALTHY)
+        adapter.fail = True
+        with self.assertRaises(ProviderRequestError):
+            tracked.fetch_updates()
+        self.assertEqual(registry.snapshot("sportsdataio", now=now).state, SourceHealthState.DEGRADED)
 
 
 if __name__ == "__main__":

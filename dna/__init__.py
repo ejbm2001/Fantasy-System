@@ -10,6 +10,7 @@ from .data_ingestion import (
 )
 from .http_adapter import JsonFeedConfig, JsonRestNFLAdapter, ProviderRequestError
 from .reliability import (
+    HealthTrackedAdapter,
     RetryPolicy,
     SourceHealth,
     SourceHealthRegistry,
@@ -45,6 +46,7 @@ __all__ = [
     "JsonFeedConfig",
     "JsonRestNFLAdapter",
     "ProviderRequestError",
+    "HealthTrackedAdapter",
     "RetryPolicy",
     "SourceHealth",
     "SourceHealthRegistry",

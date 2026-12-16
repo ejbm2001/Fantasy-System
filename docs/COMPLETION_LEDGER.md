@@ -11,9 +11,9 @@
 | Multi-hop injury/role impact graph | Implemented; CI-verified | `dna/impact_graph.py` |
 | Provider-neutral NFL ingestion contract | Implemented; CI-verified | `dna/data_ingestion.py`; freshness, provenance, deduplication, and conflict tests |
 | Configurable HTTPS JSON feed adapter | Implemented; CI-verified | `dna/http_adapter.py`; runtime secrets, injectable transport, strict field/timestamp validation |
-| Full unit-test suite | CI-verified | Run [49691614386](https://github.com/ejbm2001/Fantasy-System/actions/runs/49691614386); commit `e0b0c1843f643b8f5a6da511e6857b685b5fb38e`; command `python -m unittest discover -s tests -v`; 24 tests passed |
+| Full unit-test suite | CI-verified | Run [49692118426](https://github.com/ejbm2001/Fantasy-System/actions/runs/49692118426); tested commit `a6668211b602e112b15273613c043cf0da80ff5c`; command `python -m unittest discover -s tests -v`; 27 tests passed |
 | Provider evaluation and selection | Documented; SportsDataIO chosen as planned primary | [Data provider evaluation](./DATA_PROVIDER_EVALUATION.md); no subscription purchased or connection established |
-| SportsDataIO endpoint integration scaffold | Implemented; tests authored, pending CI | `dna/providers/sportsdataio.py`; documented injuries, depth-chart, and dated-transaction URL builders; runtime API-key header; field paths await licensed sample contract validation |
+| SportsDataIO endpoint integration scaffold | Implemented; CI-verified | `dna/providers/sportsdataio.py`; documented injuries, depth-chart, and dated-transaction URL builders; runtime API-key header; field paths await licensed sample contract validation |
 | Provider credentials and field mapping | Blocked on access | Confirm commercial NFL subscription, data rights, provision `SPORTSDATAIO_API_KEY` in GitHub Actions/deployment secret store, then validate actual response fields with contract tests |
 | NFL-wide scheduled scanning | Not implemented | Requires configured live provider adapters and scheduling/operations |
 | Coaching/scheme, usage, matchup, and market engines | Not implemented | See [architecture specification](./ANTICIPATORY_INTELLIGENCE_SPEC.md) |

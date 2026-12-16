@@ -10,15 +10,17 @@
 | Direct event-to-beneficiary detection | Implemented; CI-verified | `dna/opportunities.py` |
 | Multi-hop injury/role impact graph | Implemented; CI-verified | `dna/impact_graph.py` |
 | Provider-neutral NFL ingestion contract | Implemented; CI-verified | `dna/data_ingestion.py`; freshness, provenance, deduplication, and conflict tests |
-| Configurable HTTPS JSON feed adapter | Implemented; CI-verified | `dna/http_adapter.py`; runtime secrets, injectable transport, strict field/timestamp validation, sanitized transport errors with retry metadata |
-| Provider reliability primitives | Implemented; CI-verified | `dna/reliability.py`; bounded retry/backoff with Retry-After handling; in-memory and SQLite health states (unknown/healthy/degraded/failed/stale); sanitized error summaries |
-| Scheduled-refresh orchestration | Implemented; CI-verified | `dna/monitoring.py`; independent per-source polling, partial-success preservation, since cursor, source-health updates, and deterministic event/source/conflict alert records |
-| Full unit-test suite | CI-verified | Run [49693569061](https://github.com/ejbm2001/Fantasy-System/actions/runs/49693569061); tested commit `5f799248cb74d2b8ecb1a408c6e8077619fca343`; command `python -m unittest discover -s tests -v`; 50 tests passed |
-| Provider evaluation and selection | Documented; SportsDataIO chosen as planned primary | [Data provider evaluation](./DATA_PROVIDER_EVALUATION.md); no subscription purchased or connection established |
-| SportsDataIO endpoint integration scaffold | Implemented; CI-verified | `dna/providers/sportsdataio.py`; documented injuries, depth-chart, and dated-transaction URL builders; runtime API-key header; field paths await licensed sample contract validation |
-| Secure provider setup and acceptance gates | Documented | [SportsDataIO secure setup](./SPORTSDATAIO_SETUP.md); credential must be stored as `SPORTSDATAIO_API_KEY` in GitHub Actions/deployment secret manager; never share it in chat or commit it |
-| Provider credentials and field mapping | Blocked on access | Confirm commercial NFL subscription and data rights, provision secret, then validate actual response fields with sanitized contract fixtures |
-| Durable alert history | Implemented; CI-verified | `dna/alert_store.py`; SQLite upsert by stable alert ID, first/last seen timestamps, occurrence count, and bounded history reads; no provider payloads or credentials stored |\n| Guarded refresh workflow | Implemented; CI-verified configuration gate | `.github/workflows/nfl-refresh.yml` runs every 30 minutes or manually; fail-closed gate skips unless secret plus explicit enable/configuration variables exist; actual live poll remains blocked pending validated mappings and runner |\n| Production scheduled scanning and alert delivery | Not implemented | Live provider polling, persistent deployment storage, authorized notification delivery, and production monitoring remain gated on vendor access and data-rights confirmation |
+| Configurable HTTPS JSON feed adapter | Implemented; CI-verified | `dna/http_adapter.py`; runtime secrets, injectable transport, strict field/timestamp validation, sanitized transport errors |
+| Provider reliability primitives | Implemented; CI-verified | `dna/reliability.py`; bounded retry/backoff, Retry-After handling, source-health states and SQLite persistence |
+| Scheduled-refresh orchestration | Implemented; CI-verified | `dna/monitoring.py`; independent per-source polling, partial-success preservation, source health, deterministic alert records |
+| Durable alert history | Implemented; CI-verified | `dna/alert_store.py`; stable-ID upsert, first/last seen, occurrence count |
+| SportsDataIO feed-contract validator | Implemented; CI-verified | `dna/feed_contract.py`; requires explicit licensed/schema-review attestations, exactly three feed contracts, exact host allowlist, explicit field mappings |
+| Disabled feed-contract template | Implemented; CI-verified | `config/sportsdataio_nfl_feeds.json`; deliberately contains no guessed endpoint or field mappings |
+| Guarded refresh workflow | Implemented; CI-verified configuration gate | `.github/workflows/nfl-refresh.yml`; scheduled/manual configuration check only; no live polling |
+| Full unit-test suite | Awaiting CI for this increment | Previous verified run: [run #65](https://github.com/ejbm2001/Fantasy-System/actions/runs/49693614535), 53 tests passed at commit `28c3ca7d58b8f6ba9279983199ca97899c393e1e` |
+| Provider credentials and actual field mappings | Blocked on external access/review | Confirm commercial NFL subscription/data rights, obtain current data dictionary and sanitized examples, configure secret outside chat |
+| Live polling runner and production storage | Not implemented | Requires validated vendor contract, runner acceptance, durable deployment storage, rollback and monitoring |
+| Notification delivery | Not implemented | Requires explicitly authorized notification provider and delivery tests |
 | Coaching/scheme, usage, matchup, and market engines | Not implemented | See [architecture specification](./ANTICIPATORY_INTELLIGENCE_SPEC.md) |
 | League provider truth/isolation | Not implemented | Requires Yahoo/ESPN/Sleeper contracts and security tests |
 | Win-probability model | Not implemented | Requires historical data, calibration, and backtesting |
@@ -27,14 +29,11 @@
 
 ## Verification notes
 
-- An earlier CI attempt exposed an incorrect Python 3.11 import for `Protocol`; it was corrected to import from `typing`. The full suite subsequently passed.
-- The HTTP adapter is tested with mocked transport; it does not imply a live vendor connection exists.
-- The adapter uses HTTPS, keeps credentials in headers, rejects malformed records and timezone-naive provider timestamps, and does not log secrets.
-- SportsDataIO requests now use bounded retries for transient transport failures. HTTP 401/403 and other non-transient failures are not retried; excessive Retry-After values stop retrying rather than being ignored.
-- Both in-memory and SQLite-backed health registries are available. SQLite persists only source timestamps, failure counts, and sanitized error labels. Operational alert history now has a separate SQLite store with stable-ID deduplication. The scheduled workflow is fail-closed and currently performs configuration gating only; it does not poll a live provider. The workflow file is present on the feature branch; scheduled execution is not yet a live feed integration.
-- Retry behavior is bounded and only retries explicitly transient transport failures; HTTP 401/403 and other non-transient failures are not retried. A Retry-After longer than the configured maximum stops the retry loop rather than retrying early.
-- Source health and alert history can persist in SQLite. The guarded scheduled workflow is present but live polling and notification delivery are not yet implemented.
-- Distinguish authored tests, executed tests, integration validation, and production verification.
-- Stale source claims are downgraded to UNKNOWN; conflicting sources are surfaced rather than silently reconciled.
+- The HTTP adapter and provider adapter use mocked transports; this is not live vendor verification.
+- The feed-contract validator constrains endpoints to the SportsDataIO NFL HTTPS host/path and rejects URL credentials, query strings, fragments, alternate ports, unknown mappings, and incomplete feed sets.
+- The contract template is intentionally disabled. Do not set its license/schema review attestations until verified against the user's commercial agreement, vendor data dictionary, and authorized response samples.
+- The scheduled workflow remains configuration-only and does not poll live data.
+- Secrets remain runtime-only; never paste API keys into chat, source files, test fixtures, or logs.
+- Stale source claims are downgraded to UNKNOWN; conflicts are surfaced rather than silently reconciled.
 - Do not report calibrated probabilities until calibration and backtesting support them.
 - Do not merge or deploy without explicit user approval.

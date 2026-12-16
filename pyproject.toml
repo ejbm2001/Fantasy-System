@@ -1,0 +1,9 @@
+[project]
+name = "dna-fantasy-intelligence"
+version = "0.1.0"
+description = "Evidence-first fantasy football decision intelligence"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

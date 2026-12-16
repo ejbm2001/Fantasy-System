@@ -17,9 +17,9 @@
 | SportsDataIO feed-contract validator | Implemented; CI-verified | `dna/feed_contract.py`; requires explicit licensed/schema-review attestations, exactly three feed contracts, exact host allowlist, explicit field mappings |
 | Disabled feed-contract template | Implemented; CI-verified | `config/sportsdataio_nfl_feeds.json`; deliberately contains no guessed endpoint or field mappings |
 | Guarded refresh workflow | Implemented; CI-verified configuration gate | `.github/workflows/nfl-refresh.yml`; scheduled/manual configuration check only; no live polling |
-| Full unit-test suite | CI pending for polling runner increment | Previous verified run: [run #72](https://github.com/ejbm2001/Fantasy-System/actions/runs/49694138800), 61 tests passed at commit `c29e202f9d1d879da8ee9297636a33879d256d0e` |
+| Full unit-test suite | CI-verified | [Run #79](https://github.com/ejbm2001/Fantasy-System/actions/runs/49694765922); 70 tests passed at commit `6804bb0eec32b4da5a8e6e6d14033e00a1c3a222`; command `python -m unittest discover -s tests -v` |
 | Provider credentials and actual field mappings | Blocked on external access/review | Confirm commercial NFL subscription/data rights, obtain current data dictionary and sanitized examples, configure secret outside chat |
-| Per-source polling runner | Implemented; CI pending | `dna/polling.py`; independent cursors with overlap, partial-success preservation, durable source health and alert persistence; `scripts/run_nfl_refresh.py` enforces four independent runtime gates and durable DB path |\n| Production polling operations | Not enabled | GitHub schedule remains configuration-only; live runner requires licensed contract, sanitized live acceptance, durable protected runtime, rollback and monitoring |
+| Per-source polling runner | Implemented; CI-verified | `dna/polling.py`; independent cursors with bounded overlap, partial-success preservation, durable source health and alert persistence; `scripts/run_nfl_refresh.py` enforces four independent runtime gates and durable DB path |\n| Production polling operations | Not enabled | GitHub schedule remains configuration-only; live runner requires licensed contract, sanitized live acceptance, durable protected runtime, rollback and monitoring |
 | Notification delivery | Not implemented | Requires explicitly authorized notification provider and delivery tests |
 | Coaching/scheme, usage, matchup, and market engines | Not implemented | See [architecture specification](./ANTICIPATORY_INTELLIGENCE_SPEC.md) |
 | League provider truth/isolation | Not implemented | Requires Yahoo/ESPN/Sleeper contracts and security tests |
@@ -30,7 +30,7 @@
 ## Verification notes
 
 - The HTTP adapter and provider adapter use mocked transports; this is not live vendor verification.
-- The feed-contract validator constrains endpoints to the SportsDataIO NFL HTTPS host/path and rejects URL credentials, query strings, fragments, alternate ports, unknown mappings, and incomplete feed sets.
+- The feed-contract validator constrains endpoints to the SportsDataIO NFL HTTPS host/path and rejects URL credentials, query strings, fragments, alternate ports, unknown mappings, unknown feed keys, and incomplete feed sets. An optional incremental query parameter must be explicitly documented and mapped.
 - The contract template is intentionally disabled. Do not set its license/schema review attestations until verified against the user's commercial agreement, vendor data dictionary, and authorized response samples.
 - The scheduled workflow remains configuration-only and does not poll live data. The new runner requires a separate live-acceptance flag and durable database path; hosted scheduled CI is intentionally not wired to execute it.
 - Secrets remain runtime-only; never paste API keys into chat, source files, test fixtures, or logs.

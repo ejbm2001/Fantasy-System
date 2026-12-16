@@ -81,6 +81,20 @@ class FeedContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing"):
             validate_feed_contract_document(doc)
 
+    def test_accepts_documented_incremental_cursor_parameter(self):
+        doc = valid_contract()
+        doc["feeds"][0]["since_query_parameter"] = "updatedSince"
+        validated = validate_feed_contract_document(doc)
+        injury = next(item for item in validated if item.name == "injuries")
+        self.assertEqual(injury.config.since_query_parameter, "updatedSince")
+
+    def test_rejects_unsafe_incremental_cursor_parameter(self):
+        for value in ("updatedSince&apiKey=secret", "../since", "", 12):
+            doc = valid_contract()
+            doc["feeds"][0]["since_query_parameter"] = value
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "simple documented"):
+                validate_feed_contract_document(doc)
+
     def test_rejects_empty_or_non_string_mapping_path(self):
         for value in ([], ["player", 4], "player"):
             doc = valid_contract()

@@ -12,6 +12,7 @@ from .reliability import (
 )
 from .monitoring import OperationalAlert, PollFailure, RefreshResult, build_alerts, refresh_adapters
 from .alert_store import SQLiteAlertStore
+from .polling import NFLPollingRunner, PollingCycle, SQLitePollingStateStore
 from .impact_graph import PlayerImpactEdge, propagate_player_impacts
 from .models import (
     EventKind, EvidenceRecord, EvidenceStatus, ImpactLink, NFLSignal, OpportunityCandidate,
@@ -22,7 +23,7 @@ from .providers.sportsdataio import SportsDataIOEndpoints, build_sportsdataio_ad
 __version__ = "0.1.0"
 
 __all__ = [
-    "SQLiteAlertStore", "OperationalAlert", "PollFailure", "RefreshResult",
+    "SQLiteAlertStore", "NFLPollingRunner", "PollingCycle", "SQLitePollingStateStore", "OperationalAlert", "PollFailure", "RefreshResult",
     "build_alerts", "refresh_adapters", "EventKind", "EvidenceRecord",
     "EvidenceStatus", "ImpactLink", "NFLSignal", "OpportunityCandidate",
     "PlayerImpactEdge", "IngestionConflict", "IngestionResult", "NFLDataAdapter",

@@ -8,6 +8,7 @@ from .data_ingestion import (
     ingest_from_adapters,
     normalize_updates,
 )
+from .http_adapter import JsonFeedConfig, JsonRestNFLAdapter
 from .impact_graph import PlayerImpactEdge, propagate_player_impacts
 from .models import (
     EventKind,
@@ -33,6 +34,8 @@ __all__ = [
     "IngestionResult",
     "NFLDataAdapter",
     "RawNFLUpdate",
+    "JsonFeedConfig",
+    "JsonRestNFLAdapter",
     "detect_opportunities",
     "ingest_from_adapters",
     "normalize_updates",

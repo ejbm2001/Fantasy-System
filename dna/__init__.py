@@ -19,6 +19,7 @@ from .models import (
     OpportunityCandidate,
 )
 from .opportunities import detect_opportunities
+from .providers.sportsdataio import SportsDataIOEndpoints, build_sportsdataio_adapter
 
 __version__ = "0.1.0"
 
@@ -36,6 +37,8 @@ __all__ = [
     "RawNFLUpdate",
     "JsonFeedConfig",
     "JsonRestNFLAdapter",
+    "SportsDataIOEndpoints",
+    "build_sportsdataio_adapter",
     "detect_opportunities",
     "ingest_from_adapters",
     "normalize_updates",

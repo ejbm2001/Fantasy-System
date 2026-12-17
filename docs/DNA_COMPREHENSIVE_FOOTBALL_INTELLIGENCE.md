@@ -69,3 +69,8 @@ The waiver review must be league-specific and continuously refreshable through a
 ## Connected context modules
 
 The optional `Recommendation.context_assessments` collection accepts evidence assessments for injury domino effects, player usage, game script, and divisional patterns. These reports are included in the main decision report. Missing required evidence categories in any supplied assessment block overall human-review readiness. See [the context intelligence specification](INJURY_USAGE_GAME_SCRIPT_DIVISIONAL_INTELLIGENCE.md). Coaching-change intelligence remains available as a separate optional assessment.
+
+
+## Player-to-Team Cascade Engine
+
+The optional `Recommendation.cascade_assessments` collection models sourced direct and downstream effects across players, position groups, offenses, defenses, special teams and opponents. The engine validates graph structure, preserves unknowns and assumptions, and blocks decision readiness when a supplied assessment has no reachable impact links. It does not calculate fantasy points or win-probability changes. See [the Player-to-Team Cascade Engine specification](PLAYER_TO_TEAM_CASCADE_ENGINE.md).

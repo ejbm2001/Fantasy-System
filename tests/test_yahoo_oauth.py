@@ -101,7 +101,7 @@ def test_authorization_url_uses_openid_pkce_and_hashed_state(session, settings):
     assert query["client_id"] == ["test-yahoo-client"]
     assert query["redirect_uri"] == [settings.yahoo_redirect_uri]
     assert query["response_type"] == ["code"]
-    assert query["scope"] == ["openid"]
+    assert query["scope"] == ["openid fspt-r"]
     assert query["code_challenge_method"] == ["S256"]
     assert row is not None
     assert row.owner_id == "dna-user-1"
@@ -165,7 +165,7 @@ def test_callback_exchanges_code_validates_identity_and_encrypts_tokens(session,
     )
     assert tokens["access_token"] == "access-secret"
     assert tokens["refresh_token"] == "refresh-secret"
-    assert tokens["scopes"] == ["openid"]
+    assert tokens["scopes"] == ["openid", "fspt-r"]
     stored = session.scalar(select(OAuthStateRow))
     assert stored.consumed_at is not None
     token_row = session.scalar(select(OAuthTokenRow))

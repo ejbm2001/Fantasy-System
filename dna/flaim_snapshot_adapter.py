@@ -42,7 +42,8 @@ def normalize_flaim_opponent_snapshot(
 
     Team IDs must use the exact same provider-native representation in both snapshots
     and in user_team_id. Roster absence proves availability only when the all-team
-    roster snapshot is explicitly complete.
+    roster snapshot is explicitly complete. retrieved_at must be a timezone-aware
+    ISO 8601 string; the normalized output preserves its parsed timestamp.
     """
     if not league_id.strip() or not user_team_id.strip():
         raise ValueError("League and user team IDs are required.")
@@ -156,7 +157,7 @@ def normalize_flaim_opponent_snapshot(
     return {
         "league_id": league_id,
         "user_team_id": user_team_id,
-        "as_of": retrieved_at.isoformat(),
+        "as_of": retrieved.isoformat(),
         "transactions": tuple(transactions),
         "availability": tuple(availability),
         "transaction_history_complete": transaction_complete,

@@ -27,7 +27,12 @@ from .defensive_vulnerability import (
     build_defensive_vulnerability_report,
 )
 from .strategic_roster_decision import (
-    StrategicRosterOpportunity, assess_strategic_roster_opportunity,
+    StrategicRosterOpportunity,
+    assess_strategic_roster_opportunity as assess_decision_roster_opportunity,
+)
+from .strategic_roster_management import (
+    StrategicRosterOpportunity as ManagementStrategicRosterOpportunity,
+    assess_strategic_roster_opportunity as assess_management_roster_opportunity,
 )
 from .opponent_transaction_intelligence import (
     LeagueTransaction, PlayerAvailability, build_opponent_transaction_report,
@@ -108,7 +113,9 @@ class Recommendation:
     opponent_transaction_user_team_id: str | None = None
     opponent_transactions_as_of: str | None = None
     opponent_transaction_history_complete: bool = False
-    strategic_roster_opportunities: tuple[StrategicRosterOpportunity, ...] = ()
+    strategic_roster_opportunities: tuple[
+        StrategicRosterOpportunity | ManagementStrategicRosterOpportunity, ...
+    ] = ()
     current_matchup_plan: dict | None = None
     upcoming_matchup_plans: tuple[dict, ...] = ()
 
@@ -246,17 +253,23 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         if opponent_transaction_report["assessment_status"] != "ready_for_human_review":
             missing.append("opponent_transactions:incomplete_evidence")
 
-    strategic_roster_reports = [
-        assess_strategic_roster_opportunity(item)
-        for item in recommendation.strategic_roster_opportunities
-    ]
+    strategic_roster_reports = []
+    for item in recommendation.strategic_roster_opportunities:
+        if isinstance(item, ManagementStrategicRosterOpportunity):
+            report = assess_management_roster_opportunity(item)
+            if report["decision"] == "monitor":
+                missing.append("strategic_roster_management:incomplete_evidence")
+        else:
+            report = assess_decision_roster_opportunity(item)
+            if report["assessment_status"] == "monitor_or_verify":
+                missing.append("strategic_roster_management:incomplete_evidence")
+        strategic_roster_reports.append(report)
+
     strategic_leagues = {item.league_id for item in recommendation.strategic_roster_opportunities}
     if len(strategic_leagues) > 1:
         raise ValueError("Strategic roster opportunities from different leagues cannot share one decision report.")
     if any(item.user_team_id == "" for item in recommendation.strategic_roster_opportunities):
         raise ValueError("Strategic roster opportunities require a user team identity.")
-    if any(item["assessment_status"] == "monitor_or_verify" for item in strategic_roster_reports):
-        missing.append("strategic_roster_management:incomplete_evidence")
     matchup_planning = {
         "current": recommendation.current_matchup_plan,
         "upcoming": list(recommendation.upcoming_matchup_plans),

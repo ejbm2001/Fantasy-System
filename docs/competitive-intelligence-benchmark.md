@@ -97,3 +97,7 @@ Before any public superiority claim:
 - Material regressions and known weaknesses are reported alongside strengths.
 
 This benchmark program does not authorize merging to `main`, production deployment, paid data acquisition, or changes to provider scopes.
+
+## Continuous integration
+
+The repository CI workflow is configured to run on pushes to `dna/**` development branches. The same workflow is also configured for pull requests targeting `feature/**` integration branches. Each benchmark or decision-engine change must retain the exact tested commit and workflow run in its completion ledger.

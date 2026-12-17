@@ -43,6 +43,8 @@ from app.services.oauth_token_vault import (
     revoke_oauth_tokens,
 )
 from app.services.projection_evidence import load_verified_player_projection
+from app.integrations.nflverse_results import ResultsFeedError
+from app.services.weekly_results_refresh import preview_weekly_results_refresh
 from app.services.prediction_ledger import record_prediction
 from app.services.recommendation_explanation import build_recommendation_explanation
 from app.services.roster_eligibility import (
@@ -822,6 +824,33 @@ def read_prediction(
             else None
         ),
     }
+
+
+@app.get("/v1/results/weekly/preview", tags=["results"])
+def preview_weekly_results(
+    season: int = Query(ge=1999, le=2100),
+    week: int = Query(ge=1, le=22),
+    season_type: str = Query(default="REG", pattern="^(REG|POST)$"),
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Preview trusted weekly NFL results for this tenant without scoring or writing."""
+    try:
+        return preview_weekly_results_refresh(
+            session,
+            owner_id=user.user_id,
+            season=season,
+            week=week,
+            season_type=season_type,
+        )
+    except ResultsFeedError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="The weekly results source is unavailable or invalid; no outcomes were scored",
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
 
 
 @app.get("/v1/accuracy/projections", tags=["accuracy"])

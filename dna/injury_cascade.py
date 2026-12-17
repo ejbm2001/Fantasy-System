@@ -6,7 +6,7 @@ workload changes, fantasy points, projections or matchup win-probability deltas.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Iterable
+from collections.abc import Iterable
 
 from .opportunity_engine import build_opportunity_report
 from .player_team_cascade import CascadeAssessment, build_cascade_report

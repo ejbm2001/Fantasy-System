@@ -87,7 +87,7 @@ def test_authorize_route_redirects_to_yahoo_and_persists_tenant_state(client, da
     )
     assert response.status_code == 302
     query = parse_qs(urlparse(response.headers["location"]).query)
-    assert query["scope"] == ["openid"]
+    assert query["scope"] == ["openid fspt-r"]
     assert query["response_type"] == ["code"]
     row = database_session.scalar(select(OAuthStateRow))
     assert row is not None

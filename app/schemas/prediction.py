@@ -20,3 +20,9 @@ class PredictionCaptureCreate(BaseModel):
     model_version: str = Field(min_length=1, max_length=80)
     lock_at: datetime
     kickoff_at: datetime
+
+
+class YahooDisconnectRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    provider_user_id: str = Field(min_length=1, max_length=160)

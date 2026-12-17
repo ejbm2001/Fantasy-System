@@ -53,6 +53,7 @@ class FlaimSnapshotAdapterTests(unittest.TestCase):
         self.assertEqual(availability["dropped-te"], "available")
         self.assertTrue(result["roster_snapshot_complete"])
         self.assertTrue(result["transaction_history_complete"])
+        self.assertEqual(result["as_of"], "2026-12-17T20:00:00+00:00")
 
     def test_incomplete_rosters_leave_absent_dropped_player_unknown(self):
         result = normalize_flaim_opponent_snapshot(

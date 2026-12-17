@@ -279,6 +279,10 @@ def test_concurrent_duplicate_import_returns_conflict_and_rolls_back(
         "app.main.fetch_yahoo_user_teams",
         lambda *args, **kwargs: {"fantasy_content": {"team": []}},
     )
+    monkeypatch.setattr(
+        "app.main.fetch_yahoo_league",
+        lambda *args, **kwargs: {"fantasy_content": {"league": []}},
+    )
 
     def simulate_concurrent_unique_conflict(*args, **kwargs):
         raise IntegrityError("insert league profile", {}, Exception("unique conflict"))

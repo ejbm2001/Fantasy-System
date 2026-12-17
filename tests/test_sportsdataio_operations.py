@@ -99,6 +99,43 @@ def test_source_registration_does_not_disable_an_existing_enabled_source(
     assert response.json()["enabled"] is True
 
 
+def test_source_enable_requires_operations_credential_and_api_key(
+    api_client, monkeypatch
+):
+    monkeypatch.setattr("app.main.settings.dna_operations_key", "correct-secret")
+    monkeypatch.setattr("app.main.settings.sportsdataio_api_key", "provider-key")
+    unauthorized = api_client.post("/v1/operations/sportsdataio/source/enable")
+    assert unauthorized.status_code == 403
+
+    monkeypatch.setattr("app.main.settings.sportsdataio_api_key", None)
+    unconfigured = api_client.post(
+        "/v1/operations/sportsdataio/source/enable",
+        headers={"X-DNA-Operations-Key": "correct-secret"},
+    )
+    assert unconfigured.status_code == 503
+
+
+def test_source_enable_and_disable_are_explicit_operator_actions(
+    api_client, session, monkeypatch
+):
+    monkeypatch.setattr("app.main.settings.dna_operations_key", "correct-secret")
+    monkeypatch.setattr("app.main.settings.sportsdataio_api_key", "provider-key")
+    headers = {"X-DNA-Operations-Key": "correct-secret"}
+
+    enabled = api_client.post("/v1/operations/sportsdataio/source/enable", headers=headers)
+    assert enabled.status_code == 200
+    assert enabled.json()["enabled"] is True
+    source = session.scalar(
+        select(SourceRegistryRow).where(SourceRegistryRow.provider_key == "sportsdataio")
+    )
+    assert source.enabled is True
+
+    disabled = api_client.post("/v1/operations/sportsdataio/source/disable", headers=headers)
+    assert disabled.status_code == 200
+    assert disabled.json()["enabled"] is False
+    assert source.enabled is False
+
+
 def test_nfl_sync_requires_operations_credential(api_client, monkeypatch):
     monkeypatch.setattr("app.main.settings.dna_operations_key", "correct-secret")
     response = api_client.post(

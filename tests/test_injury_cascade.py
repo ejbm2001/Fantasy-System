@@ -46,7 +46,7 @@ def cascade(root="starter", include_backup=True):
         CascadeLink("backup", "qb", "Pass protection role may affect quarterback dropbacks",
                     "unknown", "unknown", "downstream"),
         CascadeLink("qb", "wr", "Checkdown distribution may change receiver targets",
-                    "assumption", "assumption", "downstream"),
+                    "unknown", "assumption", "downstream"),
     ]
     if not include_backup:
         links = links[1:]

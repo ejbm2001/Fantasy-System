@@ -76,6 +76,24 @@ class CalibrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_calibration_report((binary("f1", 0.7),), (row,), as_of=AS_OF)
 
+    def test_main_decision_report_embeds_calibration_metrics(self):
+        from dna.intelligence import Recommendation, build_decision_report
+        report = build_decision_report(Recommendation(
+            player="Player One", action="Start", rationale="Test", evidence=(),
+            prediction_forecasts=(binary("f1", 0.8),),
+            prediction_outcomes=(outcome("o1", "f1", True),),
+            calibration_as_of=AS_OF,
+        ))
+        self.assertEqual(report["prediction_calibration"]["binary_metrics"]["count"], 1)
+
+    def test_calibration_requires_as_of_when_records_supplied(self):
+        from dna.intelligence import Recommendation, build_decision_report
+        with self.assertRaises(ValueError):
+            build_decision_report(Recommendation(
+                player="Player One", action="Start", rationale="Test", evidence=(),
+                prediction_forecasts=(binary("f1", 0.8),),
+            ))
+
     def test_calibration_bins_and_category_metrics(self):
         forecasts = (binary("f1", 0.8), binary("f2", 0.8), binary("f3", 0.2))
         outcomes = (outcome("o1", "f1", True), outcome("o2", "f2", False),

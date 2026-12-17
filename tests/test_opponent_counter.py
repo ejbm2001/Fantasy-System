@@ -54,7 +54,8 @@ class OpponentCounterTests(unittest.TestCase):
     def test_unknown_is_not_assumed_to_be_a_successful_counter(self):
         unknown = counter(status="unknown", effect_on_offense="unknown")
         report = build_opponent_counter_report((adjustment(),), (unknown,), as_of=AS_OF)
-        self.assertEqual(report["adjustment_chains"][0]["chain_status"], "countermeasure_observed")
+        self.assertEqual(report["adjustment_chains"][0]["chain_status"], "unverified_countermeasure_recorded")
+        self.assertEqual(report["assessment_status"], "incomplete_evidence")
         self.assertEqual(report["adjustment_chains"][0]["offensive_countermeasures"][0]["status"], "unknown")
 
     def test_rejects_future_retrieval(self):

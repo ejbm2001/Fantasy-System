@@ -168,6 +168,18 @@ def load_verified_player_projection(
         usable,
         key=lambda item: _utc(item[0].retrieved_at),
     )
+    kickoff_raw = selected_payload.get("kickoff_at")
+    kickoff_at = None
+    if kickoff_raw is not None:
+        if not isinstance(kickoff_raw, str):
+            raise ValueError("projection kickoff_at must be a timezone-aware ISO timestamp")
+        try:
+            kickoff_at = datetime.fromisoformat(kickoff_raw.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError("projection kickoff_at must be a timezone-aware ISO timestamp") from exc
+        if kickoff_at.tzinfo is None or kickoff_at.utcoffset() is None:
+            raise ValueError("projection kickoff_at must include a timezone")
+        kickoff_at = _utc(kickoff_at)
     return PlayerProjection(
         player_id=canonical_id,
         projected_points=float(selected_payload["projected_points"]),
@@ -175,4 +187,5 @@ def load_verified_player_projection(
         source=selected_row.provider,
         source_record_id=selected_row.provider_record_id,
         retrieved_at=_utc(selected_row.retrieved_at),
+        kickoff_at=kickoff_at,
     )

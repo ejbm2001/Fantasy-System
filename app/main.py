@@ -852,7 +852,6 @@ def preview_weekly_results(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-
 @app.get("/v1/accuracy/projections", tags=["accuracy"])
 def read_projection_accuracy(
     season: int = Query(ge=2000, le=2100),

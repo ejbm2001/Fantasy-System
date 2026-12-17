@@ -22,7 +22,7 @@ def sample_assessment():
     links = (
         CascadeLink("ol", "qb", "Protection breakdown raises pressure risk", "negative", "projected", "direct", confidence=0.7),
         CascadeLink("ol", "rb", "Run blocking efficiency may decline", "negative", "projected", "direct", confidence=0.65),
-        CascadeLink("qb", "wr", "Pressure may shorten routes and reduce downfield opportunity", "negative", "assumption"),
+        CascadeLink("qb", "wr", "Pressure may shorten routes and reduce downfield opportunity", "negative", "assumption", "downstream"),
         CascadeLink("opp_def", "opp_qb", "More defensive snaps may create additional opponent possessions", "positive", "assumption", "downstream"),
         CascadeLink("qb", "k", "Drive efficiency may affect field-goal opportunities", "unknown", "unknown"),
     )
@@ -41,8 +41,8 @@ class PlayerTeamCascadeTests(unittest.TestCase):
         report = build_cascade_report(sample_assessment())
         self.assertEqual(report["assessment_status"], "ready_for_human_review")
         self.assertEqual(report["coverage"]["reachable_entity_count"], 4)
-        self.assertEqual(report["coverage"]["direct_link_count"], 3)
-        self.assertEqual(report["coverage"]["downstream_link_count"], 1)
+        self.assertEqual(report["coverage"]["direct_link_count"], 2)
+        self.assertEqual(report["coverage"]["downstream_link_count"], 2)
 
     def test_unknown_effects_remain_explicit(self):
         report = build_cascade_report(sample_assessment())

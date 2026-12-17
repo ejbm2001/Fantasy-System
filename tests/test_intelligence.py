@@ -143,7 +143,7 @@ class DecisionReportTests(unittest.TestCase):
             evidence=complete_evidence(), waiver_candidates_reviewed=True, waiver_activity_reviewed=True,
             opponent_transactions=(transaction,), opponent_player_availability=(availability,),
             opponent_transaction_league_id="league-1", opponent_transaction_user_team_id="user",
-            opponent_transactions_as_of="2026-12-17T20:00:00Z",
+            opponent_transactions_as_of="2026-12-17T20:00:00Z", opponent_transaction_history_complete=True,
         )
         report = build_decision_report(rec)
         self.assertEqual(report["decision_status"], "ready_for_human_review")

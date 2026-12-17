@@ -122,8 +122,9 @@ class FakeSportsDataIO:
             "DeclaredInactive": self.declared_inactive,
             "ScoringFormat": "ppr",
             "StandardDeviation": 5.0,
-            "GameDate": "2026-12-13T13:00:00",
         }
+        if self.game_date is not None:
+            row["GameDate"] = self.game_date
         if not self.bad_projection:
             row["FantasyPoints"] = 15.2
         return [row]

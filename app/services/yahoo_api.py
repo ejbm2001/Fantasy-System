@@ -100,7 +100,6 @@ def fetch_yahoo_league(
                     continue
                 break
             except httpx.HTTPStatusError as exc:
-                status_code = exc.response.status_code
                 raise _normalize_http_error(exc) from exc
     raise YahooAPIError("Yahoo request failed after bounded retries") from last_error
 
@@ -166,7 +165,6 @@ def fetch_yahoo_team_roster(
                     continue
                 break
             except httpx.HTTPStatusError as exc:
-                status_code = exc.response.status_code
                 raise _normalize_http_error(exc) from exc
     raise YahooAPIError("Yahoo request failed after bounded retries") from last_error
 

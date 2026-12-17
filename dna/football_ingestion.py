@@ -8,8 +8,8 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from hashlib import sha256
-import json
-from typing import Callable, Iterable, Protocol
+from collections.abc import Callable, Iterable
+from typing import Protocol
 
 from .warehouse import HistoricalWarehouse
 
@@ -127,7 +127,6 @@ def ingest_player_game_stats(adapter: PlayerGameStatsAdapter,
             if _timestamp(record.retrieved_at, "retrieved_at") > _timestamp(as_of, "as_of"):
                 raise ValueError("Observation retrieval time is later than the ingestion cutoff.")
             payload = asdict(record)
-            payload_json = json.dumps(payload, sort_keys=True, separators=(",", ":"))
             snapshot_id = _stable_id(provider_id, record.source_event_id)
             warehouse.append_snapshot(
                 snapshot_id=snapshot_id, provider_id=provider_id,

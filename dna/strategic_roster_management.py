@@ -1,6 +1,6 @@
 """Opponent-aware strategic blocking and game-theory roster decisions."""
 from __future__ import annotations
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from typing import Literal
 
 Availability = Literal["available", "rostered", "unknown"]

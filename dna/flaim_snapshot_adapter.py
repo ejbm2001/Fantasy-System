@@ -6,7 +6,7 @@ window as complete.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from .opponent_transaction_intelligence import (
@@ -17,7 +17,7 @@ from .opponent_transaction_intelligence import (
 def _iso_timestamp(value: Any) -> str:
     if not isinstance(value, (int, float)):
         raise ValueError("Flaim transaction timestamp must be Unix milliseconds.")
-    return datetime.fromtimestamp(value / 1000, tz=timezone.utc).isoformat()
+    return datetime.fromtimestamp(value / 1000, tz=UTC).isoformat()
 
 
 def _player(value: dict[str, Any]) -> TransactionPlayer:

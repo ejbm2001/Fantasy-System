@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from hashlib import sha256
-from typing import Iterable, Protocol
+from collections.abc import Iterable
+from typing import Protocol
 
 from .football_ingestion import _timestamp
 from .warehouse import HistoricalWarehouse

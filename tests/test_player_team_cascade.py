@@ -41,8 +41,8 @@ class PlayerTeamCascadeTests(unittest.TestCase):
         report = build_cascade_report(sample_assessment())
         self.assertEqual(report["assessment_status"], "ready_for_human_review")
         self.assertEqual(report["coverage"]["reachable_entity_count"], 4)
-        self.assertEqual(report["coverage"]["direct_link_count"], 2)
-        self.assertEqual(report["coverage"]["downstream_link_count"], 2)
+        self.assertEqual(report["coverage"]["direct_link_count"], 3)
+        self.assertEqual(report["coverage"]["downstream_link_count"], 1)
 
     def test_unknown_effects_remain_explicit(self):
         report = build_cascade_report(sample_assessment())

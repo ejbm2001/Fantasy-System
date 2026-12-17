@@ -109,6 +109,8 @@ class Recommendation:
     opponent_transactions_as_of: str | None = None
     opponent_transaction_history_complete: bool = False
     strategic_roster_opportunities: tuple[StrategicRosterOpportunity, ...] = ()
+    current_matchup_plan: dict | None = None
+    upcoming_matchup_plans: tuple[dict, ...] = ()
 
 
 REQUIRED_CATEGORIES = (
@@ -255,6 +257,21 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         raise ValueError("Strategic roster opportunities require a user team identity.")
     if any(item["assessment_status"] == "monitor_or_verify" for item in strategic_roster_reports):
         missing.append("strategic_roster_management:incomplete_evidence")
+    matchup_planning = {
+        "current": recommendation.current_matchup_plan,
+        "upcoming": list(recommendation.upcoming_matchup_plans),
+        "planning_horizon_required": True,
+        "review_order": ["current_matchup", "next_matchup", "remaining_schedule", "playoff_horizon"],
+    }
+    for plan in ([recommendation.current_matchup_plan] if recommendation.current_matchup_plan else []) + list(recommendation.upcoming_matchup_plans):
+        if not isinstance(plan, dict) or not plan.get("matchup_id") or not plan.get("as_of") or not plan.get("rationale"):
+            raise ValueError("Each matchup plan requires matchup_id, timezone-aware as_of, and rationale.")
+        parsed_plan_as_of = datetime.fromisoformat(plan["as_of"].replace("Z", "+00:00"))
+        if parsed_plan_as_of.tzinfo is None:
+            raise ValueError("Matchup plan as_of must include a timezone.")
+        if not plan.get("evidence"):
+            missing.append(f"matchup_plan:{plan['matchup_id']}:evidence")
+
     calibration_report = None
     if recommendation.prediction_forecasts or recommendation.prediction_outcomes:
         if not recommendation.calibration_as_of:
@@ -304,6 +321,7 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         "defensive_vulnerability_assessment": defensive_vulnerability_report,
         "opponent_transaction_intelligence": opponent_transaction_report,
         "strategic_roster_management": strategic_roster_reports,
+        "matchup_planning_horizon": matchup_planning,
         "coverage": {
             "required_categories": required,
             "covered_categories": sorted(by_category),

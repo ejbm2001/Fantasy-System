@@ -43,7 +43,7 @@ class OpponentCounterTests(unittest.TestCase):
     def test_links_defensive_response_to_observed_offensive_counter(self):
         report = build_opponent_counter_report((adjustment(),), (counter(),), as_of=AS_OF)
         self.assertEqual(report["assessment_status"], "ready_for_human_review")
-        self.assertEqual(report["adjustment_chains"][0]["chain_status"], "countermeasure_observed")
+        self.assertEqual(report["adjustment_chains"][0]["chain_status"], "verified_countermeasure_observed")
         self.assertEqual(report["coverage"]["countermeasure_coverage"], 1.0)
 
     def test_missing_countermeasure_blocks_readiness(self):

@@ -66,7 +66,7 @@ def build_injury_domino_report(
 
     joined_chains: list[dict] = []
     unmatched_roots: list[dict] = []
-    cascaded_injury_ids: set[str] = set()
+    cascaded_candidate_ids: set[str] = set()
     for assessment in cascade_assessments:
         injury = injuries.get(assessment.root_entity_id)
         if injury is None:
@@ -95,8 +95,8 @@ def build_injury_domino_report(
                 ),
             })
             continue
-        cascaded_injury_ids.add(assessment.root_entity_id)
         for candidate in matched_candidates:
+            cascaded_candidate_ids.add(candidate["candidate_player_id"])
             joined_chains.append({
                 "unavailable_player_id": assessment.root_entity_id,
                 "unavailable_player": injury["entity_name"],
@@ -109,7 +109,7 @@ def build_injury_domino_report(
 
     candidates_without_cascade = [
         candidate for candidate in opportunity["replacement_candidates"]
-        if candidate["unavailable_player_id"] not in cascaded_injury_ids
+        if candidate["candidate_player_id"] not in cascaded_candidate_ids
     ]
     complete = (
         opportunity["assessment_status"] == "ready_for_human_review"

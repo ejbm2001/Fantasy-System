@@ -26,7 +26,7 @@ from .defensive_vulnerability import (
     VulnerabilityObservation, ExploitationEvidence, MatchupCompatibility,
     build_defensive_vulnerability_report,
 )
-from .strategic_roster_decision import (
+from .strategic_roster_management import (
     StrategicRosterOpportunity, assess_strategic_roster_opportunity,
 )
 from .opponent_transaction_intelligence import (
@@ -255,7 +255,7 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         raise ValueError("Strategic roster opportunities from different leagues cannot share one decision report.")
     if any(item.user_team_id == "" for item in recommendation.strategic_roster_opportunities):
         raise ValueError("Strategic roster opportunities require a user team identity.")
-    if any(item["assessment_status"] == "monitor_or_verify" for item in strategic_roster_reports):
+    if any(item["decision"] == "monitor" for item in strategic_roster_reports):
         missing.append("strategic_roster_management:incomplete_evidence")
     matchup_planning = {
         "current": recommendation.current_matchup_plan,

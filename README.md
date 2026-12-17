@@ -67,3 +67,8 @@ D.N.A. evaluates unconventional opponent-aware adds, including blocking a likely
 `dna/flaim_snapshot_adapter.py` normalizes authorized Flaim transaction and all-team roster snapshots into league-scoped D.N.A. opponent-transaction records. It confirms a dropped player is available only when the provider's all-team roster snapshot is explicitly complete; truncated transaction windows remain incomplete. The adapter is pure and does not itself authenticate, fetch, schedule or persist Flaim data. See [Opponent Transaction Intelligence](docs/OPPONENT_TRANSACTION_INTELLIGENCE.md).
 
 The strategic blocking decision engine is implemented in `dna/strategic_roster_decision.py` and is integrated into the decision report. It compares direct player value and probability-weighted opponent denial value against roster, waiver and alternative costs, with verified-evidence gates for blocking-only moves.
+
+
+## Current and Upcoming Matchup Planning
+
+Every D.N.A. decision report carries a current/upcoming matchup planning horizon. The engine requires sourced, timestamped matchup evidence, surfaces preparation actions, and flags missing matchup evidence rather than presenting unsupported plans. The planning framework considers the current matchup, next matchup, remaining schedule and playoff horizon; actual plan content must be supplied by connected league/schedule and football-data integrations.

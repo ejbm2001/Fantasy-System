@@ -4,6 +4,7 @@ from datetime import UTC, date, datetime
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -319,6 +320,15 @@ def import_authenticated_yahoo_leagues(
                 }
             )
         session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Yahoo league import conflicted with another update; "
+                "refresh the league list and retry"
+            ),
+        ) from exc
     except YahooAPIError as exc:
         session.rollback()
         message = str(exc)

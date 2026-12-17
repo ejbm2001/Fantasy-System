@@ -26,6 +26,9 @@ from .defensive_vulnerability import (
     VulnerabilityObservation, ExploitationEvidence, MatchupCompatibility,
     build_defensive_vulnerability_report,
 )
+from .opponent_transaction_intelligence import (
+    LeagueTransaction, PlayerAvailability, build_opponent_transaction_report,
+)
 
 EvidenceStatus = Literal["verified", "projected", "assumption", "unknown"]
 Impact = Literal["advantage", "disadvantage", "neutral"]
@@ -96,6 +99,11 @@ class Recommendation:
     defensive_exploitation_evidence: tuple[ExploitationEvidence, ...] = ()
     defensive_matchup_compatibilities: tuple[MatchupCompatibility, ...] = ()
     defensive_vulnerability_as_of: str | None = None
+    opponent_transactions: tuple[LeagueTransaction, ...] = ()
+    opponent_player_availability: tuple[PlayerAvailability, ...] = ()
+    opponent_transaction_league_id: str | None = None
+    opponent_transaction_user_team_id: str | None = None
+    opponent_transactions_as_of: str | None = None
 
 
 REQUIRED_CATEGORIES = (
@@ -217,6 +225,19 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         if defensive_vulnerability_report["assessment_status"] != "ready_for_human_review":
             missing.append("defensive_vulnerability:incomplete_evidence")
 
+    opponent_transaction_report = None
+    if recommendation.opponent_transactions or recommendation.opponent_player_availability:
+        if not recommendation.opponent_transaction_league_id or not recommendation.opponent_transaction_user_team_id or not recommendation.opponent_transactions_as_of:
+            raise ValueError("Opponent transaction league, user team and as_of are required when transaction evidence is supplied.")
+        opponent_transaction_report = build_opponent_transaction_report(
+            recommendation.opponent_transactions, recommendation.opponent_player_availability,
+            league_id=recommendation.opponent_transaction_league_id,
+            user_team_id=recommendation.opponent_transaction_user_team_id,
+            as_of=recommendation.opponent_transactions_as_of,
+        )
+        if opponent_transaction_report["assessment_status"] != "ready_for_human_review":
+            missing.append("opponent_transactions:incomplete_evidence")
+
     calibration_report = None
     if recommendation.prediction_forecasts or recommendation.prediction_outcomes:
         if not recommendation.calibration_as_of:
@@ -264,6 +285,7 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         "player_opportunity_assessment": opportunity_report,
         "opponent_counter_adjustment_assessment": opponent_counter_report,
         "defensive_vulnerability_assessment": defensive_vulnerability_report,
+        "opponent_transaction_intelligence": opponent_transaction_report,
         "coverage": {
             "required_categories": required,
             "covered_categories": sorted(by_category),

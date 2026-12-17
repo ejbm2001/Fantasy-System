@@ -78,6 +78,9 @@ class Recommendation:
     provider_profiles: tuple[ProviderProfile, ...] = ()
     provider_observations: tuple[ProviderObservation, ...] = ()
     provider_as_of: str | None = None
+    prediction_forecasts: tuple[ForecastRecord, ...] = ()
+    prediction_outcomes: tuple[OutcomeObservation, ...] = ()
+    calibration_as_of: str | None = None
 
 
 REQUIRED_CATEGORIES = (

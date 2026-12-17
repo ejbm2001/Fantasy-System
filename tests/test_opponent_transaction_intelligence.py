@@ -30,7 +30,7 @@ class OpponentTransactionIntelligenceTests(unittest.TestCase):
         report = build_opponent_transaction_report(
             (event(legs=[leg("opp-1", "Opponent", [player("p-add", "Add")], [player("p-drop", "Drop")])]),),
             (PlayerAvailability("p-drop", "league-1", "available", AS_OF),),
-            league_id="league-1", user_team_id="user-team", as_of=AS_OF,
+            league_id="league-1", user_team_id="user-team", as_of=AS_OF, history_complete=True,
         )
         opponent = report["opponent_activity"][0]
         self.assertEqual(opponent["adds"][0]["player_name"], "Add")
@@ -82,7 +82,7 @@ class OpponentTransactionIntelligenceTests(unittest.TestCase):
             build_opponent_transaction_report(
                 (LeagueTransaction("tx", "other", "add", "verified", "2026-12-17T18:00:00Z",
                  "2026-12-17T18:05:00Z", "source", (leg("opp", "Opponent"),)),),
-                (), league_id="league-1", user_team_id="user-team", as_of=AS_OF,
+                (), league_id="league-1", user_team_id="user-team", as_of=AS_OF, history_complete=True,
             )
 
     def test_duplicate_transaction_ids_are_rejected(self):

@@ -30,7 +30,8 @@ YAHOO_TOKEN_ENDPOINT = "https://api.login.yahoo.com/oauth2/get_token"
 YAHOO_JWKS_URI = "https://api.login.yahoo.com/openid/v1/certs"
 YAHOO_ISSUER = "https://api.login.yahoo.com"
 YAHOO_PROVIDER = "yahoo"
-YAHOO_SCOPE = "openid"
+YAHOO_SCOPES = ("openid", "fspt-r")
+YAHOO_SCOPE = " ".join(YAHOO_SCOPES)
 
 
 class YahooOAuthError(RuntimeError):
@@ -215,7 +216,7 @@ def complete_yahoo_oauth_callback(
         access_token=access_token,
         refresh_token=refresh_token,
         token_type=str(token_payload.get("token_type") or "Bearer"),
-        scopes=[YAHOO_SCOPE],
+        scopes=list(YAHOO_SCOPES),
         expires_at=token_now + timedelta(seconds=expires_in),
     )
     return provider_user_id

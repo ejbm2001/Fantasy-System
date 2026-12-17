@@ -100,6 +100,7 @@ class Recommendation:
     prediction_outcomes: tuple[OutcomeObservation, ...] = ()
     calibration_as_of: str | None = None
     opportunity_assessment: dict | None = None
+    injury_domino_assessment: dict | None = None
     defensive_adjustments: tuple[DefensiveAdjustment, ...] = ()
     offensive_counters: tuple[OffensiveCounter, ...] = ()
     opponent_counter_as_of: str | None = None
@@ -211,6 +212,18 @@ def build_decision_report(recommendation: Recommendation) -> dict:
             raise ValueError("Opportunity assessment as_of must include a timezone.")
         if opportunity_report.get("assessment_status") != "ready_for_human_review":
             missing.append("player_opportunity:incomplete_evidence")
+
+    injury_domino_report = recommendation.injury_domino_assessment
+    if injury_domino_report is not None:
+        if not injury_domino_report.get("as_of"):
+            raise ValueError("Injury domino assessment must include its as_of timestamp.")
+        parsed_injury_as_of = datetime.fromisoformat(
+            injury_domino_report["as_of"].replace("Z", "+00:00")
+        )
+        if parsed_injury_as_of.tzinfo is None:
+            raise ValueError("Injury domino assessment as_of must include a timezone.")
+        if injury_domino_report.get("assessment_status") != "ready_for_human_review":
+            missing.append("injury_domino:incomplete_evidence")
 
     opponent_counter_report = None
     if recommendation.defensive_adjustments or recommendation.offensive_counters:
@@ -330,6 +343,7 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         "provider_reliability": provider_report,
         "prediction_calibration": calibration_report,
         "player_opportunity_assessment": opportunity_report,
+        "injury_domino_assessment": injury_domino_report,
         "opponent_counter_adjustment_assessment": opponent_counter_report,
         "defensive_vulnerability_assessment": defensive_vulnerability_report,
         "opponent_transaction_intelligence": opponent_transaction_report,

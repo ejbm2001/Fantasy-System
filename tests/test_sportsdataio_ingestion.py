@@ -46,12 +46,14 @@ class FakeSportsDataIO:
         injury_status="Questionable",
         include_injury=True,
         declared_inactive=True,
+        game_date="2026-12-13T13:00:00",
     ):
         self.bad_projection = bad_projection
         self.profile_team = profile_team
         self.injury_status = injury_status
         self.include_injury = include_injury
         self.declared_inactive = declared_inactive
+        self.game_date = game_date
         self.calls = []
 
     def fetch_player_profiles(self):
@@ -194,6 +196,34 @@ def test_ingests_documented_provider_feeds_through_crosswalk_and_safety_store(se
     assert result["status"] == "ingested"
     assert result["unmapped_count"] == 0
     assert result["new_conflict_count"] == 0
+
+
+def test_missing_provider_game_date_does_not_invent_kickoff(session):
+    ingest_sportsdataio_feeds(
+        session,
+        FakeSportsDataIO(game_date=None),
+        season="2026REG",
+        week=14,
+        transaction_date=date(2026, 12, 7),
+        retrieved_at=NOW,
+    )
+    projection = session.scalar(
+        select(EvidenceRow).where(EvidenceRow.category == "projection")
+    )
+    assert "kickoff_at" not in json.loads(projection.value)
+
+
+def test_invalid_provider_game_date_rolls_back_ingestion(session):
+    with pytest.raises(SportsDataIOMappingError, match="GameDate"):
+        ingest_sportsdataio_feeds(
+            session,
+            FakeSportsDataIO(game_date="not-a-timestamp"),
+            season="2026REG",
+            week=14,
+            transaction_date=date(2026, 12, 7),
+            retrieved_at=NOW,
+        )
+    assert session.query(EvidenceRow).count() == 0
 
 
 def test_inconsistent_profile_and_transaction_team_claims_create_conflict(session):

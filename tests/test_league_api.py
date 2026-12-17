@@ -370,7 +370,7 @@ def explanation_payload(recommendation_type: str) -> dict:
     }
 
 
-def seed_prediction(session, owner: str, key: str, actual: float) -> None:
+def seed_prediction(session, owner: str, key: str, actual: float) -> str:
     prediction = record_prediction(
         session,
         owner_id=owner,

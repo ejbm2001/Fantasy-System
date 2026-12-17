@@ -126,9 +126,6 @@ class ProviderReliabilityTests(unittest.TestCase):
         self.assertEqual(report["report_status"], "ready_for_downstream_review")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_decision_report_blocks_on_provider_conflict(self):
         from dna.intelligence import Recommendation, build_decision_report
         report = build_decision_report(Recommendation(
@@ -142,3 +139,7 @@ if __name__ == "__main__":
         self.assertEqual(report["decision_status"], "incomplete_evidence")
         self.assertEqual(report["provider_reliability"]["report_status"],
                          "needs_conflict_resolution")
+
+
+if __name__ == "__main__":
+    unittest.main()

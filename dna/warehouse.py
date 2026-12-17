@@ -164,6 +164,8 @@ class HistoricalWarehouse:
             data = json.loads(row["record_json"])
             forecast = ForecastRecord(**data)
             outcome.validate(forecast)
+            if _aware(outcome.observed_at, "observed_at") < _aware(forecast.issued_at, "issued_at"):
+                raise ValueError("Outcome observation cannot precede forecast issuance.")
             db.execute("INSERT INTO prediction_outcomes VALUES(?,?,?,?)",
                        (outcome.outcome_id, outcome.forecast_id, outcome.observed_at,
                         _canonical(asdict(outcome))))

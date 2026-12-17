@@ -166,3 +166,12 @@ def build_opportunity_report(events: list[dict], usage_facts: list[dict], *,
             "This engine does not fetch live data or verify that a player is currently active.",
         ],
     }
+
+
+
+def build_opportunity_report_from_warehouse(warehouse: Any, *, as_of: str,
+                                            max_games: int = 3) -> dict:
+    """Load as-of event/fact history from the append-only warehouse."""
+    events = warehouse.list_events(as_of=as_of)
+    facts = warehouse.list_facts()
+    return build_opportunity_report(events, facts, as_of=as_of, max_games=max_games)

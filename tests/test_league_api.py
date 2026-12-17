@@ -237,6 +237,24 @@ def seed_league_roster_eligibility(
     session.flush()
 
 
+def test_yahoo_roster_endpoint_does_not_disclose_another_tenant(
+    client, database_session, monkeypatch
+):
+    seed_profile(database_session, "bob", "2")
+
+    def must_not_load(*args, **kwargs):
+        pytest.fail("cross-tenant roster lookup must stop before token access")
+
+    monkeypatch.setattr("app.main.load_oauth_tokens", must_not_load)
+    response = client.get(
+        "/v1/leagues/yahoo/131831/roster?game_key=470&season=2026",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Yahoo league profile not found"
+
+
 def test_league_endpoint_uses_authenticated_tenant_not_query_owner(client, database_session):
     seed_profile(database_session, "alice", "8")
     seed_profile(database_session, "bob", "2")

@@ -100,6 +100,43 @@ def test_import_rejects_token_owned_by_another_tenant(api_client, session, monke
     assert session.scalars(select(LeagueProfileRow)).all() == []
 
 
+def test_roster_rejects_profile_without_tenant_owned_token(
+    api_client, session, monkeypatch
+):
+    session.add(
+        LeagueProfileRow(
+            owner_id="tenant-a",
+            provider="yahoo",
+            provider_user_id="yahoo-user-a",
+            provider_league_id="131831",
+            provider_team_id="8",
+            season=2026,
+            configuration={"roster": {"QB": 1}},
+            configuration_hash="a" * 64,
+            verification_state="partial",
+            retrieved_at=datetime.now(UTC),
+        )
+    )
+    session.commit()
+    add_yahoo_token(session, owner_id="tenant-b", provider_user_id="yahoo-user-a")
+
+    def must_not_refresh(*args, **kwargs):
+        pytest.fail("another tenant's token must never be refreshed")
+
+    def must_not_fetch(*args, **kwargs):
+        pytest.fail("provider roster API must not be called without an owned token")
+
+    monkeypatch.setattr("app.main.refresh_yahoo_access_token", must_not_refresh)
+    monkeypatch.setattr("app.main.fetch_yahoo_team_roster", must_not_fetch)
+
+    response = api_client.get(
+        "/v1/leagues/yahoo/131831/roster?game_key=470&season=2026"
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Yahoo account is not connected"
+
+
 def test_import_requires_one_connected_yahoo_account(api_client, session, monkeypatch):
     add_yahoo_token(session, provider_user_id="yahoo-user-1")
     add_yahoo_token(session, provider_user_id="yahoo-user-2")

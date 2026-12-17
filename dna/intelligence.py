@@ -104,6 +104,7 @@ class Recommendation:
     opponent_transaction_league_id: str | None = None
     opponent_transaction_user_team_id: str | None = None
     opponent_transactions_as_of: str | None = None
+    opponent_transaction_history_complete: bool = False
 
 
 REQUIRED_CATEGORIES = (
@@ -234,6 +235,7 @@ def build_decision_report(recommendation: Recommendation) -> dict:
             league_id=recommendation.opponent_transaction_league_id,
             user_team_id=recommendation.opponent_transaction_user_team_id,
             as_of=recommendation.opponent_transactions_as_of,
+            history_complete=recommendation.opponent_transaction_history_complete,
         )
         if opponent_transaction_report["assessment_status"] != "ready_for_human_review":
             missing.append("opponent_transactions:incomplete_evidence")

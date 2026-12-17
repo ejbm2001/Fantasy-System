@@ -42,3 +42,8 @@ The [Opponent Counter-Adjustment Engine](docs/OPPONENT_COUNTER_ADJUSTMENT_ENGINE
 ## Predictive Defensive Vulnerability Intelligence
 
 The evidence-gated engine separates repeated historical defensive weaknesses, documented offensive exploitation, and verified compatibility with an upcoming opponent. Findings require a configurable minimum of distinct verified games (default 3), verified exploitation evidence, and verified upcoming matchup compatibility. Projected or assumed evidence cannot satisfy readiness. The engine preserves defender identity, situation, metric/baseline, sample size, source timestamps, confidence and caveats. It does not fetch live film/charting feeds or invent fantasy-point adjustments; incomplete assessments block recommendation readiness.
+
+
+## Weekly Top-5 Priority Adds
+
+Permanent requirements for Tuesday position-by-position, league-isolated waiver priority reports with evidence-gated D.N.A. projections and daily material-change monitoring are documented in [docs/WEEKLY_TOP5_PRIORITY_ADDS.md](docs/WEEKLY_TOP5_PRIORITY_ADDS.md). Scheduled monitoring is active, but live full-pool feeds and validated weekly D.N.A. projections remain implementation dependencies.

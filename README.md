@@ -50,3 +50,8 @@ Permanent requirements for Tuesday position-by-position, league-isolated waiver 
 
 
 The [Weekly Top-5 Waiver Priority Engine](docs/WEEKLY_TOP5_PRIORITY_ADDS.md) ranks confirmed available players per league and position, and only displays fantasy-point estimates from validated player-, league- and scoring-specific D.N.A. projections. Its provider and projection dependencies remain explicit.
+
+
+## Opponent Transaction Intelligence
+
+D.N.A. tracks league-wide opponent adds, drops, waiver activity and trades, with cautious roster-focus hypotheses and current-availability checks before surfacing dropped-player opportunities. It is integrated into the decision report and fails closed on incomplete transaction evidence. Provider adapters, persistent polling cursors and automated alerts remain integration work; see [Opponent Transaction Intelligence](docs/OPPONENT_TRANSACTION_INTELLIGENCE.md).

@@ -198,6 +198,7 @@ def test_accuracy_report_is_tenant_scoped(session):
     for row, actual in ((a, 21.0), (b, 99.0)):
         record_outcome(
             session,
+            owner_id="tenant-a" if row is a else "tenant-b",
             prediction_id=row.id,
             actual_value=actual,
             actual_source="test-feed",
@@ -239,6 +240,7 @@ def _record_ranking(
     )
     record_outcome(
         session,
+        owner_id=owner,
         prediction_id=row.id,
         actual_value=points,
         actual_source="official-test-feed",

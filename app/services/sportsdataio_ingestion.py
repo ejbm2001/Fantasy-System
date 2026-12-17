@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 from datetime import UTC, date, datetime
+from zoneinfo import ZoneInfo
 from typing import Any
 
 from sqlalchemy import func, select
@@ -58,6 +59,19 @@ def _required_id(row: dict[str, Any], key: str) -> str:
     if isinstance(value, bool) or value is None or str(value).strip() == "":
         raise SportsDataIOMappingError(f"provider record is missing {key}")
     return str(value).strip()
+
+
+def _provider_game_datetime(value: Any) -> datetime:
+    """Normalize SportsDataIO GameDate, documented as US Eastern, to aware UTC."""
+    if not isinstance(value, str) or not value.strip():
+        raise SportsDataIOMappingError("projection GameDate must be a non-empty timestamp")
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise SportsDataIOMappingError("projection GameDate is not a valid ISO timestamp") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        parsed = parsed.replace(tzinfo=ZoneInfo("America/New_York"))
+    return parsed.astimezone(UTC)
 
 
 def _payload_hash(row: dict[str, Any]) -> str:
@@ -426,6 +440,10 @@ def ingest_sportsdataio_feeds(
                 "projected_points": projected_points,
                 "standard_deviation": standard_deviation,
             }
+            if row.get("GameDate") is not None:
+                projection_payload["kickoff_at"] = _provider_game_datetime(
+                    row["GameDate"]
+                ).isoformat()
             persist(
                 _claim(
                     canonical_id=canonical_id,

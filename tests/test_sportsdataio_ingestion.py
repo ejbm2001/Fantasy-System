@@ -120,6 +120,7 @@ class FakeSportsDataIO:
             "DeclaredInactive": self.declared_inactive,
             "ScoringFormat": "ppr",
             "StandardDeviation": 5.0,
+            "GameDate": "2026-12-13T13:00:00",
         }
         if not self.bad_projection:
             row["FantasyPoints"] = 15.2
@@ -189,6 +190,7 @@ def test_ingests_documented_provider_feeds_through_crosswalk_and_safety_store(se
     assert projection["projected_points"] == 15.2
     assert projection["scoring_format"] == "ppr"
     assert projection["standard_deviation"] == 5.0
+    assert projection["kickoff_at"] == "2026-12-13T18:00:00+00:00"
     assert result["status"] == "ingested"
     assert result["unmapped_count"] == 0
     assert result["new_conflict_count"] == 0

@@ -1,0 +1,95 @@
+# D.N.A. Weekend Live-Test Readiness
+
+Last reviewed: 2026-12-17
+
+## Goal
+
+Prepare the current D.N.A. integration branch for a controlled test window this weekend. This document distinguishes an application/API smoke test from a true live fantasy-league test. A green CI run alone is not permission to connect production accounts or claim live predictive performance.
+
+## Current state
+
+- Repository: ejbm2001/Fantasy-System
+- Pull request: [#9 — D.N.A. integration](https://github.com/ejbm2001/Fantasy-System/pull/9)
+- Working branch: integration/phase0-intelligence-reconciliation-2026-12-17
+- Keep PR #9 draft and unmerged.
+- Do not deploy or write lineup/transaction changes.
+- Previous exact-head checkpoint 80dc09ec32c7fe8392da3c4804c36f5edffc3354 passed all four CI jobs: Python 3.11, Python 3.12, dependency audit, PostgreSQL immutability. Later changes to prediction timing are not covered by that result; wait for CI on the latest head.
+- Prediction timestamps are now required to come from verified projection evidence. Caller-supplied lock_at and kickoff_at fields are rejected. A source record without an aware kickoff_at cannot be captured as a pre-kickoff prediction.
+- Prediction history and detail endpoints derive ownership from the authenticated token. Prediction outcome service requires the owning tenant ID.
+- Yahoo disconnect is tenant-scoped. OAuth outage and revoked-refresh-grant tests check that failed refresh does not overwrite stored credentials.
+
+## Hard blockers to a true live fantasy test
+
+1. **Yahoo developer entitlement:** The registered Yahoo app must have Fantasy Sports API access approved. OAuth consent alone is insufficient if Yahoo denies the API scope.
+2. **Real Yahoo identity:** A real consent flow must succeed, the OIDC identity must bind to the authenticated D.N.A. tenant, and token refresh must work.
+3. **Verified league truth:** The current Yahoo import path deliberately stores league profiles as partial. No endpoint should bypass that gate. Both user's leagues must be imported separately and independently reconciled for season, scoring categories, roster positions, bench/IR, waivers and playoff configuration before decisions are enabled.
+4. **Live NFL projection and schedule evidence:** An enabled, authorized provider must supply current player projections with exact player identity, week, season type, scoring format, retrieval time and authoritative kickoff timestamp. No source may be represented as live if it is a fixture.
+5. **Real outcomes:** Accuracy claims require independently sourced final results, captured after kickoff. Synthetic fixtures must never be included in real-world accuracy metrics.
+
+If any blocker remains, run only the synthetic/API acceptance track and label it accordingly. Do not claim a real Yahoo league or live NFL prediction test.
+
+## Weekend test sequence
+
+### Gate 0 — exact-head CI
+
+- [ ] Confirm PR #9 head SHA and branch.
+- [ ] Confirm a completed green GitHub Actions run on that exact SHA.
+- [ ] Confirm all four jobs pass: Python 3.11, Python 3.12, dependency audit, PostgreSQL immutability.
+- [ ] Confirm Ruff lint/format and migrations are included in the Python jobs.
+- [ ] Review failed, skipped and environment-gated tests; do not silently ignore them.
+
+### Gate 1 — isolated local/API smoke test
+
+- [ ] Use a disposable local/test database, never production data.
+- [ ] Run migrations from an empty database and verify current Alembic head.
+- [ ] Run /health and API OpenAPI generation.
+- [ ] Verify unauthenticated prediction list and Yahoo disconnect return 401.
+- [ ] Verify Alice can read only Alice's prediction records; Bob's prediction ID returns 404.
+- [ ] Verify duplicate prediction keys return 409.
+- [ ] Verify caller-supplied timestamps are rejected and source-supplied kickoff time is persisted.
+- [ ] Verify missing, stale, inferred, conflicting, or timestamp-less projection evidence blocks capture.
+- [ ] Verify a source kickoff time in the past blocks capture.
+- [ ] Verify Yahoo disconnect removes only the authenticated tenant's selected Yahoo connection.
+- [ ] Verify refresh outage and invalid_grant do not overwrite stored credentials.
+- [ ] Verify league IDs and settings remain isolated across tenants and across multiple leagues owned by one tenant.
+
+### Gate 2 — synthetic football decision test
+
+- [ ] Label every fixture SYNTHETIC; keep fixtures out of live feeds and accuracy reports.
+- [ ] Exercise all supported positions and league scoring formats.
+- [ ] Exercise injury/transaction cascades, coaching changes, role/usage changes, defensive weaknesses, game script, Vegas environment, weather, schedule and divisional context.
+- [ ] Exercise opponent roster/transaction intelligence and true blocking-move opportunity cost.
+- [ ] Exercise top-five waiver ranking only when the player pool, league scoring, roster, waiver rules and current availability are complete; otherwise return blocked/unknown.
+- [ ] Confirm every recommendation includes evidence, source, timestamp, confidence, risk, alternatives and explicit unknowns.
+- [ ] Confirm no recommendation is issued for a played, ruled-out, bye-week or unavailable player.
+
+### Gate 3 — live Yahoo/NFL test (only if every external prerequisite is satisfied)
+
+- [ ] Obtain successful Yahoo developer entitlement and real user consent.
+- [ ] Confirm the Yahoo identity and token are bound to the correct D.N.A. tenant.
+- [ ] Import both Yahoo leagues and compare all provider-returned settings with the expected league profile; do not infer missing fields.
+- [ ] Keep each league partial until all required fields and the scoring-format mapping are validated.
+- [ ] Confirm a current NFL projection/schedule source is enabled and independently validated.
+- [ ] Capture one harmless read-only prediction for a future game and inspect its source provenance, retrieval timestamp, scoring format, league configuration hash and kickoff timestamp.
+- [ ] Confirm the capture appears only in the correct tenant and league.
+- [ ] Wait for independently verified final results before scoring the forecast.
+- [ ] No lineup, waiver, trade, or other write action during the initial live test.
+
+## Weekend decision
+
+- **Green:** exact-head CI passes and all Gate 1/2 checks pass. This authorizes only controlled synthetic/API acceptance testing.
+- **Amber:** CI passes but Yahoo entitlement, real account consent, verified league truth, or live NFL evidence is missing. Continue synthetic testing; do not call it a live fantasy-league test.
+- **Red:** any CI failure, tenant-isolation failure, evidence-integrity failure, stale/future timestamp acceptance, or league mixing. Stop testing and fix before proceeding.
+
+## Required completion ledger
+
+Record each test as one of: implemented, executed-and-passed, failed, blocked by external provider, or not yet tested. Record the exact commit SHA and CI run URL. A module, test file, or passing unit test is not proof that the corresponding live integration is operational.
+
+## Non-negotiable safety boundaries
+
+- Keep PR #9 unmerged and undeployed.
+- Use disposable test data for synthetic acceptance.
+- No real roster/lineup/waiver/trade writes.
+- Do not expose OAuth tokens, credentials, or raw provider secrets in logs.
+- Never promote partial or inferred league settings to verified.
+- Never claim real-world forecast accuracy without pre-kickoff predictions and independently sourced outcomes.

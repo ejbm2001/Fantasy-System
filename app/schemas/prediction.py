@@ -18,8 +18,6 @@ class PredictionCaptureCreate(BaseModel):
     scoring_format: str = Field(pattern="^(ppr|half_ppr|non_ppr|custom)$")
     confidence: float | None = Field(default=None, ge=0, le=1)
     model_version: str = Field(min_length=1, max_length=80)
-    lock_at: datetime
-    kickoff_at: datetime
 
 
 class YahooDisconnectRequest(BaseModel):

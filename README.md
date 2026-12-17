@@ -23,3 +23,5 @@ and tested before the system can claim current or autonomous monitoring.
 
 
 Prediction calibration records are append-only; metrics are computed from verified sourced outcomes. See docs/PREDICTION_LEDGER_CALIBRATION.md.
+
+Calibration integration tests include immutable forecast IDs and decision-report embedding.

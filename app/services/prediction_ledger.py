@@ -127,6 +127,7 @@ def record_prediction(
 def record_outcome(
     session: Session,
     *,
+    owner_id: str,
     prediction_id: str,
     actual_value: float,
     actual_source: str,
@@ -137,7 +138,12 @@ def record_outcome(
     """Attach one source-attributed result without modifying the original forecast."""
     _require_aware(retrieved_at, "retrieved_at")
     _require_aware(scored_at, "scored_at")
-    prediction = session.get(PredictionRow, prediction_id)
+    prediction = session.scalar(
+        select(PredictionRow).where(
+            PredictionRow.id == prediction_id,
+            PredictionRow.owner_id == owner_id,
+        )
+    )
     if prediction is None:
         raise ValueError("prediction does not exist")
     # SQLite drops timezone metadata for DateTime columns. Treat naive values

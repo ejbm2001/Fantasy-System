@@ -403,6 +403,7 @@ def seed_prediction(session, owner: str, key: str, actual: float) -> None:
         scored_at=retrieved,
     )
     session.commit()
+    return prediction.id
 
 
 def test_accuracy_endpoint_is_authenticated_and_tenant_scoped(client, database_session):
@@ -416,6 +417,67 @@ def test_accuracy_endpoint_is_authenticated_and_tenant_scoped(client, database_s
     assert response.json()["owner_id"] == "alice"
     assert response.json()["count"] == 1
     assert response.json()["mae"] == 5.0
+
+
+def test_prediction_list_and_detail_are_authenticated_and_tenant_scoped(
+    client, database_session
+):
+    alice_prediction_id = seed_prediction(
+        database_session, "alice", "alice-projection-ledger", 20.0
+    )
+    bob_prediction_id = seed_prediction(
+        database_session, "bob", "bob-projection-ledger", 100.0
+    )
+    headers = {"Authorization": f"Bearer {make_token('alice')}"}
+
+    listing = client.get(
+        "/v1/predictions?season=2026&week=14&league_id=league-accuracy",
+        headers=headers,
+    )
+    assert listing.status_code == 200
+    assert listing.json()["count"] == 1
+    assert listing.json()["predictions"][0]["prediction_id"] == alice_prediction_id
+    assert listing.json()["predictions"][0]["outcome"]["actual_value"] == 20.0
+
+    own_detail = client.get(f"/v1/predictions/{alice_prediction_id}", headers=headers)
+    foreign_detail = client.get(f"/v1/predictions/{bob_prediction_id}", headers=headers)
+    assert own_detail.status_code == 200
+    assert own_detail.json()["prediction_id"] == alice_prediction_id
+    assert foreign_detail.status_code == 404
+
+
+def test_prediction_list_requires_authentication(client):
+    response = client.get("/v1/predictions?season=2026")
+    assert response.status_code == 401
+
+
+def test_prediction_capture_rejects_unverified_league_truth(client, database_session):
+    seed_profile(database_session, "alice", "8")
+    profile = database_session.scalar(
+        select(LeagueProfileRow).where(LeagueProfileRow.owner_id == "alice")
+    )
+    payload = {
+        "prediction_key": "week-16-player-123-projection-v1",
+        "provider": "yahoo",
+        "league_id": "131831",
+        "league_configuration_hash": profile.configuration_hash,
+        "season": 2026,
+        "week": 16,
+        "season_type": "REG",
+        "subject_id": "canonical-player-123",
+        "position": "RB",
+        "scoring_format": "ppr",
+        "model_version": "dna-test-1",
+        "lock_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
+        "kickoff_at": (datetime.now(UTC) + timedelta(hours=2)).isoformat(),
+    }
+    response = client.post(
+        "/v1/predictions/projections",
+        json=payload,
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+    assert response.status_code == 409
+    assert "verified league truth" in response.json()["detail"]
 
 
 def test_accuracy_endpoint_requires_authentication(client):

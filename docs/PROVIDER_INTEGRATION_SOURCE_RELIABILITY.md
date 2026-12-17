@@ -28,3 +28,7 @@ A provider-neutral evidence boundary between external football feeds and D.N.A.'
 
 ## Acceptance tests
 The unit suite covers independent corroboration, shared ownership independence groups, conflicting verified values, projected evidence, stale/future observations, unknown/disabled providers, duplicate IDs, confidence bounds and timezone validation.
+
+
+## Decision gate
+When provider observations are supplied to `Recommendation`, the main decision report embeds the source reliability report. Conflicts, stale/future data, uncorroborated facts, and rejected provider observations add explicit missing-evidence reasons and prevent a ready-for-human-review status.

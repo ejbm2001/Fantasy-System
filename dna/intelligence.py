@@ -9,6 +9,8 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import Literal
 
+from .coaching_change import CoachingChangeAssessment, build_coaching_change_report
+
 EvidenceStatus = Literal["verified", "projected", "assumption", "unknown"]
 Impact = Literal["advantage", "disadvantage", "neutral"]
 
@@ -59,6 +61,7 @@ class Recommendation:
     weather_relevant: bool = True
     waiver_candidates_reviewed: bool = False
     waiver_activity_reviewed: bool = False
+    coaching_change: CoachingChangeAssessment | None = None
 
 
 REQUIRED_CATEGORIES = (
@@ -97,6 +100,15 @@ def build_decision_report(recommendation: Recommendation) -> dict:
     if not recommendation.waiver_activity_reviewed:
         missing.append("waiver_activity_reviewed")
 
+    coaching_report = None
+    if recommendation.coaching_change is not None:
+        coaching_report = build_coaching_change_report(recommendation.coaching_change)
+        if coaching_report["assessment_status"] != "ready_for_human_review":
+            missing.extend(
+                f"coaching_change:{category}"
+                for category in coaching_report["coverage"]["missing_categories"]
+            )
+
     advantages = [asdict(x) for x in recommendation.evidence if x.impact == "advantage"]
     disadvantages = [asdict(x) for x in recommendation.evidence if x.impact == "disadvantage"]
     neutral = [asdict(x) for x in recommendation.evidence if x.impact == "neutral"]
@@ -125,6 +137,7 @@ def build_decision_report(recommendation: Recommendation) -> dict:
             for alt in recommendation.alternatives
         ],
         "evidence_summary": counts,
+        "coaching_change_assessment": coaching_report,
         "coverage": {
             "required_categories": required,
             "covered_categories": sorted(by_category),

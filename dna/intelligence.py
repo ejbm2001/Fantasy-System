@@ -16,6 +16,9 @@ from .event_intelligence import FootballEvent, build_event_intake_report
 from .provider_reliability import (
     ProviderObservation, ProviderProfile, build_provider_reliability_report,
 )
+from .calibration import (
+    ForecastRecord, OutcomeObservation, build_calibration_report,
+)
 
 EvidenceStatus = Literal["verified", "projected", "assumption", "unknown"]
 Impact = Literal["advantage", "disadvantage", "neutral"]
@@ -212,7 +215,8 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         "limitations": [
             "This report summarizes supplied evidence; it does not independently verify source truth.",
             "Live data access and refresh must be provided by configured data integrations.",
-            "Provider reliability reports validate supplied observations; they do not authenticate or fetch provider feeds.",\n            "Prediction calibration scores only immutable forecasts against sourced outcomes; persistence and outcome ingestion are external responsibilities.",
+            "Provider reliability reports validate supplied observations; they do not authenticate or fetch provider feeds.",
+            "Prediction calibration scores only immutable forecasts against sourced outcomes; persistence and outcome ingestion are external responsibilities.",
             "Projections and assumptions are not facts; check status and timestamps before acting.",
         ],
     }

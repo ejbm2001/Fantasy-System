@@ -526,6 +526,18 @@ def test_prediction_capture_uses_server_verified_projection_and_is_idempotency_g
     assert response.json()["predicted_value"] == 15.5
     assert response.json()["source"] == "trusted-test-feed"
     assert response.json()["status"] == "captured_pre_kickoff"
+    assert response.json()["kickoff_at"] == (now + timedelta(hours=2)).isoformat()
+    assert response.json()["lock_at"] == response.json()["kickoff_at"]
+
+    caller_timed = {
+        **payload,
+        "lock_at": (now + timedelta(hours=1)).isoformat(),
+        "kickoff_at": (now + timedelta(hours=2)).isoformat(),
+    }
+    rejected_timing = client.post(
+        "/v1/predictions/projections", json=caller_timed, headers=headers
+    )
+    assert rejected_timing.status_code == 422
 
     duplicate = client.post("/v1/predictions/projections", json=payload, headers=headers)
     assert duplicate.status_code == 409

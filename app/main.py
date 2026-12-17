@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.db.models import OAuthTokenRow
+from app.db.models import OAuthTokenRow, SourceRegistryRow
 from app.db.predictions import PredictionOutcomeRow, PredictionRow, WaiverDecisionRow
 from app.db.repositories import get_league_profile
 from app.db.session import get_db_session

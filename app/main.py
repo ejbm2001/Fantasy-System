@@ -319,7 +319,10 @@ def import_authenticated_yahoo_leagues(
                 }
             )
         session.commit()
-    except (YahooOAuthError, YahooAPIError, TokenVaultUnavailable, ValueError) as exc:
+    except YahooAPIError as exc:
+        session.rollback()
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except (YahooOAuthError, TokenVaultUnavailable, ValueError) as exc:
         session.rollback()
         raise HTTPException(
             status_code=502,
@@ -454,7 +457,7 @@ def read_yahoo_team_roster(
         raise HTTPException(status_code=422, detail="Yahoo roster data failed validation") from exc
     except YahooAPIError as exc:
         session.rollback()
-        raise HTTPException(status_code=502, detail="Yahoo roster request failed") from exc
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     persisted_by_player = {row.canonical_player_id: row for row in persisted}
     response_players = []

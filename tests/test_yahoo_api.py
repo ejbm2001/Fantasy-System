@@ -183,3 +183,32 @@ def test_fetch_yahoo_available_players_rejects_invalid_league_key():
 
     with pytest.raises(ValueError, match="Yahoo"):
         fetch_yahoo_available_players("token", "evil.com/path")
+
+
+def test_distinguishes_missing_fantasy_api_entitlement_from_expired_token():
+    def entitlement_handler(request):
+        return httpx.Response(
+            401,
+            json={"error": {"description": 'OAuth oauth_problem="additional_authorization_required"'}},
+        )
+
+    with pytest.raises(YahooAPIError, match="access is not approved") as entitlement_error:
+        fetch_yahoo_league(
+            "token",
+            "470.l.131831",
+            transport=httpx.MockTransport(entitlement_handler),
+        )
+    assert "refreshing the token will not fix entitlement" in str(entitlement_error.value)
+
+    def token_handler(request):
+        return httpx.Response(
+            401,
+            json={"error": {"description": 'OAuth oauth_problem="token_rejected"'}},
+        )
+
+    with pytest.raises(YahooAPIError, match="rejected the access token"):
+        fetch_yahoo_league(
+            "token",
+            "470.l.131831",
+            transport=httpx.MockTransport(token_handler),
+        )

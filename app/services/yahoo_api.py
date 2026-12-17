@@ -17,6 +17,24 @@ class YahooAPIError(RuntimeError):
     """Normalized provider failure without leaking tokens or response secrets."""
 
 
+def _normalize_http_error(exc: httpx.HTTPStatusError) -> YahooAPIError:
+    """Classify API entitlement failures separately from rejected/expired tokens."""
+    status_code = exc.response.status_code
+    response_body = exc.response.text.lower()
+    if "additional_authorization_required" in response_body or (
+        "not authorized to perform this action" in response_body
+    ):
+        return YahooAPIError(
+            "Yahoo Fantasy Sports API access is not approved for this application. "
+            "Complete Yahoo's developer access review; refreshing the token will not fix entitlement."
+        )
+    if "token_rejected" in response_body:
+        return YahooAPIError(
+            "Yahoo rejected the access token. Refresh it or reconnect the Yahoo account."
+        )
+    return YahooAPIError(f"Yahoo request failed with HTTP {status_code}")
+
+
 def _validate_league_key(league_key: str) -> str:
     parts = league_key.strip().split(".")
     if len(parts) != 3 or parts[1] != "l" or not parts[2].isdigit():
@@ -83,7 +101,7 @@ def fetch_yahoo_league(
                 break
             except httpx.HTTPStatusError as exc:
                 status_code = exc.response.status_code
-                raise YahooAPIError(f"Yahoo request failed with HTTP {status_code}") from exc
+                raise _normalize_http_error(exc) from exc
     raise YahooAPIError("Yahoo request failed after bounded retries") from last_error
 
 
@@ -214,9 +232,7 @@ def _fetch_user_collection(
                     continue
                 break
             except httpx.HTTPStatusError as exc:
-                raise YahooAPIError(
-                    f"Yahoo request failed with HTTP {exc.response.status_code}"
-                ) from exc
+                raise _normalize_http_error(exc) from exc
     raise YahooAPIError("Yahoo request failed after bounded retries") from last_error
 
 

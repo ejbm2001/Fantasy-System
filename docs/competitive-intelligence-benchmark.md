@@ -101,3 +101,6 @@ This benchmark program does not authorize merging to `main`, production deployme
 ## Continuous integration
 
 The repository CI workflow is configured to run on pushes to `dna/**` development branches. The same workflow is also configured for pull requests targeting `feature/**` integration branches. Each benchmark or decision-engine change must retain the exact tested commit and workflow run in its completion ledger.
+
+
+The initial dated competitor capability snapshot is maintained in [competitive-capability-baseline-2026-12-17.md](competitive-capability-baseline-2026-12-17.md). Treat it as a source-linked vendor capability inventory, not an outcome-accuracy ranking.

@@ -18,7 +18,7 @@ from app.db.models import (
     PlayerCrosswalkRow,
     SourceRegistryRow,
 )
-from app.db.predictions import StartSitDecisionRow, WaiverDecisionRow
+from app.db.predictions import PredictionRow, StartSitDecisionRow, WaiverDecisionRow
 from app.db.repositories import store_league_profile
 from app.db.session import get_db_session
 from app.main import app
@@ -1015,3 +1015,74 @@ def test_decision_write_schemas_reject_caller_supplied_owner_id(schema):
         item["loc"] == ("owner_id",) and item["type"] == "extra_forbidden"
         for item in error.value.errors()
     )
+
+
+
+def _seed_prediction(session: Session, owner_id: str, key: str) -> PredictionRow:
+    return record_prediction(
+        session,
+        owner_id=owner_id,
+        prediction_key=key,
+        league_id="131831",
+        season=2026,
+        week=14,
+        subject_type="player",
+        subject_id=f"player-{owner_id}",
+        position="RB",
+        prediction_type="projection",
+        scoring_format="ppr",
+        predicted_value=17.5,
+        confidence=0.8,
+        model_version="dna-api-tenant-test",
+        evidence_snapshot={"source": "trusted-test-feed"},
+        issued_at=datetime.now(UTC) - timedelta(days=2),
+        lock_at=datetime.now(UTC) + timedelta(days=1),
+        kickoff_at=datetime.now(UTC) + timedelta(days=1),
+    )
+
+
+def test_prediction_list_is_authenticated_and_tenant_scoped(client, database_session):
+    alice_prediction = _seed_prediction(database_session, "alice", "alice-projection")
+    _seed_prediction(database_session, "bob", "bob-projection")
+    database_session.commit()
+
+    response = client.get(
+        "/v1/predictions?season=2026&week=14&league_id=131831",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["count"] == 1
+    assert response.json()["predictions"][0]["prediction_id"] == alice_prediction.id
+    assert response.json()["predictions"][0]["subject_id"] == "player-alice"
+
+    unauthenticated = client.get("/v1/predictions?season=2026")
+    assert unauthenticated.status_code == 401
+
+
+def test_prediction_detail_hides_another_tenant_prediction(client, database_session):
+    bob_prediction = _seed_prediction(database_session, "bob", "bob-private-projection")
+    database_session.commit()
+
+    response = client.get(
+        f"/v1/predictions/{bob_prediction.id}",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Prediction not found"
+
+
+def test_prediction_detail_returns_only_authenticated_tenant_record(client, database_session):
+    alice_prediction = _seed_prediction(database_session, "alice", "alice-private-projection")
+    database_session.commit()
+
+    response = client.get(
+        f"/v1/predictions/{alice_prediction.id}",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["prediction_id"] == alice_prediction.id
+    assert response.json()["subject_id"] == "player-alice"
+    assert response.json()["outcome"] is None

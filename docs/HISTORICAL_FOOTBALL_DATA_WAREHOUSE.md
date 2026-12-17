@@ -25,4 +25,4 @@ This repository does not yet authenticate to NFL data vendors, Yahoo, ESPN, Slee
 7. Never manufacture missing values or retroactively backdate retrieval times.
 
 ## Limitations / next phase
-The adapter is local SQLite, not a hosted multi-user database. No live source connector, scheduled poller, raw NFL statistics feed, player identity crosswalk, schema migration beyond version 1, backup/restore automation, or operational monitoring is included. A production deployment requires encrypted managed storage, tenant isolation, access controls, retention policy, backups, migration testing and provider-specific compliance review.
+The adapter is local SQLite, not a hosted multi-user database. No live source connector, persistent scheduled poller, raw NFL statistics feed, player identity crosswalk, schema migration beyond version 1, backup/restore automation, or operational monitoring is included. A production deployment requires encrypted managed storage, tenant isolation, access controls, retention policy, backups, migration testing and provider-specific compliance review.

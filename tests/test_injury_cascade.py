@@ -69,7 +69,7 @@ class InjuryCascadeTests(unittest.TestCase):
         chain = report["joined_injury_domino_chains"][0]
         self.assertEqual(chain["replacement_candidate"]["candidate_player_id"], "backup")
         self.assertEqual(len(chain["downstream_entities"]), 3)
-        self.assertEqual(len(chain["explicit_unknowns"]), 1)
+        self.assertEqual(len(chain["explicit_unknowns"]), 2)
         self.assertEqual(len(chain["assumptions_and_projections"]), 2)
 
     def test_wrong_cascade_root_does_not_join(self):

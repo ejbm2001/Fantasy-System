@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/comprehensive-football-intelligence
+      - "dna/**"
   pull_request:
     branches:
       - main

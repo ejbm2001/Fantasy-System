@@ -1,5 +1,6 @@
 import unittest
 
+from dna.coaching_change import CoachingChangeAssessment, CoachingSignal, REQUIRED_SIGNAL_CATEGORIES
 from dna.intelligence import (
     Alternative,
     Evidence,
@@ -96,6 +97,21 @@ class DecisionReportTests(unittest.TestCase):
         report = build_decision_report(rec)
         self.assertEqual(report["decision_status"], "incomplete_evidence")
         self.assertIn("waiver_activity_reviewed", report["coverage"]["missing_categories"])
+
+    def test_coaching_change_assessment_is_included_and_gates_incomplete_evidence(self):
+        signals = tuple(CoachingSignal(category=category, finding=f'Observed {category}.', impact='neutral', status='verified', source='Test source', observed_at='2026-12-17T12:00:00Z') for category in REQUIRED_SIGNAL_CATEGORIES)
+        assessment = CoachingChangeAssessment(team='Example Team', event='Offensive coordinator replaced', event_at='2026-12-10T12:00:00Z', signals=signals, sample_size=3, comparison_window='Three games before and after')
+        rec = Recommendation(player='Example Player', action='Start', rationale='Role and matchup support the decision.', evidence=complete_evidence(), waiver_candidates_reviewed=True, waiver_activity_reviewed=True, coaching_change=assessment)
+        report = build_decision_report(rec)
+        self.assertEqual(report['decision_status'], 'ready_for_human_review')
+        self.assertEqual(report['coaching_change_assessment']['assessment_status'], 'ready_for_human_review')
+
+    def test_incomplete_coaching_change_evidence_blocks_overall_readiness(self):
+        assessment = CoachingChangeAssessment(team='Example Team', event='Head coach dismissed', event_at='2026-12-10T12:00:00Z', signals=())
+        rec = Recommendation(player='Example Player', action='Start', rationale='Test', evidence=complete_evidence(), waiver_candidates_reviewed=True, waiver_activity_reviewed=True, coaching_change=assessment)
+        report = build_decision_report(rec)
+        self.assertEqual(report['decision_status'], 'incomplete_evidence')
+        self.assertIn('coaching_change:leadership_change', report['coverage']['missing_categories'])
 
     def test_disadvantages_are_separated_from_advantages(self):
         evidence = complete_evidence() + (

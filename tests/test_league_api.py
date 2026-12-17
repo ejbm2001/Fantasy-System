@@ -446,6 +446,92 @@ def test_prediction_list_and_detail_are_authenticated_and_tenant_scoped(
     assert foreign_detail.status_code == 404
 
 
+def test_prediction_capture_uses_server_verified_projection_and_is_idempotency_guarded(
+    client, database_session
+):
+    now = datetime.now(UTC)
+    database_session.add(
+        LeagueProfileRow(
+            owner_id="alice",
+            provider="yahoo",
+            provider_user_id="yahoo-user-alice",
+            provider_league_id="131831",
+            provider_team_id="8",
+            season=2027,
+            configuration={"scoring_format": "ppr"},
+            configuration_hash="c" * 64,
+            verification_state="verified",
+            retrieved_at=now,
+        )
+    )
+    database_session.add(
+        SourceRegistryRow(
+            provider_key="trusted-test-feed",
+            display_name="Trusted Test Feed",
+            source_type="test",
+            supported_categories=["projection"],
+            authority_notes="Enabled test-only projection source",
+            enabled=True,
+        )
+    )
+    database_session.add(
+        PlayerCrosswalkRow(
+            provider="trusted-test-feed",
+            provider_player_id="provider-player-1",
+            canonical_player_id="canonical-player-1",
+        )
+    )
+    database_session.add(
+        EvidenceRow(
+            entity_type="player",
+            entity_id="canonical-player-1",
+            category="projection",
+            value=json.dumps(
+                {
+                    "player_id": "canonical-player-1",
+                    "season": 2027,
+                    "week": 1,
+                    "season_type": "REG",
+                    "scoring_format": "ppr",
+                    "projected_points": 15.5,
+                    "standard_deviation": 4.0,
+                }
+            ),
+            provider="trusted-test-feed",
+            provider_record_id="projection:2027REG:1:provider-player-1",
+            state="verified",
+            retrieved_at=now,
+        )
+    )
+    database_session.commit()
+    payload = {
+        "prediction_key": "2027-week1-player1-projection",
+        "provider": "yahoo",
+        "league_id": "131831",
+        "league_configuration_hash": "c" * 64,
+        "season": 2027,
+        "week": 1,
+        "season_type": "REG",
+        "subject_id": "canonical-player-1",
+        "position": "RB",
+        "scoring_format": "ppr",
+        "confidence": 0.8,
+        "model_version": "dna-test-1",
+        "lock_at": (now + timedelta(hours=1)).isoformat(),
+        "kickoff_at": (now + timedelta(hours=2)).isoformat(),
+    }
+    headers = {"Authorization": f"Bearer {make_token('alice')}"}
+
+    response = client.post("/v1/predictions/projections", json=payload, headers=headers)
+    assert response.status_code == 200
+    assert response.json()["predicted_value"] == 15.5
+    assert response.json()["source"] == "trusted-test-feed"
+    assert response.json()["status"] == "captured_pre_kickoff"
+
+    duplicate = client.post("/v1/predictions/projections", json=payload, headers=headers)
+    assert duplicate.status_code == 409
+
+
 def test_prediction_list_requires_authentication(client):
     response = client.get("/v1/predictions?season=2026")
     assert response.status_code == 401

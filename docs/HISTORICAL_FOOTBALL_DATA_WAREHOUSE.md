@@ -24,5 +24,5 @@ This repository does not yet authenticate to NFL data vendors, Yahoo, ESPN, Slee
 6. Keep injury, participation, transactions, depth charts, snap/route/target/carry and game/weather/market facts distinct and timestamped.
 7. Never manufacture missing values or retroactively backdate retrieval times.
 
-## Limitations / next phase
+## Football event records\nSchema version 2 adds immutable injury, practice, transaction, depth-chart, team-assignment, suspension, return-to-play and coaching event records, each linked to a source snapshot. The migration upgrades version 1 databases in place without rewriting existing facts.\n\n## Limitations / next phase
 The adapter is local SQLite, not a hosted multi-user database. No live source connector, persistent scheduled poller, raw NFL statistics feed, player identity crosswalk, schema migration beyond version 1, backup/restore automation, or operational monitoring is included. A production deployment requires encrypted managed storage, tenant isolation, access controls, retention policy, backups, migration testing and provider-specific compliance review.

@@ -253,6 +253,8 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         raise ValueError("Strategic roster opportunities from different leagues cannot share one decision report.")
     if any(item.user_team_id == "" for item in recommendation.strategic_roster_opportunities):
         raise ValueError("Strategic roster opportunities require a user team identity.")
+    if any(item["assessment_status"] == "monitor_or_verify" for item in strategic_roster_reports):
+        missing.append("strategic_roster_management:incomplete_evidence")
     calibration_report = None
     if recommendation.prediction_forecasts or recommendation.prediction_outcomes:
         if not recommendation.calibration_as_of:

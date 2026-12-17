@@ -31,4 +31,4 @@ Calibration integration tests include immutable forecast IDs and decision-report
 The append-only SQLite warehouse persists sourced historical facts and immutable prediction records; live feed adapters remain separate work.
 
 NFL player-game ingestion contracts and the host-driven polling scheduler are documented in [NFL Player-Game Statistics Ingestion](docs/NFL_PLAYER_GAME_INGESTION.md).
-\nNFL injury, transaction, depth-chart, team-assignment and coaching event ingestion contracts are documented in [NFL Football Event Ingestion](docs/NFL_FOOTBALL_EVENT_INGESTION.md).\n
+\nNFL injury, transaction, depth-chart, team-assignment and coaching event ingestion contracts are documented in [NFL Football Event Ingestion](docs/NFL_FOOTBALL_EVENT_INGESTION.md).\n\nThe Player Opportunity and Injury Domino Engine links explicit out-status injuries to same-team depth-chart promotions and summarizes historical usage; it does not infer unverified replacements or future fantasy points.\n

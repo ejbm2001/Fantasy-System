@@ -143,6 +143,61 @@ def register_sportsdataio_source(
     }
 
 
+@app.post("/v1/operations/sportsdataio/source/enable", tags=["operations"])
+def enable_sportsdataio_source(
+    operations_key: str | None = Header(default=None, alias="X-DNA-Operations-Key"),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Explicitly enable the provider after an operator configures a subscription key."""
+    expected_key = settings.dna_operations_key
+    if not expected_key:
+        raise HTTPException(status_code=503, detail="Operations sync is not configured")
+    if not operations_key or not hmac.compare_digest(operations_key, expected_key):
+        raise HTTPException(status_code=403, detail="Operations authorization failed")
+    if not settings.sportsdataio_api_key:
+        raise HTTPException(status_code=503, detail="SportsDataIO API key is not configured")
+    try:
+        source = ensure_sportsdataio_source(session)
+        source.enabled = True
+        source.authority_notes = (
+            "SportsDataIO NFL provider explicitly enabled by an authenticated operator. "
+            "Provider subscription entitlement is still verified by the first feed request."
+        )
+        session.commit()
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Existing SportsDataIO source registration requires review",
+        ) from exc
+    return {
+        "provider": source.provider_key,
+        "enabled": source.enabled,
+        "note": "Provider access is not confirmed until a real NFL feed request succeeds.",
+    }
+
+
+@app.post("/v1/operations/sportsdataio/source/disable", tags=["operations"])
+def disable_sportsdataio_source(
+    operations_key: str | None = Header(default=None, alias="X-DNA-Operations-Key"),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Disable SportsDataIO evidence ingestion immediately."""
+    expected_key = settings.dna_operations_key
+    if not expected_key:
+        raise HTTPException(status_code=503, detail="Operations sync is not configured")
+    if not operations_key or not hmac.compare_digest(operations_key, expected_key):
+        raise HTTPException(status_code=403, detail="Operations authorization failed")
+    source = session.scalar(
+        select(SourceRegistryRow).where(SourceRegistryRow.provider_key == "sportsdataio")
+    )
+    if source is None:
+        return {"provider": "sportsdataio", "enabled": False, "status": "not_registered"}
+    source.enabled = False
+    session.commit()
+    return {"provider": source.provider_key, "enabled": False}
+
+
 @app.post("/v1/operations/sportsdataio/nfl/sync", tags=["operations"])
 def run_sportsdataio_nfl_sync(
     season: str = Query(pattern=r"^\d{4}(REG|PRE|POST)$"),

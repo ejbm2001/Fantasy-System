@@ -394,6 +394,7 @@ def seed_prediction(session, owner: str, key: str, actual: float) -> None:
     retrieved = datetime(2026, 12, 10, 12, tzinfo=UTC)
     record_outcome(
         session,
+        owner_id=owner,
         prediction_id=prediction.id,
         actual_value=actual,
         actual_source="test-feed",

@@ -81,6 +81,7 @@ class Recommendation:
     prediction_forecasts: tuple[ForecastRecord, ...] = ()
     prediction_outcomes: tuple[OutcomeObservation, ...] = ()
     calibration_as_of: str | None = None
+    opportunity_assessment: dict | None = None
 
 
 REQUIRED_CATEGORIES = (
@@ -163,6 +164,18 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         if provider_report["report_status"] != "ready_for_downstream_review":
             missing.append(f"provider_reliability:{provider_report['report_status']}")
 
+    opportunity_report = recommendation.opportunity_assessment
+    if opportunity_report is not None:
+        if not opportunity_report.get("as_of"):
+            raise ValueError("Opportunity assessment must include its as_of timestamp.")
+        parsed_opportunity_as_of = datetime.fromisoformat(
+            opportunity_report["as_of"].replace("Z", "+00:00")
+        )
+        if parsed_opportunity_as_of.tzinfo is None:
+            raise ValueError("Opportunity assessment as_of must include a timezone.")
+        if opportunity_report.get("assessment_status") != "ready_for_human_review":
+            missing.append("player_opportunity:incomplete_evidence")
+
     calibration_report = None
     if recommendation.prediction_forecasts or recommendation.prediction_outcomes:
         if not recommendation.calibration_as_of:
@@ -207,6 +220,7 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         "football_event_intake": event_report,
         "provider_reliability": provider_report,
         "prediction_calibration": calibration_report,
+        "player_opportunity_assessment": opportunity_report,
         "coverage": {
             "required_categories": required,
             "covered_categories": sorted(by_category),

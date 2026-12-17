@@ -87,6 +87,22 @@ class InjuryCascadeTests(unittest.TestCase):
         self.assertEqual(report["assessment_status"], "incomplete_evidence")
         self.assertEqual(report["coverage"]["replacement_candidates_without_cascade"], 1)
 
+    def test_every_replacement_candidate_needs_its_own_cascade_coverage(self):
+        second = promotion()
+        second.update({
+            "event_id": "depth-2", "entity_id": "third-string",
+            "entity_name": "Third-string RB",
+        })
+        report = build_injury_domino_report(
+            [injury(), promotion(), second], [], (cascade(),), as_of=AS_OF
+        )
+        self.assertEqual(report["assessment_status"], "incomplete_evidence")
+        self.assertEqual(report["coverage"]["replacement_candidates_without_cascade"], 1)
+        self.assertEqual(
+            report["replacement_candidates_without_cascade"][0]["candidate_player_id"],
+            "third-string",
+        )
+
     def test_questionable_injury_cannot_be_used_as_cascade_root(self):
         row = injury()
         row["status"] = "questionable"

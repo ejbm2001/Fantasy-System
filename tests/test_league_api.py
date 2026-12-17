@@ -137,7 +137,6 @@ def seed_player_decision_evidence(session: Session, player_ids: list[str]) -> No
                         "scoring_format": "ppr",
                         "projected_points": 18.5 if player_index == 0 else 15.0,
                         "standard_deviation": 4.0,
-                    "kickoff_at": (now + timedelta(hours=2)).isoformat(),
                     }
                 )
             elif category == "player_usage":
@@ -496,6 +495,7 @@ def test_prediction_capture_uses_server_verified_projection_and_is_idempotency_g
                     "scoring_format": "ppr",
                     "projected_points": 15.5,
                     "standard_deviation": 4.0,
+                    "kickoff_at": (now + timedelta(hours=2)).isoformat(),
                 }
             ),
             provider="trusted-test-feed",
@@ -565,8 +565,6 @@ def test_prediction_capture_rejects_unverified_league_truth(client, database_ses
         "position": "RB",
         "scoring_format": "ppr",
         "model_version": "dna-test-1",
-        "lock_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
-        "kickoff_at": (datetime.now(UTC) + timedelta(hours=2)).isoformat(),
     }
     response = client.post(
         "/v1/predictions/projections",

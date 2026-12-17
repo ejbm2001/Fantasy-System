@@ -12,6 +12,7 @@ from typing import Literal
 from .coaching_change import CoachingChangeAssessment, build_coaching_change_report
 from .contextual_intelligence import FootballContextAssessment, build_context_report
 from .player_team_cascade import CascadeAssessment, build_cascade_report
+from .event_intelligence import FootballEvent, build_event_intake_report
 
 EvidenceStatus = Literal["verified", "projected", "assumption", "unknown"]
 Impact = Literal["advantage", "disadvantage", "neutral"]
@@ -66,6 +67,8 @@ class Recommendation:
     coaching_change: CoachingChangeAssessment | None = None
     context_assessments: tuple[FootballContextAssessment, ...] = ()
     cascade_assessments: tuple[CascadeAssessment, ...] = ()
+    football_events: tuple[FootballEvent, ...] = ()
+    event_intake_as_of: str | None = None
 
 
 REQUIRED_CATEGORIES = (
@@ -126,6 +129,16 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         if cascade_report["assessment_status"] != "ready_for_human_review":
             missing.append("player_team_cascade:impact_links")
 
+    event_report = None
+    if recommendation.football_events:
+        if not recommendation.event_intake_as_of:
+            raise ValueError("event_intake_as_of is required when football events are supplied.")
+        event_report = build_event_intake_report(
+            recommendation.football_events, as_of=recommendation.event_intake_as_of
+        )
+        if event_report["intake_status"] != "ready_for_downstream_review":
+            missing.append(f"football_event_intake:{event_report['intake_status']}")
+
     advantages = [asdict(x) for x in recommendation.evidence if x.impact == "advantage"]
     disadvantages = [asdict(x) for x in recommendation.evidence if x.impact == "disadvantage"]
     neutral = [asdict(x) for x in recommendation.evidence if x.impact == "neutral"]
@@ -157,6 +170,7 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         "coaching_change_assessment": coaching_report,
         "football_context_assessments": context_reports,
         "player_team_cascade_assessments": cascade_reports,
+        "football_event_intake": event_report,
         "coverage": {
             "required_categories": required,
             "covered_categories": sorted(by_category),

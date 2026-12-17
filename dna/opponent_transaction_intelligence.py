@@ -120,11 +120,15 @@ def build_opponent_transaction_report(
     league_id: str,
     user_team_id: str,
     as_of: str,
+    history_complete: bool = False,
+    availability_max_age_hours: float = 6.0,
 ) -> dict:
     """Summarize league-wide opponent moves and identify verified release opportunities."""
     if not league_id.strip() or not user_team_id.strip():
         raise ValueError("League and user team identities are required.")
-    _time(as_of, "as_of")
+    cutoff_time = _time(as_of, "as_of")
+    if availability_max_age_hours <= 0:
+        raise ValueError("Availability freshness window must be positive.")
     seen_transactions: set[str] = set()
     for event in transactions:
         event.validate(league_id=league_id, as_of=as_of)
@@ -182,7 +186,7 @@ def build_opponent_transaction_report(
                 stats["drops"].append(record)
                 if player.position:
                     stats["position_drop_counts"][player.position] = stats["position_drop_counts"].get(player.position, 0) + 1
-                dropped[player.player_id] = record
+                dropped.setdefault(player.player_id, record)
 
     release_opportunities = []
     unresolved_releases = []
@@ -193,6 +197,8 @@ def build_opponent_transaction_report(
             unresolved_releases.append({**record, "response": action, "reason": "release_evidence_incomplete"})
         elif current is None or current.status == "unknown":
             unresolved_releases.append({**record, "response": "check_current_league_availability", "reason": "availability_unverified"})
+        elif (cutoff_time - _time(current.as_of, "availability as_of")).total_seconds() > availability_max_age_hours * 3600:
+            unresolved_releases.append({**record, "response": "refresh_current_league_availability", "reason": "availability_stale", "availability_as_of": current.as_of})
         elif current.status == "available":
             release_opportunities.append({
                 **record, "availability_as_of": current.as_of,
@@ -235,10 +241,10 @@ def build_opponent_transaction_report(
         teams.append(stats)
 
     teams.sort(key=lambda item: (-item["transaction_count"], item["team_name"].casefold()))
-    report_ready = bool(transactions) and incomplete_events == 0
+    report_ready = history_complete and incomplete_events == 0
     return {
         "league_id": league_id, "user_team_id": user_team_id, "as_of": as_of,
-        "transaction_count": len(transactions), "verified_transaction_count": verified_events,
+        "transaction_count": len(transactions), "history_complete": history_complete, "verified_transaction_count": verified_events,
         "incomplete_transaction_evidence_count": incomplete_events,
         "opponent_activity": teams,
         "dropped_player_opportunities": release_opportunities,
@@ -254,7 +260,7 @@ def build_opponent_transaction_report(
         ],
         "limitations": [
             "The caller must supply fresh, league-scoped provider transaction history and current player availability.",
-            "A provider's bounded or truncated transaction history must be reflected as incomplete evidence by the caller.",
+            "A provider's bounded or truncated transaction history must be reflected as incomplete evidence by the caller through history_complete=False.",
             "This module does not fetch provider data, player news, projections or waiver rules.",
         ],
     }

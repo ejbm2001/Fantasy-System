@@ -128,3 +128,17 @@ class ProviderReliabilityTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_decision_report_blocks_on_provider_conflict(self):
+        from dna.intelligence import Recommendation, build_decision_report
+        report = build_decision_report(Recommendation(
+            player="Example Player", action="Start", rationale="Provider conflict",
+            evidence=(),
+            provider_profiles=(profile("a"), profile("b")),
+            provider_observations=(observation("1", "a", "questionable"),
+                                  observation("2", "b", "out")),
+            provider_as_of=AS_OF,
+        ))
+        self.assertEqual(report["decision_status"], "incomplete_evidence")
+        self.assertEqual(report["provider_reliability"]["report_status"],
+                         "needs_conflict_resolution")

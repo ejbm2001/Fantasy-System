@@ -46,3 +46,12 @@ Never recommend a move solely to mirror an opponent. A counter-move must improve
 
 ## Current implementation boundary
 `dna/opponent_transaction_intelligence.py` is a provider-neutral evidence processor. It validates league scope and chronology, summarizes opponent adds/drops/trades, creates low-confidence roster-focus hypotheses, and identifies dropped-player opportunities only when a current league-specific availability record confirms availability. It does not fetch Yahoo/ESPN/Sleeper data, persist polling cursors, generate player projections, calculate win-probability changes or execute roster moves. Provider adapters, durable event history and alert delivery remain separate integration work.
+
+
+## Flaim snapshot normalization bridge
+
+`dna/flaim_snapshot_adapter.py` converts already-retrieved Flaim transaction and all-team roster snapshots into the typed records consumed by `dna/opponent_transaction_intelligence.py`. The caller must pass the exact same provider-native team IDs in the transaction snapshot, roster snapshot, and user-team selector.
+
+The adapter only marks a dropped player available when the all-team roster response explicitly reports `complete=true` and no missing teams. If the roster snapshot is incomplete, an absent player remains unknown. It also refuses to mark transaction history complete when the provider reports truncation, a warning, invalid timestamps, or non-empty limitation flags.
+
+This is a normalization bridge, not an authenticated network client. Flaim retrieval, refresh scheduling, persistent cursors, and push notifications remain external integration responsibilities. A live report must preserve the provider's window and limitations rather than implying full historical coverage.

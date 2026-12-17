@@ -590,6 +590,16 @@ def capture_verified_projection(
             scoring_format=payload.scoring_format,
             now=issued_at,
         )
+        if projection.kickoff_at is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Verified projection evidence does not include authoritative kickoff time",
+            )
+        if issued_at >= projection.kickoff_at:
+            raise HTTPException(
+                status_code=409,
+                detail="Projection evidence is for a game that has already kicked off",
+            )
         row = record_prediction(
             session,
             owner_id=user.user_id,
@@ -615,8 +625,8 @@ def capture_verified_projection(
                 "league_configuration_hash": profile.configuration_hash,
             },
             issued_at=issued_at,
-            lock_at=payload.lock_at,
-            kickoff_at=payload.kickoff_at,
+            lock_at=projection.kickoff_at,
+            kickoff_at=projection.kickoff_at,
         )
         session.commit()
     except IntegrityError as exc:

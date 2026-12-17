@@ -1,6 +1,6 @@
 import unittest
 
-from dna.opportunity_engine import build_opportunity_report
+from dna.opportunity_engine import build_opportunity_report\nfrom dna.intelligence import Recommendation, build_decision_report
 
 
 AS_OF = "2026-12-17T20:00:00Z"
@@ -92,6 +92,26 @@ class OpportunityEngineTests(unittest.TestCase):
         report = build_opportunity_report([injury()], [], as_of=AS_OF)
         self.assertEqual(report["assessment_status"], "incomplete_evidence")
         self.assertEqual(len(report["unresolved_injuries"]), 1)
+
+    def test_opportunity_assessment_is_embedded_in_decision_report(self):
+        opportunity = build_opportunity_report([injury(), promotion()], [], as_of=AS_OF)
+        report = build_decision_report(Recommendation(
+            player="Backup RB", action="Evaluate waiver add",
+            rationale="Review linked replacement opportunity.", evidence=(),
+            opportunity_assessment=opportunity,
+        ))
+        self.assertEqual(report["player_opportunity_assessment"]["assessment_status"],
+                         "ready_for_human_review")
+
+    def test_incomplete_opportunity_assessment_blocks_decision_readiness(self):
+        opportunity = build_opportunity_report([injury()], [], as_of=AS_OF)
+        report = build_decision_report(Recommendation(
+            player="Backup RB", action="Evaluate waiver add",
+            rationale="No explicit replacement link.", evidence=(),
+            opportunity_assessment=opportunity,
+        ))
+        self.assertIn("player_opportunity:incomplete_evidence",
+                      report["coverage"]["missing_categories"])
 
     def test_invalid_timezone_and_window_are_rejected(self):
         with self.assertRaises(ValueError):

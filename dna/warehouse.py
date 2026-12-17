@@ -15,7 +15,7 @@ from typing import Any
 from .calibration import ForecastRecord, OutcomeObservation
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def _aware(value: str, field: str) -> str:
@@ -86,6 +86,30 @@ class HistoricalWarehouse:
                     observed_at TEXT NOT NULL,
                     record_json TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS football_events (
+                    event_id TEXT PRIMARY KEY,
+                    snapshot_id TEXT NOT NULL REFERENCES source_snapshots(snapshot_id),
+                    event_type TEXT NOT NULL,
+                    entity_type TEXT NOT NULL,
+                    entity_id TEXT NOT NULL,
+                    entity_name TEXT NOT NULL,
+                    team_id TEXT NOT NULL,
+                    team_name TEXT NOT NULL,
+                    related_entity_id TEXT,
+                    related_entity_name TEXT,
+                    status TEXT NOT NULL,
+                    event_at TEXT NOT NULL,
+                    retrieved_at TEXT NOT NULL,
+                    season INTEGER,
+                    week INTEGER,
+                    correction_of TEXT,
+                    details_json TEXT NOT NULL,
+                    UNIQUE(snapshot_id, event_type, entity_id, event_at)
+                );
+                CREATE TRIGGER IF NOT EXISTS immutable_events_update
+                    BEFORE UPDATE ON football_events BEGIN SELECT RAISE(ABORT, 'append-only table'); END;
+                CREATE TRIGGER IF NOT EXISTS immutable_events_delete
+                    BEFORE DELETE ON football_events BEGIN SELECT RAISE(ABORT, 'append-only table'); END;
                 CREATE TRIGGER IF NOT EXISTS immutable_snapshots_update
                     BEFORE UPDATE ON source_snapshots BEGIN SELECT RAISE(ABORT, 'append-only table'); END;
                 CREATE TRIGGER IF NOT EXISTS immutable_snapshots_delete
@@ -104,9 +128,9 @@ class HistoricalWarehouse:
                     BEFORE DELETE ON prediction_outcomes BEGIN SELECT RAISE(ABORT, 'append-only table'); END;
             """)
             current = db.execute("SELECT value FROM warehouse_meta WHERE key='schema_version'").fetchone()
-            if current and int(current["value"]) != SCHEMA_VERSION:
+            if current and int(current["value"]) not in (1, SCHEMA_VERSION):
                 raise RuntimeError("Unsupported warehouse schema version; migration required.")
-            db.execute("INSERT OR IGNORE INTO warehouse_meta(key,value) VALUES('schema_version',?)",
+            db.execute("INSERT INTO warehouse_meta(key,value) VALUES('schema_version',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                        (str(SCHEMA_VERSION),))
 
     def append_snapshot(self, *, snapshot_id: str, provider_id: str,
@@ -163,6 +187,68 @@ class HistoricalWarehouse:
                 (fact_id,snapshot_id,entity_type,entity_id,entity_name,metric,value,unit,
                  event_at,retrieved_at,season,week,league_id,scoring_config_id)
                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", values)
+
+
+    def append_event(self, *, event_id: str, snapshot_id: str, event_type: str,
+                     entity_type: str, entity_id: str, entity_name: str,
+                     team_id: str, team_name: str, status: str, event_at: str,
+                     retrieved_at: str, details: dict[str, Any],
+                     related_entity_id: str | None = None,
+                     related_entity_name: str | None = None,
+                     season: int | None = None, week: int | None = None,
+                     correction_of: str | None = None) -> None:
+        required = (event_id, snapshot_id, event_type, entity_type, entity_id,
+                    entity_name, team_id, team_name, status)
+        if any(not value.strip() for value in required):
+            raise ValueError("Event identity, entity, team, type and status are required.")
+        _aware(event_at, "event_at")
+        _aware(retrieved_at, "retrieved_at")
+        if week is not None and not 1 <= week <= 18:
+            raise ValueError("NFL week must be between 1 and 18.")
+        details_json = _canonical(details)
+        values = (event_id, snapshot_id, event_type, entity_type, entity_id,
+                  entity_name, team_id, team_name, related_entity_id,
+                  related_entity_name, status, event_at, retrieved_at, season,
+                  week, correction_of, details_json)
+        with self._connect() as db:
+            existing = db.execute("SELECT * FROM football_events WHERE event_id=?", (event_id,)).fetchone()
+            if existing:
+                columns = ("event_id","snapshot_id","event_type","entity_type","entity_id",
+                           "entity_name","team_id","team_name","related_entity_id",
+                           "related_entity_name","status","event_at","retrieved_at",
+                           "season","week","correction_of","details_json")
+                if tuple(existing[column] for column in columns) == values:
+                    return
+                raise ValueError("Conflicting content for existing football event ID.")
+            if correction_of and db.execute(
+                "SELECT 1 FROM football_events WHERE event_id=?", (correction_of,)).fetchone() is None:
+                raise ValueError("Correction must reference an existing event.")
+            db.execute("""INSERT INTO football_events
+                (event_id,snapshot_id,event_type,entity_type,entity_id,entity_name,
+                 team_id,team_name,related_entity_id,related_entity_name,status,event_at,
+                 retrieved_at,season,week,correction_of,details_json)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", values)
+
+    def list_events(self, *, entity_id: str | None = None,
+                    event_type: str | None = None, team_id: str | None = None,
+                    as_of: str | None = None) -> list[dict]:
+        query = "SELECT * FROM football_events WHERE 1=1"
+        args: list[Any] = []
+        for column, value in (("entity_id", entity_id), ("event_type", event_type),
+                              ("team_id", team_id)):
+            if value is not None:
+                query += f" AND {column}=?"
+                args.append(value)
+        if as_of is not None:
+            _aware(as_of, "as_of")
+            query += " AND retrieved_at<=?"
+            args.append(as_of)
+        query += " ORDER BY event_at,event_id"
+        with self._connect() as db:
+            rows = [dict(row) for row in db.execute(query, args)]
+        for row in rows:
+            row["details"] = json.loads(row.pop("details_json"))
+        return rows
 
     def append_forecast(self, forecast: ForecastRecord) -> None:
         forecast.validate()

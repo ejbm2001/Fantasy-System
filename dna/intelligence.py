@@ -11,6 +11,7 @@ from typing import Literal
 
 from .coaching_change import CoachingChangeAssessment, build_coaching_change_report
 from .contextual_intelligence import FootballContextAssessment, build_context_report
+from .player_team_cascade import CascadeAssessment, build_cascade_report
 
 EvidenceStatus = Literal["verified", "projected", "assumption", "unknown"]
 Impact = Literal["advantage", "disadvantage", "neutral"]
@@ -64,6 +65,7 @@ class Recommendation:
     waiver_activity_reviewed: bool = False
     coaching_change: CoachingChangeAssessment | None = None
     context_assessments: tuple[FootballContextAssessment, ...] = ()
+    cascade_assessments: tuple[CascadeAssessment, ...] = ()
 
 
 REQUIRED_CATEGORIES = (
@@ -119,6 +121,11 @@ def build_decision_report(recommendation: Recommendation) -> dict:
                 for category in context_report["coverage"]["missing_categories"]
             )
 
+    cascade_reports = [build_cascade_report(item) for item in recommendation.cascade_assessments]
+    for cascade_report in cascade_reports:
+        if cascade_report["assessment_status"] != "ready_for_human_review":
+            missing.append("player_team_cascade:impact_links")
+
     advantages = [asdict(x) for x in recommendation.evidence if x.impact == "advantage"]
     disadvantages = [asdict(x) for x in recommendation.evidence if x.impact == "disadvantage"]
     neutral = [asdict(x) for x in recommendation.evidence if x.impact == "neutral"]
@@ -149,6 +156,7 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         "evidence_summary": counts,
         "coaching_change_assessment": coaching_report,
         "football_context_assessments": context_reports,
+        "player_team_cascade_assessments": cascade_reports,
         "coverage": {
             "required_categories": required,
             "covered_categories": sorted(by_category),

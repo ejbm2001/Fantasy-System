@@ -87,6 +87,19 @@ class WarehouseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.store.append_outcome(outcome)
 
+    def test_fact_rows_are_append_only(self):
+        self.snapshot()
+        self.store.append_fact(
+            fact_id="f1", snapshot_id="s1", entity_type="player", entity_id="p1",
+            entity_name="Player One", metric="targets", value=7, unit="count",
+            event_at="2026-12-16T20:00:00Z", retrieved_at="2026-12-17T12:00:00Z")
+        import sqlite3
+        with sqlite3.connect(self.store.database) as db:
+            with self.assertRaises(sqlite3.IntegrityError):
+                db.execute("UPDATE historical_facts SET value=0")
+            with self.assertRaises(sqlite3.IntegrityError):
+                db.execute("DELETE FROM historical_facts")
+
     def test_integrity_check(self):
         self.assertEqual(self.store.integrity_check(), "ok")
 

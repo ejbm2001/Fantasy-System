@@ -22,6 +22,10 @@ from .calibration import (
 from .opponent_counter import (
     DefensiveAdjustment, OffensiveCounter, build_opponent_counter_report,
 )
+from .defensive_vulnerability import (
+    VulnerabilityObservation, ExploitationEvidence, MatchupCompatibility,
+    build_defensive_vulnerability_report,
+)
 
 EvidenceStatus = Literal["verified", "projected", "assumption", "unknown"]
 Impact = Literal["advantage", "disadvantage", "neutral"]
@@ -88,6 +92,10 @@ class Recommendation:
     defensive_adjustments: tuple[DefensiveAdjustment, ...] = ()
     offensive_counters: tuple[OffensiveCounter, ...] = ()
     opponent_counter_as_of: str | None = None
+    defensive_vulnerability_observations: tuple[VulnerabilityObservation, ...] = ()
+    defensive_exploitation_evidence: tuple[ExploitationEvidence, ...] = ()
+    defensive_matchup_compatibilities: tuple[MatchupCompatibility, ...] = ()
+    defensive_vulnerability_as_of: str | None = None
 
 
 REQUIRED_CATEGORIES = (
@@ -194,6 +202,21 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         if opponent_counter_report["assessment_status"] != "ready_for_human_review":
             missing.append("opponent_counter_adjustments:incomplete_evidence")
 
+    defensive_vulnerability_report = None
+    if (recommendation.defensive_vulnerability_observations
+            or recommendation.defensive_exploitation_evidence
+            or recommendation.defensive_matchup_compatibilities):
+        if not recommendation.defensive_vulnerability_as_of:
+            raise ValueError("defensive_vulnerability_as_of is required when defensive vulnerability evidence is supplied.")
+        defensive_vulnerability_report = build_defensive_vulnerability_report(
+            recommendation.defensive_vulnerability_observations,
+            recommendation.defensive_exploitation_evidence,
+            recommendation.defensive_matchup_compatibilities,
+            as_of=recommendation.defensive_vulnerability_as_of,
+        )
+        if defensive_vulnerability_report["assessment_status"] != "ready_for_human_review":
+            missing.append("defensive_vulnerability:incomplete_evidence")
+
     calibration_report = None
     if recommendation.prediction_forecasts or recommendation.prediction_outcomes:
         if not recommendation.calibration_as_of:
@@ -240,6 +263,7 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         "prediction_calibration": calibration_report,
         "player_opportunity_assessment": opportunity_report,
         "opponent_counter_adjustment_assessment": opponent_counter_report,
+        "defensive_vulnerability_assessment": defensive_vulnerability_report,
         "coverage": {
             "required_categories": required,
             "covered_categories": sorted(by_category),

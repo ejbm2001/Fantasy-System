@@ -324,10 +324,12 @@ def import_authenticated_yahoo_leagues(
         message = str(exc)
         safe_detail = (
             message
-            if message.startswith((
-                "Yahoo Fantasy Sports API access is not approved",
-                "Yahoo rejected the access token",
-            ))
+            if message.startswith(
+                (
+                    "Yahoo Fantasy Sports API access is not approved",
+                    "Yahoo rejected the access token",
+                )
+            )
             else "Yahoo league discovery or import failed; no unverified data was promoted"
         )
         raise HTTPException(status_code=502, detail=safe_detail) from exc
@@ -469,10 +471,12 @@ def read_yahoo_team_roster(
         message = str(exc)
         safe_detail = (
             message
-            if message.startswith((
-                "Yahoo Fantasy Sports API access is not approved",
-                "Yahoo rejected the access token",
-            ))
+            if message.startswith(
+                (
+                    "Yahoo Fantasy Sports API access is not approved",
+                    "Yahoo rejected the access token",
+                )
+            )
             else "Yahoo roster request failed"
         )
         raise HTTPException(status_code=502, detail=safe_detail) from exc

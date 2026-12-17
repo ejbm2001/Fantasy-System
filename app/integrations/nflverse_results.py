@@ -104,9 +104,7 @@ def fetch_weekly_player_results(
                     "nflverse target-week row is missing player ID or fantasy points"
                 )
             if player_id in seen_player_ids:
-                raise ResultsFeedError(
-                    "nflverse target week contains duplicate player IDs"
-                )
+                raise ResultsFeedError("nflverse target week contains duplicate player IDs")
             seen_player_ids.add(player_id)
             try:
                 points = float(points_raw)

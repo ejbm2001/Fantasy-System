@@ -1,5 +1,6 @@
 import unittest
 
+from dna.intelligence import Recommendation, build_decision_report
 from dna.opponent_counter import (
     DefensiveAdjustment, OffensiveCounter, build_opponent_counter_report,
 )
@@ -103,6 +104,30 @@ class OpponentCounterTests(unittest.TestCase):
         report = build_opponent_counter_report((adjustment(),), (counter(), second), as_of=AS_OF)
         self.assertEqual(len(report["adjustment_chains"][0]["offensive_countermeasures"]), 2)
         self.assertEqual(report["adjustment_chains"][0]["offensive_countermeasures"][1]["effect_on_offense"], "neutral")
+
+    def test_opponent_counter_report_is_embedded_in_decision_report(self):
+        report = build_decision_report(Recommendation(
+            player="Example RB", action="Review matchup",
+            rationale="Assess opponent response.", evidence=(),
+            defensive_adjustments=(adjustment(),), offensive_counters=(counter(),),
+            opponent_counter_as_of=AS_OF,
+        ))
+        self.assertEqual(
+            report["opponent_counter_adjustment_assessment"]["assessment_status"],
+            "ready_for_human_review",
+        )
+
+    def test_incomplete_opponent_counter_chain_blocks_decision_readiness(self):
+        report = build_decision_report(Recommendation(
+            player="Example RB", action="Review matchup",
+            rationale="Defensive adjustment has no observed answer.", evidence=(),
+            defensive_adjustments=(adjustment(),), offensive_counters=(),
+            opponent_counter_as_of=AS_OF,
+        ))
+        self.assertIn(
+            "opponent_counter_adjustments:incomplete_evidence",
+            report["coverage"]["missing_categories"],
+        )
 
     def test_no_adjustments_is_incomplete_not_clear(self):
         report = build_opponent_counter_report((), (), as_of=AS_OF)

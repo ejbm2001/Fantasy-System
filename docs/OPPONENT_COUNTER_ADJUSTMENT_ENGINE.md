@@ -14,7 +14,7 @@ Each defensive adjustment records game and team identities, triggering event, re
 - No assumption that a plausible offensive answer was actually used or succeeded.
 - Historical responses are not transferred to an upcoming opponent without comparable scheme/personnel evidence.
 - Game state, down-and-distance, personnel, coaching changes, injuries and opponent quality remain relevant confounders.
-- Missing countermeasure evidence and orphan records block readiness.
+- A chain is ready only when a verified countermeasure is linked; projected, assumed or unknown countermeasures remain visible but do not satisfy coverage. Missing verified countermeasure evidence and orphan records block readiness.
 - Unknown, projected and assumed evidence remain distinct; no fantasy-point or win-probability deltas are generated.
 
 ## Limitations

@@ -64,3 +64,8 @@ The waiver review must be league-specific and continuously refreshable through a
 - Verified facts require a source; timestamps must include a timezone; confidence must be in [0, 1].
 - League position and roster implications are represented in the report.
 - No recommendation claims live freshness without source and retrieval metadata.
+
+
+## Connected context modules
+
+The optional `Recommendation.context_assessments` collection accepts evidence assessments for injury domino effects, player usage, game script, and divisional patterns. These reports are included in the main decision report. Missing required evidence categories in any supplied assessment block overall human-review readiness. See [the context intelligence specification](INJURY_USAGE_GAME_SCRIPT_DIVISIONAL_INTELLIGENCE.md). Coaching-change intelligence remains available as a separate optional assessment.

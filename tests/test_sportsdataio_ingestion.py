@@ -168,7 +168,8 @@ def session():
 
 
 def test_ingests_documented_provider_feeds_through_crosswalk_and_safety_store(session):
-    client = FakeSportsDataIO()
+    client = FakeSportsDataIO(game_date="2026-12-13T13:00:00")
+    assert client.fetch_weekly_projections("2026REG", 14)[0]["GameDate"] == "2026-12-13T13:00:00"
     result = ingest_sportsdataio_feeds(
         session,
         client,

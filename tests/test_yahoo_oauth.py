@@ -333,6 +333,78 @@ def test_refresh_keeps_existing_refresh_token_when_provider_does_not_rotate(sess
     assert refreshed["expires_at"].replace(tzinfo=UTC) == NOW + timedelta(minutes=30)
 
 
+def test_refresh_provider_outage_preserves_existing_credentials(session, settings):
+    store_oauth_tokens(
+        session,
+        owner_id="dna-user-1",
+        provider="yahoo",
+        provider_user_id="yahoo-subject-123",
+        access_token="expired-access",
+        refresh_token="stable-refresh",
+        scopes=["openid"],
+        expires_at=NOW - timedelta(minutes=1),
+    )
+
+    def provider_outage(request):
+        return httpx.Response(503, text="temporary provider outage")
+
+    with pytest.raises(YahooOAuthError, match="refresh failed"):
+        refresh_yahoo_access_token(
+            session,
+            owner_id="dna-user-1",
+            provider_user_id="yahoo-subject-123",
+            settings=settings,
+            now=NOW,
+            transport=httpx.MockTransport(provider_outage),
+        )
+
+    preserved = load_oauth_tokens(
+        session,
+        owner_id="dna-user-1",
+        provider="yahoo",
+        provider_user_id="yahoo-subject-123",
+    )
+    assert preserved["access_token"] == "expired-access"
+    assert preserved["refresh_token"] == "stable-refresh"
+
+
+def test_revoked_refresh_grant_preserves_credentials_for_explicit_reconnect(
+    session, settings
+):
+    store_oauth_tokens(
+        session,
+        owner_id="dna-user-1",
+        provider="yahoo",
+        provider_user_id="yahoo-subject-123",
+        access_token="expired-access",
+        refresh_token="revoked-refresh",
+        scopes=["openid"],
+        expires_at=NOW - timedelta(minutes=1),
+    )
+
+    def revoked_grant(request):
+        return httpx.Response(400, json={"error": "invalid_grant"})
+
+    with pytest.raises(YahooOAuthError, match="refresh failed"):
+        refresh_yahoo_access_token(
+            session,
+            owner_id="dna-user-1",
+            provider_user_id="yahoo-subject-123",
+            settings=settings,
+            now=NOW,
+            transport=httpx.MockTransport(revoked_grant),
+        )
+
+    preserved = load_oauth_tokens(
+        session,
+        owner_id="dna-user-1",
+        provider="yahoo",
+        provider_user_id="yahoo-subject-123",
+    )
+    assert preserved["access_token"] == "expired-access"
+    assert preserved["refresh_token"] == "revoked-refresh"
+
+
 def test_refresh_fails_closed_without_a_stored_refresh_token(session, settings):
     store_oauth_tokens(
         session,

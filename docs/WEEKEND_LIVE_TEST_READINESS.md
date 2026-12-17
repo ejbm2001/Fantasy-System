@@ -25,7 +25,8 @@ Prepare the current D.N.A. integration branch for a controlled test window this 
 3. **Verified league truth:** The current Yahoo import path deliberately stores league profiles as partial. No endpoint should bypass that gate. Both user's leagues must be imported separately and independently reconciled for season, scoring categories, roster positions, bench/IR, waivers and playoff configuration before decisions are enabled.
 4. **SportsDataIO entitlement and operator activation:** The protected operations API can register the source disabled, enable it only when both the operations key and provider API key are configured, and disable it again. Enabling is an explicit operator action, not proof of NFL entitlement. SportsDataIO's public API documentation states that its free trial is limited to the UEFA Champions League; NFL feeds require an appropriate NFL subscription. See the [NFL API documentation](https://sportsdata.io/developers/api-documentation/nfl).
 5. **Live NFL projection and schedule evidence:** An enabled, authorized provider must supply current player projections with exact player identity, week, season type, scoring format, retrieval time and authoritative kickoff timestamp. The SportsDataIO player-game projection feed exposes GameDate; the ingestion adapter converts its documented Eastern Time value to UTC. Missing GameDate blocks pre-kickoff prediction capture. No source may be represented as live if it is a fixture.
-6. **Real outcomes:** Accuracy claims require independently sourced final results, captured after kickoff. Synthetic fixtures must never be included in real-world accuracy metrics.
+6. **Results-feed finality is not proven:** The current nflverse player-week CSV adapter supplies player statistics and provenance, but its parsed contract does not carry an authoritative per-game final-status signal. A successful download and a populated week are not proof that every game is final or that corrections have settled. The endpoint is preview-only; scoring remains blocked until a separately verified final-game/results authority and a controlled correction policy are implemented and tested.
+7. **Real outcomes:** Accuracy claims require independently sourced final results, captured after kickoff. Synthetic fixtures must never be included in real-world accuracy metrics.
 
 If any blocker remains, run only the synthetic/API acceptance track and label it accordingly. Do not claim a real Yahoo league or live NFL prediction test.
 
@@ -82,7 +83,7 @@ If any blocker remains, run only the synthetic/API acceptance track and label it
 - [ ] Confirm a current NFL projection/schedule source is enabled and independently validated.
 - [ ] Capture one harmless read-only prediction for a future game and inspect its source provenance, retrieval timestamp, scoring format, league configuration hash and kickoff timestamp.
 - [ ] Confirm the capture appears only in the correct tenant and league.
-- [ ] Wait for independently verified final results before scoring the forecast.
+- [ ] Keep weekly results preview read-only. Do not score from nflverse player-week CSV rows alone; wait for an independently verified final-game/results authority and explicit controlled scoring workflow.
 - [ ] No lineup, waiver, trade, or other write action during the initial live test.
 
 ## Weekend decision

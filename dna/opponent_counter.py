@@ -186,7 +186,7 @@ def build_opponent_counter_report(
             ],
         }
         chains.append(chain)
-        if not linked:
+        if not any(item.status == "verified" for item in linked):
             unresolved.append(adjustment.adjustment_id)
 
     covered = len(eligible_adjustments) - len(unresolved)

@@ -701,8 +701,8 @@ def capture_verified_projection(
         "source_record_id": projection.source_record_id,
         "retrieved_at": projection.retrieved_at,
         "issued_at": row.issued_at,
-        "lock_at": row.lock_at,
-        "kickoff_at": row.kickoff_at,
+        "lock_at": projection.kickoff_at,
+        "kickoff_at": projection.kickoff_at,
         "status": "captured_pre_kickoff",
     }
 

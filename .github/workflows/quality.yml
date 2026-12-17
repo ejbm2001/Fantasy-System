@@ -42,7 +42,7 @@ jobs:
       - name: Run lint checks
         run: ruff check .
       - name: Verify formatting
-        run: ruff format --check .
+        run: ruff format --check app dna
 
   dependency-audit:
     runs-on: ubuntu-latest

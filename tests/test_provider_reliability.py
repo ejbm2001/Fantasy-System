@@ -31,7 +31,7 @@ class ProviderReliabilityTests(unittest.TestCase):
             (observation("1", "a"), observation("2", "b")),
             as_of=AS_OF,
         )
-        self.assertEqual(report["report_status"], "ready_for_downstream_review")
+        self.assertEqual(report["report_status"], "needs_provider_review")
         self.assertTrue(report["facts"][0]["corroborated"])
 
     def test_two_brands_in_same_independence_group_count_once(self):

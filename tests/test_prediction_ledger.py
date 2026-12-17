@@ -80,6 +80,7 @@ def test_prediction_confidence_must_be_bounded(session):
 def test_outcome_is_separate_and_can_only_be_recorded_once(session):
     row = record_prediction(session, **prediction_kwargs())
     outcome_args = {
+        "owner_id": "tenant-a",
         "prediction_id": row.id,
         "actual_value": 21.0,
         "actual_source": "official-box-score",
@@ -95,11 +96,28 @@ def test_outcome_is_separate_and_can_only_be_recorded_once(session):
     assert session.query(PredictionOutcomeRow).count() == 1
 
 
+def test_prediction_outcome_is_scoped_to_owning_tenant(session):
+    row = record_prediction(session, **prediction_kwargs(owner_id="tenant-b"))
+    with pytest.raises(ValueError, match="prediction does not exist"):
+        record_outcome(
+            session,
+            owner_id="tenant-a",
+            prediction_id=row.id,
+            actual_value=19.0,
+            actual_source="official-box-score",
+            source_record_id="foreign-tenant-record",
+            retrieved_at=datetime(2026, 12, 6, 17, tzinfo=UTC),
+            scored_at=datetime(2026, 12, 6, 17, 5, tzinfo=UTC),
+        )
+    assert session.query(PredictionOutcomeRow).count() == 0
+
+
 def test_outcome_cannot_precede_kickoff(session):
     row = record_prediction(session, **prediction_kwargs())
     with pytest.raises(ValueError, match="before kickoff"):
         record_outcome(
             session,
+            owner_id="tenant-a",
             prediction_id=row.id,
             actual_value=10,
             actual_source="test",

@@ -248,6 +248,53 @@ def test_import_without_owned_team_id_stays_partial(api_client, session, monkeyp
     assert profile.verification_state == "partial"
 
 
+def test_concurrent_duplicate_import_returns_conflict_and_rolls_back(
+    api_client, session, monkeypatch
+):
+    from sqlalchemy.exc import IntegrityError
+
+    add_yahoo_token(session)
+    monkeypatch.setattr(
+        "app.main.load_oauth_tokens",
+        lambda *args, **kwargs: {
+            "access_token": "access-token",
+            "refresh_token": "refresh-token",
+            "expires_at": datetime.now(UTC) + timedelta(hours=1),
+        },
+    )
+    monkeypatch.setattr(
+        "app.main.fetch_yahoo_user_leagues",
+        lambda *args, **kwargs: {
+            "fantasy_content": {
+                "league": [{
+                    "league_key": "470.l.131831",
+                    "league_id": "131831",
+                    "name": "Return of the Masters",
+                    "season": "2026",
+                }]
+            }
+        },
+    )
+    monkeypatch.setattr(
+        "app.main.fetch_yahoo_user_teams",
+        lambda *args, **kwargs: {"fantasy_content": {"team": []}},
+    )
+
+    def simulate_concurrent_unique_conflict(*args, **kwargs):
+        raise IntegrityError("insert league profile", {}, Exception("unique conflict"))
+
+    monkeypatch.setattr(
+        "app.main.import_yahoo_league_snapshot",
+        simulate_concurrent_unique_conflict,
+    )
+
+    response = api_client.post("/v1/yahoo/leagues/import")
+
+    assert response.status_code == 409
+    assert "another update" in response.json()["detail"]
+    assert session.scalars(select(LeagueProfileRow)).all() == []
+
+
 def test_import_provider_failure_rolls_back_and_hides_provider_details(
     api_client, session, monkeypatch
 ):

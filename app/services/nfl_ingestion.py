@@ -241,6 +241,17 @@ def _normalize_projection_value(
         "projected_points": float(points),
         "standard_deviation": deviation,
     }
+    raw_kickoff = payload.get("kickoff_at")
+    if raw_kickoff is not None:
+        if not isinstance(raw_kickoff, str) or not raw_kickoff.strip():
+            raise ValueError("projection kickoff_at must be an ISO timestamp")
+        try:
+            kickoff = datetime.fromisoformat(raw_kickoff.strip().replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError("projection kickoff_at must be an ISO timestamp") from exc
+        if kickoff.tzinfo is None or kickoff.utcoffset() is None:
+            raise ValueError("projection kickoff_at must include a timezone")
+        normalized["kickoff_at"] = kickoff.astimezone(UTC).isoformat()
     return json.dumps(normalized, sort_keys=True, separators=(",", ":"))
 
 

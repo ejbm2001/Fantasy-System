@@ -19,6 +19,9 @@ from .provider_reliability import (
 from .calibration import (
     ForecastRecord, OutcomeObservation, build_calibration_report,
 )
+from .opponent_counter import (
+    DefensiveAdjustment, OffensiveCounter, build_opponent_counter_report,
+)
 
 EvidenceStatus = Literal["verified", "projected", "assumption", "unknown"]
 Impact = Literal["advantage", "disadvantage", "neutral"]
@@ -82,6 +85,9 @@ class Recommendation:
     prediction_outcomes: tuple[OutcomeObservation, ...] = ()
     calibration_as_of: str | None = None
     opportunity_assessment: dict | None = None
+    defensive_adjustments: tuple[DefensiveAdjustment, ...] = ()
+    offensive_counters: tuple[OffensiveCounter, ...] = ()
+    opponent_counter_as_of: str | None = None
 
 
 REQUIRED_CATEGORIES = (
@@ -176,6 +182,18 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         if opportunity_report.get("assessment_status") != "ready_for_human_review":
             missing.append("player_opportunity:incomplete_evidence")
 
+    opponent_counter_report = None
+    if recommendation.defensive_adjustments or recommendation.offensive_counters:
+        if not recommendation.opponent_counter_as_of:
+            raise ValueError("opponent_counter_as_of is required when opponent adjustment evidence is supplied.")
+        opponent_counter_report = build_opponent_counter_report(
+            recommendation.defensive_adjustments,
+            recommendation.offensive_counters,
+            as_of=recommendation.opponent_counter_as_of,
+        )
+        if opponent_counter_report["assessment_status"] != "ready_for_human_review":
+            missing.append("opponent_counter_adjustments:incomplete_evidence")
+
     calibration_report = None
     if recommendation.prediction_forecasts or recommendation.prediction_outcomes:
         if not recommendation.calibration_as_of:
@@ -221,6 +239,7 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         "provider_reliability": provider_report,
         "prediction_calibration": calibration_report,
         "player_opportunity_assessment": opportunity_report,
+        "opponent_counter_adjustment_assessment": opponent_counter_report,
         "coverage": {
             "required_categories": required,
             "covered_categories": sorted(by_category),

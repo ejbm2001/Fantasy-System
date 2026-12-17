@@ -9,7 +9,7 @@ for required evidence, waiver-wire review, safety rules, and acceptance criteria
 [the injury, usage, game-script, and divisional intelligence specification](docs/INJURY_USAGE_GAME_SCRIPT_DIVISIONAL_INTELLIGENCE.md),
 [the Player-to-Team Cascade Engine specification](docs/PLAYER_TO_TEAM_CASCADE_ENGINE.md),
 [the Live Football Event Intelligence specification](docs/LIVE_FOOTBALL_EVENT_INTELLIGENCE.md), and
-[the Provider Integration & Source Reliability specification](docs/PROVIDER_INTEGRATION_SOURCE_RELIABILITY.md).
+[the Provider Integration & Source Reliability specification](docs/PROVIDER_INTEGRATION_SOURCE_RELIABILITY.md), and\n[the Prediction Ledger & Calibration specification](docs/PREDICTION_LEDGER_CALIBRATION.md).
 
 Run the unit tests with:
 

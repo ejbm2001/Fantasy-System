@@ -13,7 +13,9 @@ from .coaching_change import CoachingChangeAssessment, build_coaching_change_rep
 from .contextual_intelligence import FootballContextAssessment, build_context_report
 from .player_team_cascade import CascadeAssessment, build_cascade_report
 from .event_intelligence import FootballEvent, build_event_intake_report
-from .provider_reliability import (\n    ProviderObservation, ProviderProfile, build_provider_reliability_report,\n)
+from .provider_reliability import (
+    ProviderObservation, ProviderProfile, build_provider_reliability_report,
+)
 
 EvidenceStatus = Literal["verified", "projected", "assumption", "unknown"]
 Impact = Literal["advantage", "disadvantage", "neutral"]
@@ -186,7 +188,8 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         "coaching_change_assessment": coaching_report,
         "football_context_assessments": context_reports,
         "player_team_cascade_assessments": cascade_reports,
-        "football_event_intake": event_report,\n        "provider_reliability": provider_report,
+        "football_event_intake": event_report,
+        "provider_reliability": provider_report,
         "coverage": {
             "required_categories": required,
             "covered_categories": sorted(by_category),
@@ -197,7 +200,8 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         "decision_status": "ready_for_human_review" if not missing else "incomplete_evidence",
         "limitations": [
             "This report summarizes supplied evidence; it does not independently verify source truth.",
-            "Live data access and refresh must be provided by configured data integrations.",\n            "Provider reliability reports validate supplied observations; they do not authenticate or fetch provider feeds."
+            "Live data access and refresh must be provided by configured data integrations.",
+            "Provider reliability reports validate supplied observations; they do not authenticate or fetch provider feeds.",
             "Projections and assumptions are not facts; check status and timestamps before acting.",
         ],
     }

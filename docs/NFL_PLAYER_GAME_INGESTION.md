@@ -26,5 +26,5 @@ This is an integration contract, not a connected data vendor. No provider API is
 ## Scheduling
 `IntervalScheduler` is a host-driven scheduler. A worker process must call `run_due(now=...)`. Failed jobs are retried on the next call; successful jobs respect their configured interval. It does not spawn a background process, persist schedules, or guarantee continuous polling. Production scheduling needs a supervised worker, durable job state, backoff, jitter, alerting and operational monitoring.
 
-## First production adapter
+## Related event ingestion\nInjury, practice, transaction, depth-chart and coaching events use the companion [NFL Football Event Ingestion](NFL_FOOTBALL_EVENT_INGESTION.md) pipeline.\n\n## First production adapter
 Select a licensed/authorized NFL statistics source and implement its adapter against this contract. Do not claim live player usage or automatic updates until credentials, mapping, rate limits, ingestion, and source reconciliation have been tested against real provider responses.

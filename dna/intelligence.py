@@ -26,7 +26,7 @@ from .defensive_vulnerability import (
     VulnerabilityObservation, ExploitationEvidence, MatchupCompatibility,
     build_defensive_vulnerability_report,
 )
-from .opponent_transaction_intelligence import (
+from .strategic_roster_management import (\n    StrategicRosterOpportunity, assess_strategic_roster_opportunity,\n)\nfrom .opponent_transaction_intelligence import (
     LeagueTransaction, PlayerAvailability, build_opponent_transaction_report,
 )
 
@@ -104,7 +104,7 @@ class Recommendation:
     opponent_transaction_league_id: str | None = None
     opponent_transaction_user_team_id: str | None = None
     opponent_transactions_as_of: str | None = None
-    opponent_transaction_history_complete: bool = False
+    opponent_transaction_history_complete: bool = False\n    strategic_roster_opportunities: tuple[StrategicRosterOpportunity, ...] = ()
 
 
 REQUIRED_CATEGORIES = (
@@ -240,6 +240,15 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         if opponent_transaction_report["assessment_status"] != "ready_for_human_review":
             missing.append("opponent_transactions:incomplete_evidence")
 
+    strategic_roster_reports = [
+        assess_strategic_roster_opportunity(item)
+        for item in recommendation.strategic_roster_opportunities
+    ]
+    strategic_leagues = {item.league_id for item in recommendation.strategic_roster_opportunities}
+    if len(strategic_leagues) > 1:
+        raise ValueError("Strategic roster opportunities from different leagues cannot share one decision report.")
+    if any(item.user_team_id == "" for item in recommendation.strategic_roster_opportunities):
+        raise ValueError("Strategic roster opportunities require a user team identity.")
     calibration_report = None
     if recommendation.prediction_forecasts or recommendation.prediction_outcomes:
         if not recommendation.calibration_as_of:
@@ -287,7 +296,7 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         "player_opportunity_assessment": opportunity_report,
         "opponent_counter_adjustment_assessment": opponent_counter_report,
         "defensive_vulnerability_assessment": defensive_vulnerability_report,
-        "opponent_transaction_intelligence": opponent_transaction_report,
+        "opponent_transaction_intelligence": opponent_transaction_report,\n        "strategic_roster_management": strategic_roster_reports,
         "coverage": {
             "required_categories": required,
             "covered_categories": sorted(by_category),

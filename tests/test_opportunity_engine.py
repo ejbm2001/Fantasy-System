@@ -1,6 +1,7 @@
 import unittest
 
-from dna.opportunity_engine import build_opportunity_report\nfrom dna.intelligence import Recommendation, build_decision_report
+from dna.opportunity_engine import build_opportunity_report
+from dna.intelligence import Recommendation, build_decision_report
 
 
 AS_OF = "2026-12-17T20:00:00Z"

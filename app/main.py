@@ -9,11 +9,12 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.db.models import OAuthTokenRow
-from app.db.predictions import WaiverDecisionRow
+from app.db.predictions import PredictionOutcomeRow, PredictionRow, WaiverDecisionRow
 from app.db.repositories import get_league_profile
 from app.db.session import get_db_session
 from app.schemas.health import HealthResponse
 from app.schemas.identity import AuthenticatedUser
+from app.schemas.prediction import PredictionCaptureCreate
 from app.schemas.league import LeagueProfileResponse
 from app.schemas.start_sit import StartSitDecisionCreate, StartSitDecisionCreated
 from app.schemas.waiver import (
@@ -38,6 +39,7 @@ from app.services.decision_gate import GateStatus, evaluate_persisted_player_evi
 from app.services.oauth_state import InvalidOAuthState
 from app.services.oauth_token_vault import TokenVaultUnavailable, load_oauth_tokens
 from app.services.projection_evidence import load_verified_player_projection
+from app.services.prediction_ledger import record_prediction
 from app.services.recommendation_explanation import build_recommendation_explanation
 from app.services.roster_eligibility import (
     evaluate_lineup_eligibility,
@@ -509,6 +511,220 @@ def read_yahoo_team_roster(
         "roster_identity_state": "canonical_crosswalk_resolved",
         "eligibility_state": "verified" if all_eligibility_verified else "partial",
         "players": response_players,
+    }
+
+
+@app.post("/v1/predictions/projections", tags=["predictions"])
+def capture_verified_projection(
+    payload: PredictionCaptureCreate,
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Capture a server-resolved, source-verified projection before kickoff."""
+    profile = get_league_profile(
+        session,
+        owner_id=user.user_id,
+        provider=payload.provider,
+        provider_league_id=payload.league_id,
+        season=payload.season,
+    )
+    if profile is None or profile.verification_state != "verified":
+        raise HTTPException(
+            status_code=409,
+            detail="A verified league truth profile is required before prediction capture",
+        )
+    if profile.configuration_hash != payload.league_configuration_hash:
+        raise HTTPException(
+            status_code=409,
+            detail="League configuration changed; refresh league truth before prediction capture",
+        )
+    configured_format = (
+        profile.configuration.get("scoring_format")
+        if isinstance(profile.configuration, dict)
+        else None
+    )
+    if configured_format != payload.scoring_format:
+        raise HTTPException(
+            status_code=409,
+            detail="The requested scoring format is not verified by the league profile",
+        )
+    issued_at = datetime.now(UTC)
+    try:
+        projection = load_verified_player_projection(
+            session,
+            player_id=payload.subject_id,
+            season=payload.season,
+            week=payload.week,
+            season_type=payload.season_type,
+            scoring_format=payload.scoring_format,
+            now=issued_at,
+        )
+        row = record_prediction(
+            session,
+            owner_id=user.user_id,
+            prediction_key=payload.prediction_key,
+            league_id=payload.league_id,
+            season=payload.season,
+            week=payload.week,
+            season_type=payload.season_type,
+            subject_type="player",
+            subject_id=payload.subject_id,
+            position=payload.position,
+            prediction_type="projection",
+            scoring_format=payload.scoring_format,
+            predicted_value=projection.projected_points,
+            confidence=payload.confidence,
+            model_version=payload.model_version,
+            evidence_snapshot={
+                "source": projection.source,
+                "source_record_id": projection.source_record_id,
+                "retrieved_at": projection.retrieved_at.isoformat(),
+                "standard_deviation": projection.standard_deviation,
+                "scoring_format": payload.scoring_format,
+                "league_configuration_hash": profile.configuration_hash,
+            },
+            issued_at=issued_at,
+            lock_at=payload.lock_at,
+            kickoff_at=payload.kickoff_at,
+        )
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Prediction key already exists for this account",
+        ) from exc
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {
+        "prediction_id": row.id,
+        "prediction_digest": row.prediction_digest,
+        "predicted_value": row.predicted_value,
+        "source": projection.source,
+        "source_record_id": projection.source_record_id,
+        "retrieved_at": projection.retrieved_at,
+        "issued_at": row.issued_at,
+        "lock_at": row.lock_at,
+        "kickoff_at": row.kickoff_at,
+        "status": "captured_pre_kickoff",
+    }
+
+
+@app.get("/v1/predictions", tags=["predictions"])
+def list_predictions(
+    season: int = Query(ge=2000, le=2100),
+    week: int | None = Query(default=None, ge=1, le=22),
+    league_id: str | None = Query(default=None, min_length=1, max_length=160),
+    limit: int = Query(default=50, ge=1, le=100),
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """List only the authenticated tenant's immutable prediction snapshots."""
+    statement = (
+        select(PredictionRow, PredictionOutcomeRow)
+        .outerjoin(
+            PredictionOutcomeRow,
+            PredictionOutcomeRow.prediction_id == PredictionRow.id,
+        )
+        .where(PredictionRow.owner_id == user.user_id, PredictionRow.season == season)
+        .order_by(PredictionRow.issued_at.desc(), PredictionRow.id)
+        .limit(limit)
+    )
+    if week is not None:
+        statement = statement.where(PredictionRow.week == week)
+    if league_id is not None:
+        statement = statement.where(PredictionRow.league_id == league_id)
+    rows = session.execute(statement).all()
+    return {
+        "count": len(rows),
+        "predictions": [
+            {
+                "prediction_id": prediction.id,
+                "league_id": prediction.league_id,
+                "season": prediction.season,
+                "week": prediction.week,
+                "season_type": prediction.season_type,
+                "subject_type": prediction.subject_type,
+                "subject_id": prediction.subject_id,
+                "position": prediction.position,
+                "prediction_type": prediction.prediction_type,
+                "scoring_format": prediction.scoring_format,
+                "predicted_value": prediction.predicted_value,
+                "confidence": prediction.confidence,
+                "model_version": prediction.model_version,
+                "evidence_snapshot": prediction.evidence_snapshot,
+                "prediction_digest": prediction.prediction_digest,
+                "issued_at": prediction.issued_at,
+                "lock_at": prediction.lock_at,
+                "kickoff_at": prediction.kickoff_at,
+                "outcome": (
+                    {
+                        "actual_value": outcome.actual_value,
+                        "actual_source": outcome.actual_source,
+                        "source_record_id": outcome.source_record_id,
+                        "retrieved_at": outcome.retrieved_at,
+                        "scored_at": outcome.scored_at,
+                    }
+                    if outcome is not None
+                    else None
+                ),
+            }
+            for prediction, outcome in rows
+        ],
+    }
+
+
+@app.get("/v1/predictions/{prediction_id}", tags=["predictions"])
+def read_prediction(
+    prediction_id: str,
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Read one prediction and optional outcome without disclosing other tenants."""
+    row = session.scalar(
+        select(PredictionRow).where(
+            PredictionRow.id == prediction_id,
+            PredictionRow.owner_id == user.user_id,
+        )
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Prediction not found")
+    outcome = session.scalar(
+        select(PredictionOutcomeRow).where(
+            PredictionOutcomeRow.prediction_id == row.id,
+        )
+    )
+    return {
+        "prediction_id": row.id,
+        "league_id": row.league_id,
+        "season": row.season,
+        "week": row.week,
+        "season_type": row.season_type,
+        "subject_type": row.subject_type,
+        "subject_id": row.subject_id,
+        "position": row.position,
+        "prediction_type": row.prediction_type,
+        "scoring_format": row.scoring_format,
+        "predicted_value": row.predicted_value,
+        "confidence": row.confidence,
+        "model_version": row.model_version,
+        "evidence_snapshot": row.evidence_snapshot,
+        "prediction_digest": row.prediction_digest,
+        "issued_at": row.issued_at,
+        "lock_at": row.lock_at,
+        "kickoff_at": row.kickoff_at,
+        "outcome": (
+            {
+                "actual_value": outcome.actual_value,
+                "actual_source": outcome.actual_source,
+                "source_record_id": outcome.source_record_id,
+                "retrieved_at": outcome.retrieved_at,
+                "scored_at": outcome.scored_at,
+            }
+            if outcome is not None
+            else None
+        ),
     }
 
 

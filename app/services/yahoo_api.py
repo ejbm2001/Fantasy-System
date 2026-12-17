@@ -167,7 +167,7 @@ def fetch_yahoo_team_roster(
                 break
             except httpx.HTTPStatusError as exc:
                 status_code = exc.response.status_code
-                raise YahooAPIError(f"Yahoo request failed with HTTP {status_code}") from exc
+                raise _normalize_http_error(exc) from exc
     raise YahooAPIError("Yahoo request failed after bounded retries") from last_error
 
 

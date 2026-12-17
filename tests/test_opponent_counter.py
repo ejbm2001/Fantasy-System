@@ -101,7 +101,7 @@ class OpponentCounterTests(unittest.TestCase):
     def test_multiple_counters_preserve_distinct_impacts(self):
         second = counter(counter_id="counter-2", countermeasure="Tight end chip then release.",
                          effect_on_offense="neutral", status="projected",
-                         observed_at="2026-12-17T16:30:00Z")
+                         observed_at="2026-12-17T16:30:00Z", retrieved_at="2026-12-17T16:35:00Z")
         report = build_opponent_counter_report((adjustment(),), (counter(), second), as_of=AS_OF)
         self.assertEqual(len(report["adjustment_chains"][0]["offensive_countermeasures"]), 2)
         self.assertEqual(report["adjustment_chains"][0]["offensive_countermeasures"][1]["effect_on_offense"], "neutral")

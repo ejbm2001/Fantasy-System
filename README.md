@@ -56,3 +56,9 @@ The [Weekly Top-5 Waiver Priority Engine](docs/WEEKLY_TOP5_PRIORITY_ADDS.md) ran
 
 D.N.A. tracks league-wide opponent adds, drops, waiver activity and trades, with cautious roster-focus hypotheses and current-availability checks before surfacing dropped-player opportunities. It is integrated into the decision report and fails closed on incomplete transaction evidence. Provider adapters, persistent polling cursors and automated alerts remain integration work; see [Opponent Transaction Intelligence](docs/OPPONENT_TRANSACTION_INTELLIGENCE.md).
 \n\n## Strategic Blocking & Game-Theory Roster Management\n\nD.N.A. evaluates unconventional opponent-aware adds, including blocking a likely opponent acquisition, only when league rules, roster space and availability are verified and the expected benefit outweighs roster, waiver and alternative costs. Speculative opponent intent triggers monitoring rather than an aggressive move. See [the strategic blocking specification](docs/STRATEGIC_BLOCKING_GAME_THEORY.md).\n
+
+## Connected League Snapshot Bridge
+
+`dna/flaim_snapshot_adapter.py` normalizes authorized Flaim transaction and all-team roster snapshots into league-scoped D.N.A. opponent-transaction records. It confirms a dropped player is available only when the provider's all-team roster snapshot is explicitly complete; truncated transaction windows remain incomplete. The adapter is pure and does not itself authenticate, fetch, schedule or persist Flaim data. See [Opponent Transaction Intelligence](docs/OPPONENT_TRANSACTION_INTELLIGENCE.md).
+
+The strategic blocking decision engine is implemented in `dna/strategic_roster_decision.py` and is integrated into the decision report. It compares direct player value and probability-weighted opponent denial value against roster, waiver and alternative costs, with verified-evidence gates for blocking-only moves.

@@ -20,3 +20,6 @@ python -m unittest discover -s tests -v
 This remains an evidence-processing foundation, not a live data integration. NFL,
 weather, fantasy-provider, standings, and waiver feeds must be connected, authorized,
 and tested before the system can claim current or autonomous monitoring.
+
+
+Prediction calibration records are append-only; metrics are computed from verified sourced outcomes. See docs/PREDICTION_LEDGER_CALIBRATION.md.

@@ -1017,7 +1017,6 @@ def test_decision_write_schemas_reject_caller_supplied_owner_id(schema):
     )
 
 
-
 def test_weekly_results_preview_is_authenticated_tenant_scoped_and_read_only(
     client, database_session, monkeypatch
 ):

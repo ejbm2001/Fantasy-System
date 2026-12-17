@@ -157,6 +157,16 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         if provider_report["report_status"] != "ready_for_downstream_review":
             missing.append(f"provider_reliability:{provider_report['report_status']}")
 
+    calibration_report = None
+    if recommendation.prediction_forecasts or recommendation.prediction_outcomes:
+        if not recommendation.calibration_as_of:
+            raise ValueError("calibration_as_of is required when prediction records are supplied.")
+        calibration_report = build_calibration_report(
+            recommendation.prediction_forecasts,
+            recommendation.prediction_outcomes,
+            as_of=recommendation.calibration_as_of,
+        )
+
     advantages = [asdict(x) for x in recommendation.evidence if x.impact == "advantage"]
     disadvantages = [asdict(x) for x in recommendation.evidence if x.impact == "disadvantage"]
     neutral = [asdict(x) for x in recommendation.evidence if x.impact == "neutral"]
@@ -189,7 +199,7 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         "football_context_assessments": context_reports,
         "player_team_cascade_assessments": cascade_reports,
         "football_event_intake": event_report,
-        "provider_reliability": provider_report,
+        "provider_reliability": provider_report,\n        "prediction_calibration": calibration_report,
         "coverage": {
             "required_categories": required,
             "covered_categories": sorted(by_category),
@@ -201,7 +211,7 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         "limitations": [
             "This report summarizes supplied evidence; it does not independently verify source truth.",
             "Live data access and refresh must be provided by configured data integrations.",
-            "Provider reliability reports validate supplied observations; they do not authenticate or fetch provider feeds.",
+            "Provider reliability reports validate supplied observations; they do not authenticate or fetch provider feeds.",\n            "Prediction calibration scores only immutable forecasts against sourced outcomes; persistence and outcome ingestion are external responsibilities.",
             "Projections and assumptions are not facts; check status and timestamps before acting.",
         ],
     }

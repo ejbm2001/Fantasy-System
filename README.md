@@ -1,5 +1,16 @@
 # D.N.A. — Decision Network Advantage
 
+## Current integration status — 2026-12-17
+
+The active development effort is tracked in [draft PR #9](https://github.com/ejbm2001/Fantasy-System/pull/9), based on the phase-0 acceptance foundation. The latest verified CI checkpoint before the current source-timing hardening passed all four jobs (Python 3.11, Python 3.12, dependency audit, and PostgreSQL immutability). New source-derived kickoff-time changes are committed and awaiting their own exact-head CI result.
+
+The current branch includes authenticated tenant-scoped prediction capture/history, owner-scoped outcome scoring, Yahoo disconnect, additional OAuth recovery tests, cross-tenant league/roster protections, and the D.N.A. football-intelligence modules. Prediction capture now rejects caller-supplied lock/kickoff timestamps and requires an aware kickoff timestamp embedded in authorized, current projection evidence.
+
+**Weekend testing is conditional, not yet cleared for live Yahoo leagues.** The Yahoo developer application approval and real account authorization remain external blockers. Yahoo league imports remain partial; no real Yahoo league has been verified. No live NFL projection/schedule feed is active or confirmed. Until those prerequisites are satisfied, testing must use clearly labeled synthetic data and cannot be represented as live NFL accuracy.
+
+No merge, deployment, production data operation, or real lineup/transaction write is authorized by this branch. See [Weekend Test Readiness](docs/WEEKEND_LIVE_TEST_READINESS.md) for the exact gates and runbook.
+
+
 An evidence-led fantasy football decision-support platform. The intended product optimizes league-specific decisions using verified player, team, usage, matchup and league data—not generic projected points alone.
 
 ## Current engineering status

@@ -156,7 +156,7 @@ def normalize_flaim_opponent_snapshot(
     return {
         "league_id": league_id,
         "user_team_id": user_team_id,
-        "as_of": retrieved_at.isoformat(),
+        "as_of": retrieved.isoformat(),
         "transactions": tuple(transactions),
         "availability": tuple(availability),
         "transaction_history_complete": transaction_complete,

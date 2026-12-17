@@ -120,6 +120,13 @@ class HistoricalWarehouse:
         payload_json = _canonical(payload)
         digest = hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
         with self._connect() as db:
+            existing = db.execute(
+                "SELECT snapshot_id,payload_sha256 FROM source_snapshots WHERE provider_id=? AND source_event_id=?",
+                (provider_id, source_event_id)).fetchone()
+            if existing:
+                if existing["payload_sha256"] == digest and existing["snapshot_id"] == snapshot_id:
+                    return digest
+                raise ValueError("Conflicting payload for existing provider/source event; correction requires a new source event ID.")
             db.execute("""INSERT INTO source_snapshots
                 (snapshot_id,provider_id,source_event_id,retrieved_at,payload_json,payload_sha256)
                 VALUES(?,?,?,?,?,?)""",
@@ -141,13 +148,21 @@ class HistoricalWarehouse:
             raise ValueError("Fantasy-point facts require league_id and scoring_config_id.")
         if week is not None and not 1 <= week <= 18:
             raise ValueError("NFL week must be between 1 and 18.")
+        values = (fact_id,snapshot_id,entity_type,entity_id,entity_name,metric,float(value),
+                  unit,event_at,retrieved_at,season,week,league_id,scoring_config_id)
         with self._connect() as db:
+            existing = db.execute("SELECT * FROM historical_facts WHERE fact_id=?", (fact_id,)).fetchone()
+            if existing:
+                columns = ("fact_id","snapshot_id","entity_type","entity_id","entity_name","metric",
+                           "value","unit","event_at","retrieved_at","season","week","league_id",
+                           "scoring_config_id")
+                if tuple(existing[column] for column in columns) == values:
+                    return
+                raise ValueError("Conflicting content for existing historical fact ID.")
             db.execute("""INSERT INTO historical_facts
                 (fact_id,snapshot_id,entity_type,entity_id,entity_name,metric,value,unit,
                  event_at,retrieved_at,season,week,league_id,scoring_config_id)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                (fact_id,snapshot_id,entity_type,entity_id,entity_name,metric,float(value),
-                 unit,event_at,retrieved_at,season,week,league_id,scoring_config_id))
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", values)
 
     def append_forecast(self, forecast: ForecastRecord) -> None:
         forecast.validate()

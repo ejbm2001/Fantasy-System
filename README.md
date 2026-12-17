@@ -37,3 +37,8 @@ NFL injury, transaction, depth-chart, team-assignment and coaching event ingesti
 The Player Opportunity and Injury Domino Engine links explicit out-status injuries to same-team depth-chart promotions and summarizes historical usage; it does not infer unverified replacements or future fantasy points.
 
 The [Opponent Counter-Adjustment Engine](docs/OPPONENT_COUNTER_ADJUSTMENT_ENGINE.md) traces sourced defensive adjustments to observed offensive countermeasures. It does not assume how defenses will react or invent counter responses.
+
+
+## Predictive Defensive Vulnerability Intelligence
+
+The evidence-gated engine separates repeated historical defensive weaknesses, documented offensive exploitation, and verified compatibility with an upcoming opponent. Findings require a configurable minimum of distinct verified games (default 3), verified exploitation evidence, and verified upcoming matchup compatibility. Projected or assumed evidence cannot satisfy readiness. The engine preserves defender identity, situation, metric/baseline, sample size, source timestamps, confidence and caveats. It does not fetch live film/charting feeds or invent fantasy-point adjustments; incomplete assessments block recommendation readiness.

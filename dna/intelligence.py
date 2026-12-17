@@ -26,7 +26,7 @@ from .defensive_vulnerability import (
     VulnerabilityObservation, ExploitationEvidence, MatchupCompatibility,
     build_defensive_vulnerability_report,
 )
-from .strategic_roster_management import (\n    StrategicRosterOpportunity, assess_strategic_roster_opportunity,\n)\nfrom .opponent_transaction_intelligence import (
+from .strategic_roster_decision import (\n    StrategicRosterOpportunity, assess_strategic_roster_opportunity,\n)\nfrom .opponent_transaction_intelligence import (
     LeagueTransaction, PlayerAvailability, build_opponent_transaction_report,
 )
 

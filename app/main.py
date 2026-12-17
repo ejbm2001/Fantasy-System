@@ -14,7 +14,7 @@ from app.db.repositories import get_league_profile
 from app.db.session import get_db_session
 from app.schemas.health import HealthResponse
 from app.schemas.identity import AuthenticatedUser
-from app.schemas.prediction import PredictionCaptureCreate
+from app.schemas.prediction import PredictionCaptureCreate, YahooDisconnectRequest
 from app.schemas.league import LeagueProfileResponse
 from app.schemas.start_sit import StartSitDecisionCreate, StartSitDecisionCreated
 from app.schemas.waiver import (
@@ -37,7 +37,11 @@ from app.services.decision_engine import (
 )
 from app.services.decision_gate import GateStatus, evaluate_persisted_player_evidence
 from app.services.oauth_state import InvalidOAuthState
-from app.services.oauth_token_vault import TokenVaultUnavailable, load_oauth_tokens
+from app.services.oauth_token_vault import (
+    TokenVaultUnavailable,
+    load_oauth_tokens,
+    revoke_oauth_tokens,
+)
 from app.services.projection_evidence import load_verified_player_projection
 from app.services.prediction_ledger import record_prediction
 from app.services.recommendation_explanation import build_recommendation_explanation
@@ -205,6 +209,33 @@ def start_yahoo_authorization(
         session.rollback()
         raise HTTPException(status_code=503, detail="Yahoo OAuth is not safely configured") from exc
     return RedirectResponse(authorization_url, status_code=302)
+
+
+@app.post("/v1/oauth/yahoo/disconnect", tags=["oauth"])
+def disconnect_yahoo_account(
+    payload: YahooDisconnectRequest,
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Revoke only the selected Yahoo identity owned by the authenticated tenant."""
+    try:
+        revoked = revoke_oauth_tokens(
+            session,
+            owner_id=user.user_id,
+            provider="yahoo",
+            provider_user_id=payload.provider_user_id,
+        )
+        session.commit()
+    except (TokenVaultUnavailable, ValueError) as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=503,
+            detail="Yahoo connection could not be safely disconnected",
+        ) from exc
+    return {
+        "provider": "yahoo",
+        "status": "disconnected" if revoked else "not_connected",
+    }
 
 
 @app.get("/v1/oauth/yahoo/callback", tags=["oauth"])

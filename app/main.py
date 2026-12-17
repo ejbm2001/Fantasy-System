@@ -12,6 +12,7 @@ from app.db.models import OAuthTokenRow, SourceRegistryRow
 from app.db.predictions import PredictionOutcomeRow, PredictionRow, WaiverDecisionRow
 from app.db.repositories import get_league_profile
 from app.db.session import get_db_session
+from app.integrations.nflverse_results import ResultsFeedError
 from app.schemas.health import HealthResponse
 from app.schemas.identity import AuthenticatedUser
 from app.schemas.prediction import PredictionCaptureCreate, YahooDisconnectRequest
@@ -43,7 +44,6 @@ from app.services.oauth_token_vault import (
     revoke_oauth_tokens,
 )
 from app.services.projection_evidence import load_verified_player_projection
-from app.integrations.nflverse_results import ResultsFeedError
 from app.services.weekly_results_refresh import preview_weekly_results_refresh
 from app.services.prediction_ledger import record_prediction
 from app.services.recommendation_explanation import build_recommendation_explanation

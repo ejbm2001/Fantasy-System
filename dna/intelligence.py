@@ -13,6 +13,7 @@ from .coaching_change import CoachingChangeAssessment, build_coaching_change_rep
 from .contextual_intelligence import FootballContextAssessment, build_context_report
 from .player_team_cascade import CascadeAssessment, build_cascade_report
 from .event_intelligence import FootballEvent, build_event_intake_report
+from .provider_reliability import (\n    ProviderObservation, ProviderProfile, build_provider_reliability_report,\n)
 
 EvidenceStatus = Literal["verified", "projected", "assumption", "unknown"]
 Impact = Literal["advantage", "disadvantage", "neutral"]
@@ -69,6 +70,9 @@ class Recommendation:
     cascade_assessments: tuple[CascadeAssessment, ...] = ()
     football_events: tuple[FootballEvent, ...] = ()
     event_intake_as_of: str | None = None
+    provider_profiles: tuple[ProviderProfile, ...] = ()
+    provider_observations: tuple[ProviderObservation, ...] = ()
+    provider_as_of: str | None = None
 
 
 REQUIRED_CATEGORIES = (
@@ -139,6 +143,18 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         if event_report["intake_status"] != "ready_for_downstream_review":
             missing.append(f"football_event_intake:{event_report['intake_status']}")
 
+    provider_report = None
+    if recommendation.provider_profiles or recommendation.provider_observations:
+        if not recommendation.provider_as_of:
+            raise ValueError("provider_as_of is required when provider data is supplied.")
+        provider_report = build_provider_reliability_report(
+            recommendation.provider_profiles,
+            recommendation.provider_observations,
+            as_of=recommendation.provider_as_of,
+        )
+        if provider_report["report_status"] != "ready_for_downstream_review":
+            missing.append(f"provider_reliability:{provider_report['report_status']}")
+
     advantages = [asdict(x) for x in recommendation.evidence if x.impact == "advantage"]
     disadvantages = [asdict(x) for x in recommendation.evidence if x.impact == "disadvantage"]
     neutral = [asdict(x) for x in recommendation.evidence if x.impact == "neutral"]
@@ -170,7 +186,7 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         "coaching_change_assessment": coaching_report,
         "football_context_assessments": context_reports,
         "player_team_cascade_assessments": cascade_reports,
-        "football_event_intake": event_report,
+        "football_event_intake": event_report,\n        "provider_reliability": provider_report,
         "coverage": {
             "required_categories": required,
             "covered_categories": sorted(by_category),
@@ -181,7 +197,7 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         "decision_status": "ready_for_human_review" if not missing else "incomplete_evidence",
         "limitations": [
             "This report summarizes supplied evidence; it does not independently verify source truth.",
-            "Live data access and refresh must be provided by configured data integrations.",
+            "Live data access and refresh must be provided by configured data integrations.",\n            "Provider reliability reports validate supplied observations; they do not authenticate or fetch provider feeds."
             "Projections and assumptions are not facts; check status and timestamps before acting.",
         ],
     }

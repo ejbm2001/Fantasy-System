@@ -47,3 +47,6 @@ The evidence-gated engine separates repeated historical defensive weaknesses, do
 ## Weekly Top-5 Priority Adds
 
 Permanent requirements for Tuesday position-by-position, league-isolated waiver priority reports with evidence-gated D.N.A. projections and daily material-change monitoring are documented in [docs/WEEKLY_TOP5_PRIORITY_ADDS.md](docs/WEEKLY_TOP5_PRIORITY_ADDS.md). Scheduled monitoring is active, but live full-pool feeds and validated weekly D.N.A. projections remain implementation dependencies.
+
+
+The [Weekly Top-5 Waiver Priority Engine](docs/WEEKLY_TOP5_PRIORITY_ADDS.md) ranks confirmed available players per league and position, and only displays fantasy-point estimates from validated player-, league- and scoring-specific D.N.A. projections. Its provider and projection dependencies remain explicit.

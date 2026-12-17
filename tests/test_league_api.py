@@ -255,6 +255,26 @@ def test_yahoo_roster_endpoint_does_not_disclose_another_tenant(
     assert response.json()["detail"] == "Yahoo league profile not found"
 
 
+def test_same_provider_league_id_isolated_between_tenants(client, database_session):
+    # Yahoo league IDs are provider-global; ownership and team snapshots remain tenant-local.
+    seed_profile(database_session, "alice", "8")
+    seed_profile(database_session, "bob", "2")
+
+    alice = client.get(
+        "/v1/leagues/yahoo/131831?season=2026",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+    bob = client.get(
+        "/v1/leagues/yahoo/131831?season=2026",
+        headers={"Authorization": f"Bearer {make_token('bob')}"},
+    )
+
+    assert alice.status_code == bob.status_code == 200
+    assert alice.json()["provider_team_id"] == "8"
+    assert bob.json()["provider_team_id"] == "2"
+    assert alice.json()["configuration_hash"] == bob.json()["configuration_hash"]
+
+
 def test_league_endpoint_uses_authenticated_tenant_not_query_owner(client, database_session):
     seed_profile(database_session, "alice", "8")
     seed_profile(database_session, "bob", "2")

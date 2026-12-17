@@ -1015,3 +1015,47 @@ def test_decision_write_schemas_reject_caller_supplied_owner_id(schema):
         item["loc"] == ("owner_id",) and item["type"] == "extra_forbidden"
         for item in error.value.errors()
     )
+
+
+
+def test_weekly_results_preview_is_authenticated_tenant_scoped_and_read_only(
+    client, database_session, monkeypatch
+):
+    calls = {}
+
+    def fake_preview(session, **kwargs):
+        calls.update(kwargs)
+        return {
+            "status": "preview_only",
+            "owner_id": kwargs["owner_id"],
+            "season": kwargs["season"],
+            "week": kwargs["week"],
+            "season_type": kwargs["season_type"],
+            "scoring_performed": False,
+            "writes_performed": 0,
+        }
+
+    monkeypatch.setattr("app.main.preview_weekly_results_refresh", fake_preview)
+
+    unauthenticated = client.get("/v1/results/weekly/preview?season=2026&week=14")
+    assert unauthenticated.status_code == 401
+
+    response = client.get(
+        "/v1/results/weekly/preview?season=2026&week=14&season_type=REG",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+
+    assert response.status_code == 200
+    assert calls["owner_id"] == "alice"
+    assert response.json()["owner_id"] == "alice"
+    assert response.json()["status"] == "preview_only"
+    assert response.json()["scoring_performed"] is False
+    assert response.json()["writes_performed"] == 0
+
+
+def test_weekly_results_preview_rejects_invalid_season_type(client):
+    response = client.get(
+        "/v1/results/weekly/preview?season=2026&week=14&season_type=PRE",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+    assert response.status_code == 422

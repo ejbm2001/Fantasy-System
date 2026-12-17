@@ -1058,3 +1058,34 @@ def test_weekly_results_preview_rejects_invalid_season_type(client):
         headers={"Authorization": f"Bearer {make_token('alice')}"},
     )
     assert response.status_code == 422
+
+
+def test_weekly_results_preview_maps_feed_failure_to_503(client, monkeypatch):
+    from app.integrations.nflverse_results import ResultsFeedError
+
+    def fail_preview(*args, **kwargs):
+        raise ResultsFeedError("private provider detail")
+
+    monkeypatch.setattr("app.main.preview_weekly_results_refresh", fail_preview)
+    response = client.get(
+        "/v1/results/weekly/preview?season=2026&week=14",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+
+    assert response.status_code == 503
+    assert "no outcomes were scored" in response.json()["detail"]
+    assert "private provider detail" not in response.text
+
+
+def test_weekly_results_preview_maps_validation_failure_to_422(client, monkeypatch):
+    def invalid_preview(*args, **kwargs):
+        raise ValueError("unsupported results scope")
+
+    monkeypatch.setattr("app.main.preview_weekly_results_refresh", invalid_preview)
+    response = client.get(
+        "/v1/results/weekly/preview?season=2026&week=14",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "unsupported results scope"

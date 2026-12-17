@@ -22,3 +22,8 @@ Keep leagues isolated. Never invent opponent intent, availability, projections, 
 
 ## Implementation boundary
 The strategic decision engine is implemented in `dna/strategic_roster_decision.py`. It compares direct roster value plus probability-weighted opponent denial value against roster-slot, waiver and alternative costs. Blocking-only moves require verified opponent need, high acquisition likelihood, confirmed player availability, verified roster capacity and verified league rules. It consumes caller-supplied evidence; it does not fetch provider data, generate player projections, calculate calibrated win-probability changes or execute moves. Flaim snapshot normalization is implemented separately in `dna/flaim_snapshot_adapter.py`; scheduled provider polling, durable cursors and validated value calibration remain dependencies.
+
+
+## Always-on matchup planning horizon
+
+Every recommendation and roster transaction review must explain why and evaluate both the current matchup and upcoming matchups. The planning horizon should include the next scheduled matchup, the remaining regular-season schedule, and playoff matchups when applicable. Assess roster value over the full horizon rather than optimizing only for the immediate week. Explicitly compare act now, wait, preserve flexibility, block a rival, and do nothing. Revisit plans when injuries, depth-chart changes, coaching decisions, transactions, weather, market context, opponent rosters, standings, or schedule conditions materially change. Every plan needs a source/as-of timestamp, evidence status, confidence, risks, and a clear explanation. Incomplete or stale evidence must be disclosed and cannot be presented as a verified plan.

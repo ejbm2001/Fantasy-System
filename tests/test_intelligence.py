@@ -1,6 +1,7 @@
 import unittest
 
 from dna.coaching_change import CoachingChangeAssessment, CoachingSignal, REQUIRED_SIGNAL_CATEGORIES
+from dna.opponent_transaction_intelligence import LeagueTransaction, TeamTransactionLeg, TransactionPlayer, PlayerAvailability
 from dna.intelligence import (
     Alternative,
     Evidence,
@@ -128,6 +129,41 @@ class DecisionReportTests(unittest.TestCase):
         report = build_decision_report(rec)
         self.assertEqual(len(report["disadvantages_and_risks"]), 1)
         self.assertEqual(report["disadvantages_and_risks"][0]["category"], "game_script")
+
+
+    def test_opponent_transaction_assessment_is_embedded(self):
+        transaction = LeagueTransaction(
+            "tx-1", "league-1", "drop", "verified",
+            "2026-12-17T18:00:00Z", "2026-12-17T18:05:00Z", "Yahoo",
+            (TeamTransactionLeg("opponent", "Opponent", (), (TransactionPlayer("p1", "Released RB", "RB"),)),),
+        )
+        availability = PlayerAvailability("p1", "league-1", "available", "2026-12-17T19:00:00Z")
+        rec = Recommendation(
+            player="Example Player", action="Hold", rationale="Test",
+            evidence=complete_evidence(), waiver_candidates_reviewed=True, waiver_activity_reviewed=True,
+            opponent_transactions=(transaction,), opponent_player_availability=(availability,),
+            opponent_transaction_league_id="league-1", opponent_transaction_user_team_id="user",
+            opponent_transactions_as_of="2026-12-17T20:00:00Z",
+        )
+        report = build_decision_report(rec)
+        self.assertEqual(report["decision_status"], "ready_for_human_review")
+        self.assertEqual(report["opponent_transaction_intelligence"]["dropped_player_opportunities"][0]["player_name"], "Released RB")
+
+    def test_incomplete_opponent_transaction_evidence_blocks_decision_readiness(self):
+        transaction = LeagueTransaction(
+            "tx-1", "league-1", "add", "unknown",
+            "2026-12-17T18:00:00Z", "2026-12-17T18:05:00Z", "Provider",
+            (TeamTransactionLeg("opponent", "Opponent", (TransactionPlayer("p1", "Added RB", "RB"),), ()),),
+        )
+        rec = Recommendation(
+            player="Example Player", action="Hold", rationale="Test",
+            evidence=complete_evidence(), waiver_candidates_reviewed=True, waiver_activity_reviewed=True,
+            opponent_transactions=(transaction,), opponent_transaction_league_id="league-1",
+            opponent_transaction_user_team_id="user", opponent_transactions_as_of="2026-12-17T20:00:00Z",
+        )
+        report = build_decision_report(rec)
+        self.assertEqual(report["decision_status"], "incomplete_evidence")
+        self.assertIn("opponent_transactions:incomplete_evidence", report["coverage"]["missing_categories"])
 
 
 if __name__ == "__main__":

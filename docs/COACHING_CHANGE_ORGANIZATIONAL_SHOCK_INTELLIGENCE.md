@@ -33,3 +33,7 @@ This is a pure evidence-reporting module. It does not fetch news, infer locker-r
 - Assumptions and projections do not count as verified directional evidence.
 - The output explicitly prevents a coaching change from being treated as automatically positive or negative.
 - No win-probability adjustment is emitted by this module.
+
+## Decision-report integration
+
+`Recommendation.coaching_change` in `dna/intelligence.py` accepts an optional `CoachingChangeAssessment`. When supplied, the standard decision report embeds the coaching-change assessment and carries its missing required categories into the overall decision coverage gate. An incomplete coaching-change assessment therefore prevents the overall report from reaching `ready_for_human_review`. When no coaching-change event is relevant, the field remains `None` and the existing report path is unchanged. This is a human-review readiness gate only; it does not apply a fantasy projection or win-probability adjustment.

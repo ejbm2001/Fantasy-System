@@ -162,10 +162,10 @@ def build_provider_reliability_report(
             "observations": [asdict(o) for o, _ in rows],
         })
 
-    status = "needs_conflict_resolution" if conflicts else (
+    status = "needs_provider_review" if rejected else ("needs_conflict_resolution" if conflicts else (
         "needs_freshness_review" if stale or future else (
             "needs_corroboration" if uncorroborated else "ready_for_downstream_review"
-        )
+        ))
     )
     return {
         "as_of": as_of,

@@ -9,7 +9,9 @@ for required evidence, waiver-wire review, safety rules, and acceptance criteria
 [the injury, usage, game-script, and divisional intelligence specification](docs/INJURY_USAGE_GAME_SCRIPT_DIVISIONAL_INTELLIGENCE.md),
 [the Player-to-Team Cascade Engine specification](docs/PLAYER_TO_TEAM_CASCADE_ENGINE.md),
 [the Live Football Event Intelligence specification](docs/LIVE_FOOTBALL_EVENT_INTELLIGENCE.md), and
-[the Provider Integration & Source Reliability specification](docs/PROVIDER_INTEGRATION_SOURCE_RELIABILITY.md), and\n[the Prediction Ledger & Calibration specification](docs/PREDICTION_LEDGER_CALIBRATION.md).
+[the Provider Integration & Source Reliability specification](docs/PROVIDER_INTEGRATION_SOURCE_RELIABILITY.md), and
+[the Prediction Ledger & Calibration specification](docs/PREDICTION_LEDGER_CALIBRATION.md), and
+[the Historical Football Data Warehouse specification](docs/HISTORICAL_FOOTBALL_DATA_WAREHOUSE.md).
 
 Run the unit tests with:
 
@@ -25,3 +27,5 @@ and tested before the system can claim current or autonomous monitoring.
 Prediction calibration records are append-only; metrics are computed from verified sourced outcomes. See docs/PREDICTION_LEDGER_CALIBRATION.md.
 
 Calibration integration tests include immutable forecast IDs and decision-report embedding.
+
+The append-only SQLite warehouse persists sourced historical facts and immutable prediction records; live feed adapters remain separate work.

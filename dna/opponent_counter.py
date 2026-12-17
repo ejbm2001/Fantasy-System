@@ -172,7 +172,11 @@ def build_opponent_counter_report(
         chain = {
             "defensive_adjustment": asdict(adjustment),
             "offensive_countermeasures": [asdict(item) for item in linked],
-            "chain_status": (\n                "verified_countermeasure_observed"\n                if any(item.status == "verified" for item in linked)\n                else ("unverified_countermeasure_recorded" if linked else "countermeasure_unknown")\n            ),
+            "chain_status": (
+                "verified_countermeasure_observed"
+                if any(item.status == "verified" for item in linked)
+                else ("unverified_countermeasure_recorded" if linked else "countermeasure_unknown")
+            ),
             "review_questions": [
                 "Did the defensive response persist across a meaningful sample?",
                 "Did the response change player routes, targets, carries, pressure or high-value touches?",

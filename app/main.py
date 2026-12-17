@@ -321,7 +321,16 @@ def import_authenticated_yahoo_leagues(
         session.commit()
     except YahooAPIError as exc:
         session.rollback()
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        message = str(exc)
+        safe_detail = (
+            message
+            if message.startswith((
+                "Yahoo Fantasy Sports API access is not approved",
+                "Yahoo rejected the access token",
+            ))
+            else "Yahoo league discovery or import failed; no unverified data was promoted"
+        )
+        raise HTTPException(status_code=502, detail=safe_detail) from exc
     except (YahooOAuthError, TokenVaultUnavailable, ValueError) as exc:
         session.rollback()
         raise HTTPException(
@@ -457,7 +466,16 @@ def read_yahoo_team_roster(
         raise HTTPException(status_code=422, detail="Yahoo roster data failed validation") from exc
     except YahooAPIError as exc:
         session.rollback()
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        message = str(exc)
+        safe_detail = (
+            message
+            if message.startswith((
+                "Yahoo Fantasy Sports API access is not approved",
+                "Yahoo rejected the access token",
+            ))
+            else "Yahoo roster request failed"
+        )
+        raise HTTPException(status_code=502, detail=safe_detail) from exc
 
     persisted_by_player = {row.canonical_player_id: row for row in persisted}
     response_players = []

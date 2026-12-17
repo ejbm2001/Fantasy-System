@@ -165,7 +165,7 @@ def test_callback_exchanges_code_validates_identity_and_encrypts_tokens(session,
     )
     assert tokens["access_token"] == "access-secret"
     assert tokens["refresh_token"] == "refresh-secret"
-    assert tokens["scopes"] == ["openid", "fspt-r"]
+    assert tokens["scopes"] == ["fspt-r", "openid"]
     stored = session.scalar(select(OAuthStateRow))
     assert stored.consumed_at is not None
     token_row = session.scalar(select(OAuthTokenRow))

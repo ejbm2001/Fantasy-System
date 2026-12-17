@@ -526,7 +526,7 @@ def test_prediction_capture_uses_server_verified_projection_and_is_idempotency_g
     assert response.json()["predicted_value"] == 15.5
     assert response.json()["source"] == "trusted-test-feed"
     assert response.json()["status"] == "captured_pre_kickoff"
-    assert response.json()["kickoff_at"] == (now + timedelta(hours=2)).isoformat()
+    assert datetime.fromisoformat(response.json()["kickoff_at"].replace("Z", "+00:00")) == (now + timedelta(hours=2))
     assert response.json()["lock_at"] == response.json()["kickoff_at"]
 
     caller_timed = {

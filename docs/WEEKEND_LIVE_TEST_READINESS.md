@@ -23,10 +23,20 @@ Prepare the current D.N.A. integration branch for a controlled test window this 
 1. **Yahoo developer entitlement:** The registered Yahoo app must have Fantasy Sports API access approved. OAuth consent alone is insufficient if Yahoo denies the API scope.
 2. **Real Yahoo identity:** A real consent flow must succeed, the OIDC identity must bind to the authenticated D.N.A. tenant, and token refresh must work.
 3. **Verified league truth:** The current Yahoo import path deliberately stores league profiles as partial. No endpoint should bypass that gate. Both user's leagues must be imported separately and independently reconciled for season, scoring categories, roster positions, bench/IR, waivers and playoff configuration before decisions are enabled.
-4. **Live NFL projection and schedule evidence:** An enabled, authorized provider must supply current player projections with exact player identity, week, season type, scoring format, retrieval time and authoritative kickoff timestamp. No source may be represented as live if it is a fixture.
-5. **Real outcomes:** Accuracy claims require independently sourced final results, captured after kickoff. Synthetic fixtures must never be included in real-world accuracy metrics.
+4. **SportsDataIO entitlement and operator activation:** The protected operations API can register the source disabled, enable it only when both the operations key and provider API key are configured, and disable it again. Enabling is an explicit operator action, not proof of NFL entitlement. SportsDataIO's public API documentation states that its free trial is limited to the UEFA Champions League; NFL feeds require an appropriate NFL subscription. See the [NFL API documentation](https://sportsdata.io/developers/api-documentation/nfl).
+5. **Live NFL projection and schedule evidence:** An enabled, authorized provider must supply current player projections with exact player identity, week, season type, scoring format, retrieval time and authoritative kickoff timestamp. The SportsDataIO player-game projection feed exposes GameDate; the ingestion adapter converts its documented Eastern Time value to UTC. Missing GameDate blocks pre-kickoff prediction capture. No source may be represented as live if it is a fixture.
+6. **Real outcomes:** Accuracy claims require independently sourced final results, captured after kickoff. Synthetic fixtures must never be included in real-world accuracy metrics.
 
 If any blocker remains, run only the synthetic/API acceptance track and label it accordingly. Do not claim a real Yahoo league or live NFL prediction test.
+
+## SportsDataIO operator controls
+
+- Register: POST /v1/operations/sportsdataio/source/register (creates a disabled source).
+- Enable: POST /v1/operations/sportsdataio/source/enable (requires DNA_OPERATIONS_KEY and SPORTSDATAIO_API_KEY).
+- Sync: POST /v1/operations/sportsdataio/nfl/sync (requires the operations key, an enabled source, and a valid NFL subscription).
+- Emergency disable: POST /v1/operations/sportsdataio/source/disable.
+- A successful enable response is not proof of data entitlement. The first actual NFL feed request must succeed before source coverage can be considered active.
+
 
 ## Weekend test sequence
 

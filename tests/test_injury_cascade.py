@@ -1,5 +1,6 @@
 import unittest
 
+from dna.intelligence import Recommendation, build_decision_report
 from dna.injury_cascade import build_injury_domino_report
 from dna.player_team_cascade import CascadeAssessment, CascadeLink, CascadeNode
 
@@ -102,6 +103,20 @@ class InjuryCascadeTests(unittest.TestCase):
             [row, promotion()], [], (cascade(),), as_of=AS_OF
         )
         self.assertEqual(report["assessment_status"], "incomplete_evidence")
+
+    def test_decision_report_includes_and_gates_injury_domino_assessment(self):
+        report = build_injury_domino_report(
+            [injury()], [], (), as_of=AS_OF
+        )
+        decision = build_decision_report(Recommendation(
+            player="Backup RB", action="Evaluate waiver add",
+            rationale="Review the injury domino evidence.", evidence=(),
+            injury_domino_assessment=report,
+        ))
+        self.assertEqual(decision["injury_domino_assessment"]["assessment_status"],
+                         "incomplete_evidence")
+        self.assertIn("injury_domino:incomplete_evidence",
+                      decision["coverage"]["missing_categories"])
 
     def test_timezone_is_required(self):
         with self.assertRaises(ValueError):

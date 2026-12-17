@@ -199,7 +199,8 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         "football_context_assessments": context_reports,
         "player_team_cascade_assessments": cascade_reports,
         "football_event_intake": event_report,
-        "provider_reliability": provider_report,\n        "prediction_calibration": calibration_report,
+        "provider_reliability": provider_report,
+        "prediction_calibration": calibration_report,
         "coverage": {
             "required_categories": required,
             "covered_categories": sorted(by_category),

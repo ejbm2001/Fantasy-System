@@ -26,7 +26,10 @@ from .defensive_vulnerability import (
     VulnerabilityObservation, ExploitationEvidence, MatchupCompatibility,
     build_defensive_vulnerability_report,
 )
-from .strategic_roster_decision import (\n    StrategicRosterOpportunity, assess_strategic_roster_opportunity,\n)\nfrom .opponent_transaction_intelligence import (
+from .strategic_roster_decision import (
+    StrategicRosterOpportunity, assess_strategic_roster_opportunity,
+)
+from .opponent_transaction_intelligence import (
     LeagueTransaction, PlayerAvailability, build_opponent_transaction_report,
 )
 
@@ -104,7 +107,8 @@ class Recommendation:
     opponent_transaction_league_id: str | None = None
     opponent_transaction_user_team_id: str | None = None
     opponent_transactions_as_of: str | None = None
-    opponent_transaction_history_complete: bool = False\n    strategic_roster_opportunities: tuple[StrategicRosterOpportunity, ...] = ()
+    opponent_transaction_history_complete: bool = False
+    strategic_roster_opportunities: tuple[StrategicRosterOpportunity, ...] = ()
 
 
 REQUIRED_CATEGORIES = (
@@ -296,7 +300,8 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         "player_opportunity_assessment": opportunity_report,
         "opponent_counter_adjustment_assessment": opponent_counter_report,
         "defensive_vulnerability_assessment": defensive_vulnerability_report,
-        "opponent_transaction_intelligence": opponent_transaction_report,\n        "strategic_roster_management": strategic_roster_reports,
+        "opponent_transaction_intelligence": opponent_transaction_report,
+        "strategic_roster_management": strategic_roster_reports,
         "coverage": {
             "required_categories": required,
             "covered_categories": sorted(by_category),

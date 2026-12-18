@@ -79,7 +79,7 @@ def storyline_fingerprint(item: StorylineEvidence) -> str:
     parts = (
         host, (item.author_name or "").strip().casefold(),
         item.team.strip().casefold(), item.category, item.evidence_type,
-        re.sub(r"\\s+", " ", item.summary).strip().casefold(),
+        re.sub(r"\s+", " ", item.summary).strip().casefold(),
         item.published_at.isoformat(),
     )
     return sha256("|".join(parts).encode("utf-8")).hexdigest()

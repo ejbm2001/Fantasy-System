@@ -51,7 +51,12 @@ def add_gridiron_source(session, *, enabled=True, categories=None):
     session.flush()
 
 
-def projection(*, player_id="nfl:player:123", retrieved_at=NOW):
+def projection(
+    *,
+    player_id="nfl:player:123",
+    retrieved_at=NOW,
+    published_at=None,
+):
     return NormalizedNFLProjection(
         canonical_player_id=player_id,
         provider_record_id="projection:2026REG:16:espn:123",
@@ -60,7 +65,7 @@ def projection(*, player_id="nfl:player:123", retrieved_at=NOW):
         week=16,
         scoring_format="half_ppr",
         projected_points=Decimal("15.25"),
-        published_at=NOW - timedelta(minutes=30),
+        published_at=published_at or retrieved_at - timedelta(minutes=30),
         retrieved_at=retrieved_at,
         kickoff_at=NOW + timedelta(days=3),
         provider_version="gridiron-v1.2",
@@ -119,4 +124,7 @@ def test_gridiron_projection_rejects_stale_retrieval_timestamp(session):
 
 def test_gridiron_projection_rejects_publication_timestamp_after_retrieval():
     with pytest.raises(ValueError, match="published_at"):
-        projection(retrieved_at=NOW - timedelta(hours=1))
+        projection(
+            retrieved_at=NOW - timedelta(hours=1),
+            published_at=NOW,
+        )

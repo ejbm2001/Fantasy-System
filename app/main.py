@@ -53,6 +53,7 @@ from app.services.probability_forecasts import (
 )
 from app.services.recommendation_explanation import build_recommendation_explanation
 from app.services.roster_eligibility import (
+    LEAGUE_PROFILE_MAX_AGE,
     evaluate_lineup_eligibility,
     is_lineup_slot_configured,
     persist_authenticated_yahoo_roster,
@@ -522,18 +523,47 @@ def read_yahoo_team_roster(
             status_code=409,
             detail="A verified Yahoo league profile is required before roster retrieval",
         )
+    profile_now = datetime.now(UTC)
+    profile_retrieved_at = profile.retrieved_at
+    if profile_retrieved_at.tzinfo is None:
+        profile_retrieved_at = profile_retrieved_at.replace(tzinfo=UTC)
+    profile_age = profile_now - profile_retrieved_at
+    if profile_age < timedelta(0) or profile_age > LEAGUE_PROFILE_MAX_AGE:
+        raise HTTPException(
+            status_code=409,
+            detail="Yahoo league profile is stale or future-dated; refresh league settings before roster retrieval",
+        )
     if not profile.provider_team_id:
         raise HTTPException(
             status_code=409,
             detail="Yahoo team ID is missing from the league profile",
         )
 
-    tokens = load_oauth_tokens(
-        session,
-        owner_id=user.user_id,
-        provider="yahoo",
-        provider_user_id=profile.provider_user_id,
-    )
+    provenance = profile.configuration.get("_dna", {})
+    stored_league_key = provenance.get("league_key") if isinstance(provenance, dict) else None
+    stored_team_key = provenance.get("team_key") if isinstance(provenance, dict) else None
+    expected_league_key = f"{game_key}.l.{league_id}"
+    if (
+        stored_league_key != expected_league_key
+        or stored_team_key != f"{expected_league_key}.t.{profile.provider_team_id}"
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Yahoo game, league, or team identity does not match the verified league profile",
+        )
+
+    try:
+        tokens = load_oauth_tokens(
+            session,
+            owner_id=user.user_id,
+            provider="yahoo",
+            provider_user_id=profile.provider_user_id,
+        )
+    except (TokenVaultUnavailable, ValueError) as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Yahoo credentials could not be safely loaded; reconnect the account",
+        ) from exc
     if tokens is None:
         raise HTTPException(status_code=409, detail="Yahoo account is not connected")
     now = datetime.now(UTC)

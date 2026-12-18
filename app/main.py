@@ -378,9 +378,14 @@ def import_authenticated_yahoo_leagues(
         if tokens is None:
             raise HTTPException(status_code=409, detail="Yahoo account is not connected")
         expires_at = tokens.get("expires_at")
-        if expires_at is not None and expires_at.tzinfo is None:
+        if expires_at is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Yahoo access-token expiry is missing; reconnect the account",
+            )
+        if expires_at.tzinfo is None:
             expires_at = expires_at.replace(tzinfo=UTC)
-        if expires_at is not None and expires_at <= datetime.now(UTC):
+        if expires_at <= datetime.now(UTC):
             tokens = refresh_yahoo_access_token(
                 session,
                 owner_id=user.user_id,
@@ -388,6 +393,19 @@ def import_authenticated_yahoo_leagues(
                 settings=settings,
             )
             session.commit()
+            expires_at = tokens.get("expires_at")
+            if expires_at is None:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Yahoo refresh did not return a valid token expiry; reconnect the account",
+                )
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=UTC)
+            if expires_at <= datetime.now(UTC):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Yahoo refresh returned an expired access token; reconnect the account",
+                )
         league_payload = fetch_yahoo_user_leagues(tokens["access_token"], game_key=game_key)
         team_payload = fetch_yahoo_user_teams(tokens["access_token"], game_key=game_key)
         league_refs = extract_yahoo_league_refs(league_payload)
@@ -568,9 +586,14 @@ def read_yahoo_team_roster(
         raise HTTPException(status_code=409, detail="Yahoo account is not connected")
     now = datetime.now(UTC)
     expires_at = tokens.get("expires_at")
-    if expires_at is not None and expires_at.tzinfo is None:
+    if expires_at is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Yahoo access-token expiry is missing; reconnect the account",
+        )
+    if expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=UTC)
-    if expires_at is not None and expires_at <= now:
+    if expires_at <= now:
         try:
             tokens = refresh_yahoo_access_token(
                 session,
@@ -579,12 +602,19 @@ def read_yahoo_team_roster(
                 settings=settings,
             )
             session.commit()
+            expires_at = tokens.get("expires_at")
+            if expires_at is None:
+                raise YahooOAuthError("Yahoo refresh did not return a token expiry")
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=UTC)
+            if expires_at <= datetime.now(UTC):
+                raise YahooOAuthError("Yahoo refresh returned an expired access token")
         except (YahooOAuthError, TokenVaultUnavailable, ValueError) as exc:
             session.rollback()
             raise HTTPException(
                 status_code=409,
                 detail=(
-                    "Yahoo access token expired and could not be refreshed; reconnect the account"
+                    "Yahoo access token expired or could not be refreshed; reconnect the account"
                 ),
             ) from exc
 

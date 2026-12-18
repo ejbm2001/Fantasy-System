@@ -13,7 +13,6 @@ def upgrade():
         "source_registry",
         sa.Column("feed_urls", sa.JSON(), nullable=False, server_default=sa.text("'[]'")),
     )
-    op.alter_column("source_registry", "feed_urls", server_default=None)
 
 
 def downgrade():

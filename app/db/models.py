@@ -104,7 +104,7 @@ class SourceRegistryRow(Base):
     source_type: Mapped[str] = mapped_column(String(40), nullable=False)
     supported_categories: Mapped[list[str]] = mapped_column(JSON, nullable=False)
     authority_notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    feed_urls: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    feed_urls: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
     enabled: Mapped[bool] = mapped_column(default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False

@@ -208,10 +208,11 @@ def fetch_approved_feed(
             declared = response.headers.get("content-length")
             if declared:
                 try:
-                    if int(declared) > max_bytes:
-                        raise FeedFetchRejected("feed response exceeds size limit")
+                    declared_size = int(declared)
                 except ValueError:
                     raise FeedFetchRejected("feed response has invalid content length") from None
+                if declared_size > max_bytes:
+                    raise FeedFetchRejected("feed response exceeds size limit")
             chunks: list[bytes] = []
             total = 0
             for chunk in response.iter_bytes():

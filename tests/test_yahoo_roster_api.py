@@ -494,7 +494,9 @@ def test_authenticated_team_roster_sync_rejects_missing_verified_team_count(
 
     seed_yahoo_profile(database_session)
     profile = database_session.query(LeagueProfileRow).one()
-    profile.configuration.pop("num_teams")
+    updated_configuration = dict(profile.configuration)
+    updated_configuration.pop("num_teams")
+    profile.configuration = updated_configuration
     database_session.commit()
     monkeypatch.setattr(
         main,

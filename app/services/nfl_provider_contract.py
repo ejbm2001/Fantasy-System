@@ -79,7 +79,7 @@ class NormalizedNFLProjection(BaseModel):
         return value
 
     @model_validator(mode="after")
-    def validate_record_scope(self) -> "NormalizedNFLProjection":
+    def validate_record_scope(self) -> NormalizedNFLProjection:
         prefix = f"projection:{self.season}{self.season_type}:{self.week}:"
         if not self.provider_record_id.startswith(prefix):
             raise ValueError("provider_record_id must encode matching season and week")
@@ -137,7 +137,7 @@ class NormalizedNFLGame(BaseModel):
         return value
 
     @model_validator(mode="after")
-    def validate_finality(self) -> "NormalizedNFLGame":
+    def validate_finality(self) -> NormalizedNFLGame:
         if self.home_team == self.away_team:
             raise ValueError("home_team and away_team must differ")
         if self.status == "final" and (

@@ -495,7 +495,6 @@ def read_league_profile(
     provider: str,
     league_id: str,
     season: int = Query(ge=2000, le=2100),
-    week: int = Query(ge=1, le=18),
     user: AuthenticatedUser = Depends(get_authenticated_user),
     session: Session = Depends(get_db_session),
 ) -> LeagueProfileResponse:

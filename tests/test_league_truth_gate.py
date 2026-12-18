@@ -92,21 +92,21 @@ def test_incomplete_roster_is_blocked():
 
 
 @pytest.mark.parametrize(
-    ("category", "age", "reason"),
+    ("category", "age", "reason", "kind"),
     [
-        ("roster", timedelta(minutes=16), "STALE_ROSTER_EVIDENCE"),
-        ("availability", timedelta(minutes=16), "STALE_AVAILABILITY_EVIDENCE"),
-        ("settings", timedelta(hours=25), "STALE_SETTINGS_EVIDENCE"),
-        ("player_news", timedelta(minutes=16), "STALE_PLAYER_NEWS_EVIDENCE"),
-        ("matchup", timedelta(minutes=61), "STALE_MATCHUP_EVIDENCE"),
-        ("opponent_roster", timedelta(minutes=61), "STALE_OPPONENT_ROSTER_EVIDENCE"),
-        ("standings", timedelta(minutes=61), "STALE_STANDINGS_EVIDENCE"),
+        ("roster", timedelta(minutes=16), "STALE_ROSTER_EVIDENCE", DecisionKind.START_SIT),
+        ("availability", timedelta(minutes=16), "STALE_AVAILABILITY_EVIDENCE", DecisionKind.ADD_DROP),
+        ("settings", timedelta(hours=25), "STALE_SETTINGS_EVIDENCE", DecisionKind.START_SIT),
+        ("player_news", timedelta(minutes=16), "STALE_PLAYER_NEWS_EVIDENCE", DecisionKind.START_SIT),
+        ("matchup", timedelta(minutes=61), "STALE_MATCHUP_EVIDENCE", DecisionKind.PLAYOFF),
+        ("opponent_roster", timedelta(minutes=61), "STALE_OPPONENT_ROSTER_EVIDENCE", DecisionKind.PLAYOFF),
+        ("standings", timedelta(minutes=61), "STALE_STANDINGS_EVIDENCE", DecisionKind.PLAYOFF),
     ],
 )
-def test_stale_required_evidence_is_blocked(category, age, reason):
+def test_stale_required_evidence_is_blocked(category, age, reason, kind):
     times = dict(snapshot().evidence_times)
     times[category] = NOW - age
-    result = evaluate_league_truth(snapshot(evidence_times=times), request())
+    result = evaluate_league_truth(snapshot(evidence_times=times), request(kind))
     assert reason in result.reason_codes
 
 

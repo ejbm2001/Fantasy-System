@@ -11,8 +11,8 @@ from typing import Any
 
 
 TARGETS = {
-    "131831": {"league_key": "470.l.131831", "team_id": "8", "team_name": "BRUNO BOYS"},
-    "1308208": {"league_key": "470.l.1308208", "team_id": "2", "team_name": "Orange Crush"},
+    "131831": {"league_key": "470.l.131831", "league_name": "Return of the Masters", "team_id": "8", "team_name": "BRUNO BOYS"},
+    "1308208": {"league_key": "470.l.1308208", "league_name": "House of Pain", "team_id": "2", "team_name": "Orange Crush"},
 }
 
 

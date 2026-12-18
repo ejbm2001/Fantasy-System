@@ -104,8 +104,12 @@ No paid hosting is required for this test. From the repository root:
 5. Save the five successful Flaim responses for each league in a private JSON
    export with these keys: `league_id`, `season`, `retrieved_at`,
    `league_info`, `own_roster`, `all_teams`, `available_players`, and
-   `standings`. Keep the five response objects intact. `retrieved_at` must be
-   the timezone-aware collection timestamp. Normalize each export:
+   `standings`. Each read must retain its `success: true` and `data` wrapper.
+   The export may be compacted to the fields the adapter consumes, but do not omit
+   league/team/player IDs, player names and positions, lineup slots, the complete
+   12-team roster flag, scoring/roster settings, available-player acquisition state,
+   or standings. `retrieved_at` must be the timezone-aware collection timestamp.
+   Normalize each export:
 
    ```bash
    python scripts/normalize_flaim_yahoo_snapshot.py \

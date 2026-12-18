@@ -1,4 +1,4 @@
-"""PostgreSQL-specific acceptance tests for immutable prediction proof tables."""
+"""PostgreSQL-specific acceptance tests for immutable proof and market snapshot tables."""
 
 import os
 from concurrent.futures import ThreadPoolExecutor
@@ -45,6 +45,7 @@ def test_postgres_migrations_install_working_immutability_triggers():
             "yahoo_team_roster_snapshots",
             "yahoo_team_roster_snapshot_players",
             "flaim_yahoo_league_snapshots",
+            "sportsbook_market_snapshots",
         ],
     )
     now = datetime.now(UTC)
@@ -55,6 +56,7 @@ def test_postgres_migrations_install_working_immutability_triggers():
     yahoo_snapshot_id = str(uuid4())
     yahoo_snapshot_player_id = str(uuid4())
     flaim_snapshot_id = str(uuid4())
+    sportsbook_snapshot_id = str(uuid4())
     row_ids = {
         "prediction_records": prediction_id,
         "prediction_outcomes": str(uuid4()),
@@ -67,6 +69,7 @@ def test_postgres_migrations_install_working_immutability_triggers():
         "yahoo_team_roster_snapshots": yahoo_snapshot_id,
         "yahoo_team_roster_snapshot_players": yahoo_snapshot_player_id,
         "flaim_yahoo_league_snapshots": flaim_snapshot_id,
+        "sportsbook_market_snapshots": sportsbook_snapshot_id,
     }
 
     with engine.begin() as connection:
@@ -95,6 +98,7 @@ def test_postgres_migrations_install_working_immutability_triggers():
             "dna_yahoo_team_roster_snapshots_immutable",
             "dna_yahoo_team_roster_snapshot_players_immutable",
             "dna_flaim_yahoo_league_snapshots_immutable",
+            "dna_sportsbook_market_snapshots_immutable",
         }
 
         connection.execute(
@@ -302,6 +306,26 @@ def test_postgres_migrations_install_working_immutability_triggers():
                 retrieved_at=now,
                 snapshot_sha256="a" * 64,
                 snapshot={"league_id": "131831"},
+                created_at=now,
+            )
+        )
+
+        connection.execute(
+            metadata.tables["sportsbook_market_snapshots"].insert().values(
+                id=sportsbook_snapshot_id,
+                game_id=f"postgres-market-game-{sportsbook_snapshot_id}",
+                season=2026,
+                week=16,
+                home_team="BUF",
+                away_team="KC",
+                provider="postgres-test",
+                sportsbook="Synthetic Book",
+                source_record_id=f"postgres-market-record-{sportsbook_snapshot_id}",
+                phase="current",
+                retrieved_at=now,
+                kickoff_at=now + timedelta(hours=3),
+                snapshot_sha256="b" * 64,
+                snapshot={"game_total_points": 48.5, "home_spread": -3.5},
                 created_at=now,
             )
         )

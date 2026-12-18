@@ -11,6 +11,8 @@ Tracked fields include:
 - Over/under handle percentages and over/under ticket percentages as separate fields.
 - Home/away spread handle percentages and home/away spread ticket percentages as separate fields.
 - Reported or estimated dollar handle, with estimated amounts requiring an explicit method.
+- Separate total-market and point-spread-market dollar handle when the source supplies it.
+- Derived side-level dollar estimates (over, under, home spread, away spread) only when both market handle and that side's handle percentage are available. These are explicitly labeled derived estimates, not exact side-level reported dollars.
 - Ticket count, when available.
 
 Missing data stays null. It is never converted to zero. A percentage pair must be supplied together and reconcile to 100% within 1.5 percentage points. Dollar handle is tied to its named provider/sportsbook and must not be summed across books or providers.
@@ -23,7 +25,7 @@ D.N.A. reports raw differences between its independently generated home-margin/g
 
 ## Market interpretation
 
-The evaluator reports line movement from opening to current and closing snapshots, implied team totals, the underdog points, handle-versus-ticket divergence and reverse-line-movement flags. Reverse line movement is only a prompt to investigate. It is not proof of professional or "sharp" money, nor a guarantee of an outcome.
+The evaluator reports line movement from opening to current and closing snapshots, implied team totals, the underdog points, handle-versus-ticket divergence and reverse-line-movement flags. Reverse line movement is checked independently against both ticket majorities and handle majorities for totals and spreads. Handle and ticket signals remain separate. This is only a prompt to investigate; it is not proof of professional or "sharp" money, nor a guarantee of an outcome.
 
 Fresh current lines are required and are limited to six hours old. Every record must be pre-kickoff and timezone-aware. Current lines are averaged across fresh books for a transparent arithmetic consensus; handle/ticket percentages are kept per sportsbook and are never pooled.
 

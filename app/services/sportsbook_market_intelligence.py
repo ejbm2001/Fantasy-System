@@ -55,9 +55,16 @@ class SportsbookMarketObservation(BaseModel):
     away_spread_handle_pct: float | None = Field(default=None, ge=0, le=100)
     home_spread_ticket_pct: float | None = Field(default=None, ge=0, le=100)
     away_spread_ticket_pct: float | None = Field(default=None, ge=0, le=100)
+    # Legacy game-level amount; never assume it belongs to a specific market.
     total_handle_usd: float | None = Field(default=None, ge=0)
     handle_amount_basis: Literal["reported", "estimated"] | None = None
     handle_estimate_method: str | None = Field(default=None, max_length=300)
+    over_under_market_handle_usd: float | None = Field(default=None, ge=0)
+    over_under_handle_basis: Literal["reported", "estimated"] | None = None
+    over_under_handle_estimate_method: str | None = Field(default=None, max_length=300)
+    spread_market_handle_usd: float | None = Field(default=None, ge=0)
+    spread_handle_basis: Literal["reported", "estimated"] | None = None
+    spread_handle_estimate_method: str | None = Field(default=None, max_length=300)
     ticket_count: int | None = Field(default=None, ge=0)
     confidence: float = Field(ge=0, le=1)
 
@@ -90,6 +97,8 @@ class SportsbookMarketObservation(BaseModel):
         "home_spread_ticket_pct",
         "away_spread_ticket_pct",
         "total_handle_usd",
+        "over_under_market_handle_usd",
+        "spread_market_handle_usd",
         "confidence",
     )
     @classmethod
@@ -122,6 +131,20 @@ class SportsbookMarketObservation(BaseModel):
             raise ValueError("estimated dollar handle requires its estimation method")
         if self.handle_amount_basis == "reported" and self.handle_estimate_method:
             raise ValueError("reported dollar handle must not include an estimate method")
+        for amount, basis, method, label in (
+            (self.over_under_market_handle_usd, self.over_under_handle_basis,
+             self.over_under_handle_estimate_method, "over/under"),
+            (self.spread_market_handle_usd, self.spread_handle_basis,
+             self.spread_handle_estimate_method, "spread"),
+        ):
+            if amount is None and (basis is not None or method is not None):
+                raise ValueError(f"{label} handle basis/method requires a market handle amount")
+            if amount is not None and basis is None:
+                raise ValueError(f"{label} market handle amount must be labeled reported or estimated")
+            if basis == "estimated" and not method:
+                raise ValueError(f"estimated {label} market handle requires its estimation method")
+            if basis == "reported" and method:
+                raise ValueError(f"reported {label} market handle must not include an estimate method")
         if self.phase == "current" and (
             self.game_total_points is None or self.home_spread is None
         ):
@@ -151,11 +174,11 @@ def _underdog(home_spread: float) -> tuple[str, float]:
 
 
 def _movement_signals(
-    opening: SportsbookMarketObservation,
+    opening: SportsbookMarketObservation | None,
     current: SportsbookMarketObservation,
 ) -> list[str]:
     signals: list[str] = []
-    if opening.game_total_points is not None and current.game_total_points is not None:
+    if opening is not None and opening.game_total_points is not None and current.game_total_points is not None:
         delta = current.game_total_points - opening.game_total_points
         if delta > 0:
             signals.append("total_moved_toward_over")
@@ -166,7 +189,12 @@ def _movement_signals(
                 signals.append("reverse_line_movement_against_over_ticket_majority")
             elif current.under_ticket_pct > 50 and delta > 0:
                 signals.append("reverse_line_movement_against_under_ticket_majority")
-    if opening.home_spread is not None and current.home_spread is not None:
+        if current.over_handle_pct is not None and current.under_handle_pct is not None:
+            if current.over_handle_pct > 50 and delta < 0:
+                signals.append("reverse_line_movement_against_over_handle_majority")
+            elif current.under_handle_pct > 50 and delta > 0:
+                signals.append("reverse_line_movement_against_under_handle_majority")
+    if opening is not None and opening.home_spread is not None and current.home_spread is not None:
         delta = current.home_spread - opening.home_spread
         if delta > 0:
             signals.append("spread_moved_toward_away_team")
@@ -177,6 +205,11 @@ def _movement_signals(
                 signals.append("reverse_line_movement_against_home_ticket_majority")
             elif current.away_spread_ticket_pct > 50 and delta < 0:
                 signals.append("reverse_line_movement_against_away_ticket_majority")
+        if current.home_spread_handle_pct is not None:
+            if current.home_spread_handle_pct > 50 and delta > 0:
+                signals.append("reverse_line_movement_against_home_handle_majority")
+            elif current.away_spread_handle_pct > 50 and delta < 0:
+                signals.append("reverse_line_movement_against_away_handle_majority")
     if (
         current.over_handle_pct is not None
         and current.over_ticket_pct is not None
@@ -184,12 +217,25 @@ def _movement_signals(
     ):
         signals.append("over_handle_ticket_divergence")
     if (
+        current.under_handle_pct is not None
+        and current.under_ticket_pct is not None
+        and abs(current.under_handle_pct - current.under_ticket_pct) >= DIVERGENCE_THRESHOLD
+    ):
+        signals.append("under_handle_ticket_divergence")
+    if (
         current.home_spread_handle_pct is not None
         and current.home_spread_ticket_pct is not None
         and abs(current.home_spread_handle_pct - current.home_spread_ticket_pct)
         >= DIVERGENCE_THRESHOLD
     ):
         signals.append("home_spread_handle_ticket_divergence")
+    if (
+        current.away_spread_handle_pct is not None
+        and current.away_spread_ticket_pct is not None
+        and abs(current.away_spread_handle_pct - current.away_spread_ticket_pct)
+        >= DIVERGENCE_THRESHOLD
+    ):
+        signals.append("away_spread_handle_ticket_divergence")
     return signals
 
 
@@ -254,7 +300,7 @@ def evaluate_sportsbook_market_intelligence(
     for item in current:
         opening = opening_by_book.get(item.sportsbook.casefold())
         closing = closing_by_book.get(item.sportsbook.casefold())
-        signals = _movement_signals(opening, item) if opening else []
+        signals = _movement_signals(opening, item)
         all_signals.extend(signals)
         book_details.append(
             {
@@ -310,6 +356,23 @@ def evaluate_sportsbook_market_intelligence(
                     "total_handle_usd": item.total_handle_usd,
                     "handle_amount_basis": item.handle_amount_basis,
                     "handle_estimate_method": item.handle_estimate_method,
+                    "over_under_market_handle_usd": item.over_under_market_handle_usd,
+                    "over_under_handle_basis": item.over_under_handle_basis,
+                    "over_under_handle_estimate_method": item.over_under_handle_estimate_method,
+                    "spread_market_handle_usd": item.spread_market_handle_usd,
+                    "spread_handle_basis": item.spread_handle_basis,
+                    "spread_handle_estimate_method": item.spread_handle_estimate_method,
+                    "derived_side_handle_usd": {
+                        "over": round(item.over_under_market_handle_usd * item.over_handle_pct / 100, 2)
+                        if item.over_under_market_handle_usd is not None and item.over_handle_pct is not None else None,
+                        "under": round(item.over_under_market_handle_usd * item.under_handle_pct / 100, 2)
+                        if item.over_under_market_handle_usd is not None and item.under_handle_pct is not None else None,
+                        "home_spread": round(item.spread_market_handle_usd * item.home_spread_handle_pct / 100, 2)
+                        if item.spread_market_handle_usd is not None and item.home_spread_handle_pct is not None else None,
+                        "away_spread": round(item.spread_market_handle_usd * item.away_spread_handle_pct / 100, 2)
+                        if item.spread_market_handle_usd is not None and item.away_spread_handle_pct is not None else None,
+                        "basis": "derived_estimate_from_market_handle_times_reported_or_estimated_handle_percentage",
+                    },
                     "ticket_count": item.ticket_count,
                 },
                 "signals": signals,

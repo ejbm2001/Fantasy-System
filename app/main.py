@@ -495,6 +495,7 @@ def read_league_profile(
     provider: str,
     league_id: str,
     season: int = Query(ge=2000, le=2100),
+    week: int = Query(ge=1, le=18),
     user: AuthenticatedUser = Depends(get_authenticated_user),
     session: Session = Depends(get_db_session),
 ) -> LeagueProfileResponse:
@@ -792,12 +793,13 @@ def sync_yahoo_league_team_rosters(
             provider_user_id=profile.provider_user_id,
             provider_league_id=profile.provider_league_id,
             season=profile.season,
+            week=week,
             league_key=league_key,
             expected_team_count=expected_team_count,
             authenticated_team_id=profile.provider_team_id,
             fetch_team_directory=lambda: fetch_yahoo_league_teams(access_token, league_key),
             fetch_team_roster=lambda team: fetch_yahoo_team_roster(
-                access_token, league_key, team.provider_team_id
+                access_token, league_key, team.provider_team_id, week=week
             ),
             parse_roster_players=lambda payload: parse_yahoo_roster_players(session, payload),
             retrieved_at=datetime.now(UTC),
@@ -834,6 +836,7 @@ def sync_yahoo_league_team_rosters(
         "provider": "yahoo",
         "league_id": profile.provider_league_id,
         "season": profile.season,
+        "week": week,
         "team_count": len(snapshots),
         "retrieved_at": snapshots[0].retrieved_at if snapshots else None,
         "snapshot_state": "provider_response_parsed_unverified",

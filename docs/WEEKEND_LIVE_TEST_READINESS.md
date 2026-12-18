@@ -13,7 +13,7 @@ Prepare the current D.N.A. integration branch for a controlled test window this 
 - Working branch: integration/phase0-intelligence-reconciliation-2026-12-17
 - Keep PR #9 draft and unmerged.
 - Do not deploy or write lineup/transaction changes.
-- Latest exact-head verification: commit `676a06c2c07d9c380531d06a32079469ebd1ccbe`; push run [50223592896](https://github.com/ejbm2001/Fantasy-System/actions/runs/50223592896) and PR run [50223601582](https://github.com/ejbm2001/Fantasy-System/actions/runs/50223601582) both completed successfully on this exact SHA. All four jobs passed in each run: Python 3.11, Python 3.12, dependency audit, and PostgreSQL immutability/backup/restore. Each Python job reported **785 passed, 8 skipped, 5 warnings, and 15 subtests passed**. The same checks passed independently on both push and pull-request workflows. The matchup scenario input now rejects Boolean slot counts before Pydantic integer coercion, as well as blank or duplicate-after-normalization slot names; regression tests cover these cases. The CI workflow starts the FastAPI process and verifies live HTTP `/health` and `/openapi.json` responses on both Python versions. Ruff lint/format passed; dependency audit completed successfully; PostgreSQL 16 migrations, immutable proof triggers, and backup/restore parity passed. This is automated disposable-environment API smoke evidence, not a manual local smoke test or live-provider test.
+- Latest exact-head verification: commit `ab7bcb672cda00eff8560c91dcaef2af014b91ee`; push run [50225795786](https://github.com/ejbm2001/Fantasy-System/actions/runs/50225795786) and PR run [50225801793](https://github.com/ejbm2001/Fantasy-System/actions/runs/50225801793) both completed successfully on this exact SHA. All four jobs passed in each run: Python 3.11, Python 3.12, dependency audit, and PostgreSQL immutability/backup/restore. Each Python job reported **794 passed, 8 skipped, 5 warnings, and 15 subtests passed**. CI starts FastAPI and verifies live HTTP `/health` and `/openapi.json` responses on both Python versions (27 documented paths). Ruff lint/format passed; dependency audit completed successfully; PostgreSQL migrations, immutable proof triggers, and backup/restore parity passed. This is automated disposable-environment API smoke evidence, not a manual local smoke test or live-provider test.
 - Prediction timestamps are required to come from verified projection evidence. Caller-supplied lock_at and kickoff_at fields are rejected. A source record without an aware kickoff_at cannot be captured as a pre-kickoff prediction.
 - Start/sit requires authoritative source kickoff timestamps for both candidates, ignores caller-supplied lock/kickoff times, and derives the conservative paired decision lock from the earlier kickoff. Missing kickoff evidence blocks capture.
 - Projection ingestion rejects timezone-naive kickoff values and rejects conflicting provider kickoff times rather than silently choosing one provider's timestamp.
@@ -31,24 +31,28 @@ Implemented on the development branch:
 - Added `ingest_yahoo_league_team_rosters(...)`, a service-level orchestration function that validates the exact league directory, fetches every team roster, checks each response's returned team key, parses all players before the first database insert, and then writes append-only snapshots. A provider fetch/parse/identity failure before persistence produces no partial snapshot set.
 - Added migration-level SQLite/PostgreSQL mutation guards, migration lifecycle assertions, PostgreSQL immutability coverage, and automated parser/persistence/ingestion regression tests.
 
-**Authenticated route added; CI pending:** `POST /v1/leagues/yahoo/{league_id}/team-rosters/sync` now binds the orchestration service to the authenticated tenant's encrypted Yahoo OAuth token, verified league profile, exact league/team identity, and configured team count. It fetches the team directory and each roster through the fixed read-only Yahoo API client, commits only after the complete service returns, and reports provider-parsed snapshots as unverified. API tests cover successful all-team ingestion, team-key mismatch with rollback, unauthenticated access, and missing verified team count. These changes are not considered verified until both push and PR CI pass on the exact current commit. No claim is made that Yahoo app entitlement permits league-wide team discovery or every opponent roster request. Snapshot state `provider_response_parsed` is deliberately not called complete or lineup-verified.
+**Authenticated route implemented and CI-verified:** `POST /v1/leagues/yahoo/{league_id}/team-rosters/sync` binds the orchestration service to the authenticated tenant's encrypted Yahoo OAuth token, verified league profile, exact league/team identity, and configured team count. It fetches the team directory and every team roster through the fixed read-only Yahoo API client, parses all teams before inserting, commits only after the complete service returns, and reports provider-parsed snapshots as unverified. API tests cover successful all-team ingestion, team-key mismatch with rollback, unauthenticated access, and missing verified team count. Both push and PR CI passed on exact commit `ab7bcb672cda00eff8560c91dcaef2af014b91ee`. This verifies the route against mocked provider responses, not Yahoo entitlement or real provider access. Snapshot state `provider_response_parsed` is deliberately not called complete or lineup-verified.
 
 ### Matchup integration — verified opponent roster gate
 
-The service-level matchup scenario evaluator is not a live matchup service. The current authenticated Yahoo roster route fetches and persists only the authenticated user's own team roster. Its persistence model, `LeagueRosterPlayerRow`, is keyed by owner/provider/league/season/player and does not include a Yahoo team ID or a distinct team-roster snapshot identity. It therefore cannot safely represent multiple teams' copies of a player in the same league, and must not be reused as an opponent-roster store.
+The service-level matchup scenario evaluator is not a live matchup service. The new team-aware sync route and snapshot tables now provide a separate store for all league teams; the older `LeagueRosterPlayerRow` remains the authenticated user's own-team roster store and must not be reused for opponent snapshots.
 
-The existing Yahoo API client can request a roster by a numeric Yahoo team ID, but the current route only supplies the user's own team ID from the verified league profile. No authenticated league-wide team discovery plus opponent roster ingestion/persistence workflow has been verified in this branch. Do not assume that an arbitrary team roster is accessible under the app's current Yahoo entitlement; confirm this only after developer approval and a real authorized API request.
+**Implemented and CI-verified foundation:**
+- Fetch league team metadata using the authenticated tenant's token; validate exact game/league/team keys, configured team count, unique team IDs, and presence of the authenticated user's team.
+- Fetch each team's roster through the fixed read-only Yahoo endpoint; treat provider authorization failures as blockers, not as empty rosters.
+- Persist append-only snapshots keyed by tenant, Yahoo user, league, season, team ID/key, retrieval timestamp and source record identity. The same player can appear in different team snapshots without identity collisions.
+- Resolve player IDs through canonical crosswalks; preserve provider-observed eligibility as unverified.
+- Reject incomplete team directories, mismatched team responses, empty rosters, and player-identity failures before committing any partial snapshot set.
 
-**Required implementation before an authenticated matchup endpoint:**
-- Fetch league team metadata from the authenticated Yahoo league resource; validate that every returned team key belongs to the exact verified game/league key and that the user's own team is present exactly once.
-- Fetch each opponent roster through the fixed Yahoo team-roster endpoint; treat provider authorization failures as blockers, not as empty rosters.
-- Persist immutable or versioned team-roster snapshots keyed by tenant, provider, league, season, Yahoo team ID, retrieval timestamp and source record identity. Do not overload the current own-team roster table.
-- Resolve every player through exact Yahoo player IDs and canonical crosswalks; validate player position and provider-observed eligible positions. Preserve unknown/partial eligibility rather than promoting it.
-- Require complete, fresh, same-league snapshots for both teams, the verified league configuration hash, and authoritative lineup/lock state before assembling active lineups. A roster is not itself a starting lineup.
-- Fail closed on missing teams, partial pagination, stale snapshots, duplicate team/player identities, mismatched league keys, ambiguous matchups, or missing eligibility. Never accept caller-supplied claims of opponent ownership or eligibility as authoritative.
-- Only then connect the stored evidence to the joint-outcome generator and matchup evaluator. Keep its output explicitly uncalibrated until real, pre-kickoff matchup forecasts and independently sourced final outcomes support calibration.
+**Still required before an authenticated matchup endpoint:**
+- Confirm provider access to every league team and roster using a real authorized Yahoo account after developer entitlement is approved. Current CI uses mocked Yahoo responses; entitlement and real provider response shape remain unverified.
+- Verify completeness/freshness and same-league configuration hash across all snapshots; add explicit stale-snapshot and refresh policy.
+- Verify player position and eligible-position evidence to the standard required for lineup decisions; current team snapshots deliberately mark eligibility unverified.
+- Obtain authoritative active lineup, slot assignment, and lock-state evidence. A roster is not a starting lineup.
+- Fail closed on incomplete provider pagination, stale snapshots, duplicate identities, mismatched league keys, ambiguous matchups, or missing eligibility.
+- Connect complete verified evidence to the joint-outcome generator and matchup evaluator. Keep output explicitly uncalibrated until real pre-kickoff forecasts and independently sourced final outcomes support calibration.
 
-Until these requirements are implemented and tested, the authenticated matchup API and live win-probability feature remain blocked. The safe current capability is the offline synthetic evaluator only.
+Until these remaining requirements are implemented and tested, the authenticated matchup API and live win-probability feature remain blocked. The safe current capability is the offline synthetic evaluator plus a CI-tested, mocked-provider team-roster ingestion route.
 
 ## Yahoo API policy boundary
 
@@ -79,12 +83,12 @@ If any blocker remains, run only the synthetic/API acceptance track and label it
 
 ### Gate 0 — exact-head CI
 
-- [x] Confirm exact branch head `676a06c2c07d9c380531d06a32079469ebd1ccbe` on `integration/phase0-intelligence-reconciliation-2026-12-17`.
-- [x] Confirm completed green push and PR workflows on that exact SHA: [push run 50223592896](https://github.com/ejbm2001/Fantasy-System/actions/runs/50223592896) and [PR run 50223601582](https://github.com/ejbm2001/Fantasy-System/actions/runs/50223601582).
+- [x] Confirm exact branch head `ab7bcb672cda00eff8560c91dcaef2af014b91ee` on `integration/phase0-intelligence-reconciliation-2026-12-17`.
+- [x] Confirm completed green push and PR workflows on that exact SHA: [push run 50225795786](https://github.com/ejbm2001/Fantasy-System/actions/runs/50225795786) and [PR run 50225801793](https://github.com/ejbm2001/Fantasy-System/actions/runs/50225801793).
 - [x] Confirm all four jobs pass in both runs: Python 3.11, Python 3.12, dependency audit, PostgreSQL immutability/backup/restore.
 - [x] Confirm CI starts the API with disposable SQLite settings and validates live `/health` and `/openapi.json` responses on both Python versions.
 - [x] Confirm Ruff lint/format and migrations are included in the Python jobs.
-- [x] Review exact-head job logs: each Python version reported 785 passed, 8 skipped, 5 warnings, and 15 subtests passed; migrations, Ruff lint/format, dependency audit, PostgreSQL immutability, and backup/restore checks completed successfully. Skips and warnings are not counted as passes.
+- [x] Review exact-head job logs: each Python version reported 794 passed, 8 skipped, 5 warnings, and 15 subtests passed; migrations, Ruff lint/format, dependency audit, PostgreSQL immutability, and backup/restore checks completed successfully.
 - [x] Verify missing source kickoff, timezone-naive kickoff, caller-supplied future timestamps, post-kickoff capture, and conflicting provider kickoff timestamps are covered by regression tests.
 
 ### Gate 1 — isolated local/API smoke test
@@ -134,7 +138,7 @@ Then execute the tenant/authentication checks below against the disposable datab
 
 - [x] CI launches Uvicorn and uses `scripts/ci_api_smoke.py` to verify HTTP health response fields, healthy process status, OpenAPI 3.x metadata, API title, and required `/` and `/health` paths. This is a disposable CI runtime check, not provider connectivity or the separate manual local smoke sequence.
 
-The following test coverage exists in the repository and was included in the 769-pass Python test runs on both Python versions. This is automated test evidence, not a substitute for manually running the disposable-environment smoke sequence above.
+The following test coverage exists in the repository and was included in the 794-pass Python test runs on both Python versions. This is automated test evidence, not a substitute for manually running the disposable-environment smoke sequence above.
 
 - [x] Process health endpoint returns the expected status and integrity-policy version (tests/test_health.py).
 - [x] Prediction list/detail authentication and tenant scoping; unauthenticated prediction list rejected; prediction capture requires verified league truth (tests/test_league_api.py).
@@ -165,7 +169,7 @@ Still not executed as a manual Gate 1 run: a clean disposable database migration
 
 ### Gate 3 — live Yahoo/NFL test (only if every external prerequisite is satisfied)
 
-- [ ] Implement and test authenticated league team discovery plus tenant-scoped opponent roster snapshots as specified above; verify access against Yahoo only after app entitlement is approved.
+- [x] Implement and CI-test authenticated league team discovery plus tenant-scoped all-team roster snapshots against mocked provider responses; real Yahoo entitlement and provider access remain blocked pending approval.
 - [ ] Verify both sides' complete roster snapshots and starting-lineup/eligibility evidence before exposing any matchup endpoint.
 
 - [ ] Obtain successful Yahoo developer entitlement and real user consent.

@@ -271,3 +271,53 @@ def test_authenticated_import_rejects_future_retrieval_timestamp(session, yahoo_
             retrieved_at=datetime.now(UTC) + timedelta(days=1),
         )
 
+def test_authenticated_import_without_owned_team_remains_partial(session, yahoo_payload):
+    from app.services.yahoo_league_import import import_authenticated_yahoo_league_snapshot
+
+    row = import_authenticated_yahoo_league_snapshot(
+        session,
+        owner_id="dna-user-1",
+        authenticated_owner_id="dna-user-1",
+        provider_user_id="yahoo-user-1",
+        authenticated_provider_user_id="yahoo-user-1",
+        league_ref={
+            "league_key": "470.l.131831",
+            "league_id": "131831",
+            "season": "2026",
+        },
+        provider_team_id=None,
+        payload=yahoo_payload,
+        retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
+    )
+
+    assert row.verification_state == "partial"
+    assert row.provider_team_id is None
+
+
+def test_authenticated_import_rejects_invalid_roster_slot_count(session, yahoo_payload):
+    from copy import deepcopy
+
+    from app.services.yahoo_league_import import import_authenticated_yahoo_league_snapshot
+
+    invalid_payload = deepcopy(yahoo_payload)
+    invalid_payload["fantasy_content"]["league"][1]["settings"]["roster_positions"][
+        "roster_position"
+    ][0]["count"] = "0"
+
+    with pytest.raises(ValueError, match="roster-position configuration"):
+        import_authenticated_yahoo_league_snapshot(
+            session,
+            owner_id="dna-user-1",
+            authenticated_owner_id="dna-user-1",
+            provider_user_id="yahoo-user-1",
+            authenticated_provider_user_id="yahoo-user-1",
+            league_ref={
+                "league_key": "470.l.131831",
+                "league_id": "131831",
+                "season": "2026",
+            },
+            provider_team_id="8",
+            payload=invalid_payload,
+            retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
+        )
+

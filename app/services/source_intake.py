@@ -1,77 +1,276 @@
-"""Policy-gated intake for manually/API supplied public NFL claims.
-
-This module does not fetch URLs or enable crawlers. It only accepts claims
-from a source explicitly enabled in the source registry.
-"""
+"""Read-only RSS/Atom normalization and policy-gated NFL claim intake."""
 from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
+from hashlib import sha256
+from html import unescape
+import re
+from urllib.parse import urljoin, urlsplit
+from xml.etree import ElementTree
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import SourceClaimRow, SourceRegistryRow
-from app.db.storyline_repositories import store_source_claim
+from app.db.storyline_repositories import relate_source_claims, store_source_claim
 
 
 class SourceIntakeRejected(ValueError):
-    """Raised when a claim fails the registered-source intake policy."""
-
     def __init__(self, code: str, message: str) -> None:
         super().__init__(message)
         self.code = code
 
 
-def ingest_registered_claim(
-    session: Session,
+class FeedParseRejected(ValueError):
+    """Unsafe, oversized, or malformed feed payload."""
+
+
+@dataclass(frozen=True)
+class FeedItem:
+    source_key: str
+    publisher_name: str
+    feed_url: str
+    item_id: str
+    title: str
+    article_url: str
+    author_name: str | None
+    summary: str
+    published_at: datetime
+    captured_at: datetime
+    correction_marker: str | None
+    fingerprint: str
+
+
+@dataclass(frozen=True)
+class FeedParseBatch:
+    items: tuple[FeedItem, ...]
+    skipped: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class FeedDeduplication:
+    items: tuple[FeedItem, ...]
+    duplicates: tuple[FeedItem, ...]
+
+
+_CORRECTIONS = (
+    (re.compile(r"\bcorrection\b", re.I), "correction"),
+    (re.compile(r"\bcorrected\b", re.I), "corrected"),
+    (re.compile(r"\bclarification\b", re.I), "clarification"),
+    (re.compile(r"\bretraction\b", re.I), "retraction"),
+    (re.compile(r"\bupdated\b", re.I), "updated"),
+)
+_TAGS = re.compile(r"<[^>]*>")
+_SPACES = re.compile(r"\s+")
+
+
+def _local(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1].lower()
+
+
+def _text(element: ElementTree.Element, names: set[str]) -> str | None:
+    for child in element.iter():
+        if child is not element and _local(child.tag) in names:
+            value = "".join(child.itertext()).strip()
+            if value:
+                return value
+    return None
+
+
+def _atom_link(element: ElementTree.Element) -> str | None:
+    for child in element:
+        if _local(child.tag) == "link":
+            href = child.attrib.get("href")
+            if href and child.attrib.get("rel", "alternate") in {"alternate", ""}:
+                return href.strip()
+    return None
+
+
+def _timestamp(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        result = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        try:
+            result = parsedate_to_datetime(value.strip())
+        except (TypeError, ValueError, OverflowError):
+            return None
+    if result.tzinfo is None or result.utcoffset() is None:
+        return None
+    return result.astimezone(UTC)
+
+
+def _fingerprint(source_key: str, item_id: str, article_url: str) -> str:
+    return sha256("|".join((source_key.lower(), item_id.strip(), article_url.strip())).encode()).hexdigest()
+
+
+def parse_feed_xml(
+    xml_text: str,
     *,
-    category: str,
     source_key: str,
     publisher_name: str,
-    **claim_fields: object,
+    feed_url: str,
+    captured_at: datetime,
+    max_bytes: int = 1_000_000,
+    max_items: int = 200,
+) -> FeedParseBatch:
+    """Parse supplied RSS/Atom bytes. No URL is fetched and no markup is executed."""
+    parsed_url = urlsplit(feed_url)
+    if not source_key.strip() or not publisher_name.strip():
+        raise FeedParseRejected("source key and publisher are required")
+    if parsed_url.scheme not in {"http", "https"} or not parsed_url.hostname:
+        raise FeedParseRejected("feed URL must be absolute HTTP(S)")
+    if captured_at.tzinfo is None or captured_at.utcoffset() is None:
+        raise FeedParseRejected("capture timestamp must be timezone-aware")
+    if not isinstance(xml_text, str) or len(xml_text.encode("utf-8")) > max_bytes:
+        raise FeedParseRejected("feed payload exceeds size limit")
+    if not 1 <= max_items <= 1000:
+        raise FeedParseRejected("max_items must be between 1 and 1000")
+    if re.search(r"<!\s*(DOCTYPE|ENTITY)", xml_text, re.I):
+        raise FeedParseRejected("DTD/entity declarations are not accepted")
+    try:
+        root = ElementTree.fromstring(xml_text)
+    except ElementTree.ParseError as exc:
+        raise FeedParseRejected("feed XML is malformed") from exc
+
+    kind = _local(root.tag)
+    if kind == "rss":
+        entries = [node for node in root.iter() if _local(node.tag) == "item"]
+    elif kind == "feed":
+        entries = [node for node in root if _local(node.tag) == "entry"]
+    else:
+        raise FeedParseRejected("only RSS 2.0 and Atom 1.0 are supported")
+    if len(entries) > max_items:
+        raise FeedParseRejected("feed contains too many entries")
+
+    captured = captured_at.astimezone(UTC)
+    items: list[FeedItem] = []
+    skipped: list[str] = []
+    for index, entry in enumerate(entries):
+        title = _text(entry, {"title"}) or ""
+        raw_link = _atom_link(entry) if kind == "feed" else _text(entry, {"link"})
+        article_url = urljoin(feed_url, raw_link or "")
+        parsed_link = urlsplit(article_url)
+        if parsed_link.scheme not in {"http", "https"} or not parsed_link.hostname:
+            skipped.append(f"entry_{index}:invalid_or_missing_article_url")
+            continue
+        published = _timestamp(_text(entry, {"published", "pubdate", "updated", "date"}))
+        if published is None:
+            skipped.append(f"entry_{index}:missing_or_invalid_publication_time")
+            continue
+        if published > captured:
+            skipped.append(f"entry_{index}:publication_time_after_capture")
+            continue
+        if not title.strip():
+            skipped.append(f"entry_{index}:missing_title")
+            continue
+
+        author = _text(entry, {"creator", "author", "name"})
+        raw_summary = _text(entry, {"description", "summary", "content", "encoded"}) or ""
+        summary = _SPACES.sub(" ", unescape(_TAGS.sub(" ", raw_summary))).strip()[:10000]
+        item_id = (_text(entry, {"guid", "id"}) or article_url).strip()
+        combined = f"{title} {summary}"
+        marker = next((name for pattern, name in _CORRECTIONS if pattern.search(combined)), None)
+        items.append(FeedItem(
+            source_key=source_key.strip().lower(),
+            publisher_name=publisher_name.strip(),
+            feed_url=feed_url.strip(),
+            item_id=item_id,
+            title=title.strip(),
+            article_url=article_url,
+            author_name=author.strip() if author else None,
+            summary=summary,
+            published_at=published,
+            captured_at=captured,
+            correction_marker=marker,
+            fingerprint=_fingerprint(source_key, item_id, article_url),
+        ))
+    return FeedParseBatch(tuple(items), tuple(skipped))
+
+
+def deduplicate_feed_items(items: tuple[FeedItem, ...] | list[FeedItem]) -> FeedDeduplication:
+    """Remove exact same-source repeats; never merge separate publishers."""
+    seen: set[str] = set()
+    unique: list[FeedItem] = []
+    duplicates: list[FeedItem] = []
+    for item in items:
+        (duplicates if item.fingerprint in seen else unique).append(item)
+        seen.add(item.fingerprint)
+    return FeedDeduplication(tuple(unique), tuple(duplicates))
+
+
+def ingest_registered_claim(
+    session: Session, *, category: str, source_key: str, publisher_name: str, **claim_fields: object
 ) -> SourceClaimRow:
-    """Persist a claim only when its source is enabled for the given category.
-
-    The caller is responsible for obtaining the source material lawfully and
-    supplying accurate publication/capture timestamps. This function never
-    makes a network request and never infers source approval.
-    """
-    normalized_category = category.strip().lower()
-    normalized_key = source_key.strip().lower()
-    if not normalized_category or not normalized_key:
-        raise SourceIntakeRejected(
-            "missing_category_or_source", "A source key and intake category are required."
-        )
-
-    source = session.scalar(
-        select(SourceRegistryRow).where(SourceRegistryRow.provider_key == normalized_key)
-    )
+    """Persist only when source registration, enablement, category, and publisher match."""
+    category = category.strip().lower()
+    source_key = source_key.strip().lower()
+    if not category or not source_key:
+        raise SourceIntakeRejected("missing_category_or_source", "Category and source are required.")
+    source = session.scalar(select(SourceRegistryRow).where(SourceRegistryRow.provider_key == source_key))
     if source is None:
         raise SourceIntakeRejected("unknown_source", "The source is not registered.")
     if not source.enabled:
-        raise SourceIntakeRejected(
-            "source_not_approved", "The source is registered but not approved for intake."
-        )
-
+        raise SourceIntakeRejected("source_not_approved", "The source is not approved for intake.")
     supported = {str(value).strip().lower() for value in source.supported_categories}
-    if normalized_category not in supported:
-        raise SourceIntakeRejected(
-            "category_not_approved",
-            f"The source is not approved for the {normalized_category!r} category.",
-        )
+    if category not in supported:
+        raise SourceIntakeRejected("category_not_approved", f"Source is not approved for {category}.")
     if publisher_name.strip().casefold() != source.display_name.strip().casefold():
-        raise SourceIntakeRejected(
-            "publisher_mismatch",
-            "Publisher identity does not match the registered source.",
-        )
-
+        raise SourceIntakeRejected("publisher_mismatch", "Publisher does not match registered identity.")
     metadata = claim_fields.pop("metadata_json", {})
     if not isinstance(metadata, dict):
         raise SourceIntakeRejected("invalid_metadata", "Claim metadata must be an object.")
-    metadata = {**metadata, "intake_category": normalized_category}
-
+    metadata = {**metadata, "intake_category": category}
     return store_source_claim(
-        session,
-        source_key=normalized_key,
-        publisher_name=source.display_name,
-        metadata_json=metadata,
-        **claim_fields,
+        session, source_key=source_key, publisher_name=source.display_name,
+        metadata_json=metadata, **claim_fields
     )
+
+
+def ingest_feed_item_as_claim(
+    session: Session,
+    item: FeedItem,
+    *,
+    category: str,
+    subject_type: str,
+    subject_id: str,
+    claim_type: str,
+    evidence_class: str = "reported_fact",
+    correction_of_claim_id: str | None = None,
+    republished_from_claim_id: str | None = None,
+) -> SourceClaimRow:
+    """Persist a reviewed item; claim classification and relation targets are explicit."""
+    if correction_of_claim_id and not item.correction_marker:
+        raise SourceIntakeRejected("correction_marker_missing", "No correction marker supports this link.")
+    if correction_of_claim_id and republished_from_claim_id:
+        raise SourceIntakeRejected("conflicting_relations", "Cannot be correction and republication.")
+    if correction_of_claim_id:
+        evidence_class = "correction"
+    metadata = {
+        "intake_method": "rss_atom",
+        "feed_url": item.feed_url,
+        "feed_item_id": item.item_id,
+        "feed_item_fingerprint": item.fingerprint,
+        "feed_title": item.title,
+        "feed_summary": item.summary,
+        "correction_marker": item.correction_marker,
+    }
+    claim = ingest_registered_claim(
+        session, category=category, source_key=item.source_key,
+        publisher_name=item.publisher_name, publisher_url=item.article_url,
+        author_name=item.author_name, subject_type=subject_type, subject_id=subject_id,
+        claim_type=claim_type, evidence_class=evidence_class,
+        claim_text=item.title + (f" — {item.summary}" if item.summary else ""),
+        published_at=item.published_at, captured_at=item.captured_at,
+        correction_of_id=correction_of_claim_id, metadata_json=metadata,
+    )
+    if correction_of_claim_id:
+        relate_source_claims(session, claim_id=claim.id,
+            related_claim_id=correction_of_claim_id, relation_type="corrects")
+    if republished_from_claim_id:
+        relate_source_claims(session, claim_id=claim.id,
+            related_claim_id=republished_from_claim_id, relation_type="republishes")
+    return claim

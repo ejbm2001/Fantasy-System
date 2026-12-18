@@ -1,12 +1,20 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
+from xml.sax.saxutils import escape
 
 import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
-from app.db.models import SourceClaimRow, SourceRegistryRow
-from app.services.source_intake import SourceIntakeRejected, ingest_registered_claim
+from app.db.models import SourceClaimRelationRow, SourceClaimRow, SourceRegistryRow
+from app.services.source_intake import (
+    FeedParseRejected,
+    SourceIntakeRejected,
+    deduplicate_feed_items,
+    ingest_feed_item_as_claim,
+    ingest_registered_claim,
+    parse_feed_xml,
+)
 
 
 @pytest.fixture
@@ -14,15 +22,13 @@ def session():
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
     with Session(engine) as db:
-        db.add(
-            SourceRegistryRow(
-                provider_key="approved-outlet",
-                display_name="Approved Outlet",
-                source_type="publisher",
-                supported_categories=["injury", "roster"],
-                enabled=False,
-            )
-        )
+        db.add(SourceRegistryRow(
+            provider_key="approved-outlet",
+            display_name="Approved Outlet",
+            source_type="publisher",
+            supported_categories=["injury", "roster"],
+            enabled=False,
+        ))
         db.commit()
         yield db
         db.rollback()
@@ -42,7 +48,7 @@ def claim_args(**overrides):
         "claim_type": "depth_chart",
         "evidence_class": "reported_fact",
         "claim_text": "The team changed its starting lineup.",
-        "published_at": now - timedelta(minutes=10),
+        "published_at": now,
         "captured_at": now,
     }
     values.update(overrides)
@@ -50,12 +56,31 @@ def claim_args(**overrides):
 
 
 def approve_source(session):
-    source = session.scalar(
-        select(SourceRegistryRow).where(SourceRegistryRow.provider_key == "approved-outlet")
-    )
+    source = session.scalar(select(SourceRegistryRow).where(
+        SourceRegistryRow.provider_key == "approved-outlet"
+    ))
     source.enabled = True
     session.flush()
-    return source
+
+
+def rss(title="Chiefs update", guid="story-1", link="/story/1"):
+    return f"""<?xml version="1.0"?>
+    <rss version="2.0"><channel><title>Approved Outlet</title>
+      <item><title>{escape(title)}</title><link>{escape(link)}</link>
+        <guid>{escape(guid)}</guid><pubDate>Fri, 18 Dec 2026 11:00:00 GMT</pubDate>
+        <author>Reporter</author><description><![CDATA[Team news summary.]]></description>
+      </item>
+    </channel></rss>"""
+
+
+def parse_one(xml=None, source_key="approved-outlet", publisher="Approved Outlet"):
+    return parse_feed_xml(
+        xml or rss(),
+        source_key=source_key,
+        publisher_name=publisher,
+        feed_url="https://example.com/rss.xml",
+        captured_at=datetime(2026, 12, 18, 12, tzinfo=UTC),
+    ).items[0]
 
 
 def test_disabled_source_is_rejected(session):
@@ -103,3 +128,114 @@ def test_metadata_must_be_an_object(session):
     with pytest.raises(SourceIntakeRejected) as error:
         ingest_registered_claim(session, **claim_args(metadata_json=["not", "an", "object"]))
     assert error.value.code == "invalid_metadata"
+
+
+def test_rss_parses_source_author_link_and_times():
+    item = parse_one()
+    assert item.publisher_name == "Approved Outlet"
+    assert item.author_name == "Reporter"
+    assert item.article_url == "https://example.com/story/1"
+    assert item.published_at == datetime(2026, 12, 18, 11, tzinfo=UTC)
+    assert item.summary == "Team news summary."
+
+
+def test_atom_is_supported():
+    xml = """<feed xmlns="http://www.w3.org/2005/Atom">
+      <entry><title>QB update</title><id>tag:example.com,2026:2</id>
+        <link href="https://example.com/qb" rel="alternate"/>
+        <published>2026-12-18T11:00:00Z</published>
+        <author><name>Beat Writer</name></author><summary>QB practice report.</summary>
+      </entry></feed>"""
+    batch = parse_feed_xml(
+        xml, source_key="approved-outlet", publisher_name="Approved Outlet",
+        feed_url="https://example.com/atom.xml",
+        captured_at=datetime(2026, 12, 18, 12, tzinfo=UTC),
+    )
+    assert len(batch.items) == 1
+    assert batch.items[0].author_name == "Beat Writer"
+    assert batch.items[0].item_id == "tag:example.com,2026:2"
+
+
+def test_dtd_and_entity_declarations_are_rejected():
+    with pytest.raises(FeedParseRejected, match="DTD"):
+        parse_feed_xml(
+            '<!DOCTYPE x [<!ENTITY e "x">]><rss><channel/></rss>',
+            source_key="x", publisher_name="X", feed_url="https://example.com/feed",
+            captured_at=datetime.now(UTC),
+        )
+
+
+def test_missing_publication_timestamp_is_reported_not_fabricated():
+    xml = "<rss><channel><item><title>No date</title><link>https://example.com/a</link></item></channel></rss>"
+    batch = parse_feed_xml(
+        xml, source_key="approved-outlet", publisher_name="Approved Outlet",
+        feed_url="https://example.com/rss.xml",
+        captured_at=datetime(2026, 12, 18, 12, tzinfo=UTC),
+    )
+    assert batch.items == ()
+    assert batch.skipped == ("entry_0:missing_or_invalid_publication_time",)
+
+
+def test_exact_duplicates_removed_but_other_publishers_kept():
+    first = parse_one()
+    duplicate = parse_one()
+    other = parse_one(
+        rss("Different publisher copy", "other-guid", "/copy"),
+        source_key="other-outlet", publisher="Other Outlet",
+    )
+    result = deduplicate_feed_items([first, duplicate, other])
+    assert result.items == (first, other)
+    assert result.duplicates == (duplicate,)
+
+
+def test_correction_marker_is_review_cue_and_explicit_target_is_linked(session):
+    approve_source(session)
+    original = ingest_registered_claim(session, **claim_args())
+    correction = parse_one(rss("Correction: lineup report amended", "story-2", "/story/2"))
+    assert correction.correction_marker == "correction"
+    stored = ingest_feed_item_as_claim(
+        session, correction, category="roster", subject_type="team",
+        subject_id="nfl_team:kc", claim_type="depth_chart",
+        correction_of_claim_id=original.id,
+    )
+    assert stored.evidence_class == "correction"
+    assert stored.correction_of_id == original.id
+    relation = session.scalar(select(SourceClaimRelationRow).where(
+        SourceClaimRelationRow.claim_id == stored.id
+    ))
+    assert relation.relation_type == "corrects"
+
+
+def test_correction_marker_never_guesses_target(session):
+    approve_source(session)
+    correction = parse_one(rss("Correction: amended report"))
+    stored = ingest_feed_item_as_claim(
+        session, correction, category="roster", subject_type="team",
+        subject_id="nfl_team:kc", claim_type="depth_chart",
+    )
+    assert stored.evidence_class == "reported_fact"
+    assert stored.correction_of_id is None
+    assert stored.metadata_json["correction_marker"] == "correction"
+
+
+def test_correction_target_requires_marker(session):
+    approve_source(session)
+    original = ingest_registered_claim(session, **claim_args())
+    with pytest.raises(SourceIntakeRejected) as error:
+        ingest_feed_item_as_claim(
+            session, parse_one(), category="roster", subject_type="team",
+            subject_id="nfl_team:kc", claim_type="depth_chart",
+            correction_of_claim_id=original.id,
+        )
+    assert error.value.code == "correction_marker_missing"
+
+
+def test_feed_parser_rejects_future_publication_time():
+    xml = rss().replace("11:00:00 GMT", "13:00:00 GMT")
+    batch = parse_feed_xml(
+        xml, source_key="approved-outlet", publisher_name="Approved Outlet",
+        feed_url="https://example.com/rss.xml",
+        captured_at=datetime(2026, 12, 18, 12, tzinfo=UTC),
+    )
+    assert batch.items == ()
+    assert batch.skipped == ("entry_0:publication_time_after_capture",)

@@ -1,0 +1,26 @@
+# NFL Feed Intake Pipeline — Phase 2B
+
+## Implemented
+
+- Parses caller-supplied RSS 2.0 and Atom 1.0 XML into normalized feed items.
+- Preserves registered source key, publisher, feed URL, original item ID, article URL, author, publication time, capture time, title, summary, and stable fingerprint.
+- Rejects malformed XML, DTD/entity declarations, oversized payloads, unsupported feed types, invalid URLs, and invalid capture timestamps.
+- Bounds feed size and entry count. Entries with missing/invalid publication timestamps or invalid links are reported as skipped; capture time is never substituted for publication time.
+- Deduplicates exact same-source feed entries while preserving first-seen order. Different publishers are never merged merely because content may be syndicated.
+- Flags correction, retraction, clarification, and update wording for review. A correction target is never guessed; a reviewer must explicitly link the target claim.
+- Converts reviewed feed items into the append-only source-claim ledger only when the source is registered, enabled, and approved for the category.
+- Records feed provenance in claim metadata. Explicit correction and republication links are retained as claim relations.
+
+## Boundaries
+
+- This is a parser and intake pipeline, not an autonomous crawler. It makes no network requests, polls no feeds, scrapes no articles, and enables no source.
+- The caller must obtain feed bytes lawfully and provide the actual capture timestamp.
+- Feed summaries are metadata, not independently verified facts.
+- Team/player identity, claim category, and evidence class remain explicit reviewed inputs.
+- Correction wording is a review signal, not proof a prior claim is false.
+- Cross-publisher provenance is retained; independence/corroboration analysis remains separate.
+- Existing claims and forecast outcomes are never modified.
+
+## Verification
+
+Tests cover RSS/Atom parsing, attribution and timestamps, unsafe XML, missing/future timestamps, exact duplicate handling, preservation of separate publisher provenance, source approval, and explicit correction linking. Full CI is the release gate.

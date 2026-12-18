@@ -509,3 +509,103 @@ def test_authenticated_team_roster_sync_rejects_missing_verified_team_count(
     )
     assert response.status_code == 409
     assert database_session.query(LeagueProfileRow).one().configuration.get("num_teams") is None
+
+def test_authenticated_team_roster_sync_rejects_stale_profile_before_token_access(
+    client, database_session, monkeypatch
+):
+    from app import main
+    from app.db.models import LeagueProfileRow
+
+    seed_yahoo_profile(database_session)
+    profile = database_session.query(LeagueProfileRow).one()
+    profile.retrieved_at = datetime.now(UTC) - timedelta(days=365)
+    database_session.commit()
+    monkeypatch.setattr(
+        main,
+        "load_oauth_tokens",
+        lambda *args, **kwargs: pytest.fail("stale profile must fail before token access"),
+    )
+    response = client.post(
+        "/v1/leagues/yahoo/131831/team-rosters/sync?season=2026&game_key=470",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+    assert response.status_code == 409
+    assert "profile is stale" in response.json()["detail"]
+
+
+def test_authenticated_team_roster_sync_refreshes_expired_token_before_provider_calls(
+    client, database_session, monkeypatch
+):
+    from app import main
+    from app.db.models import YahooTeamRosterSnapshotRow
+
+    seed_yahoo_profile(database_session)
+    monkeypatch.setattr(
+        main,
+        "load_oauth_tokens",
+        lambda session, **kwargs: {
+            "access_token": "expired-access",
+            "refresh_token": "refresh-token",
+            "expires_at": datetime.now(UTC) - timedelta(minutes=1),
+        },
+    )
+    refresh_calls = []
+
+    def fake_refresh(session, **kwargs):
+        refresh_calls.append(kwargs)
+        return {
+            "access_token": "fresh-access",
+            "refresh_token": "rotated-refresh-token",
+            "expires_at": datetime.now(UTC) + timedelta(hours=1),
+        }
+
+    monkeypatch.setattr(main, "refresh_yahoo_access_token", fake_refresh)
+    provider_tokens = []
+    monkeypatch.setattr(
+        main,
+        "fetch_yahoo_league_teams",
+        lambda token, league_key: {
+            "teams": {
+                "team": [
+                    {"team_key": "470.l.131831.t.8"},
+                    {"team_key": "470.l.131831.t.9"},
+                ]
+            }
+        },
+    )
+
+    def fake_roster(token, league_key, team_id):
+        provider_tokens.append(token)
+        return _team_roster_payload(team_id)
+
+    monkeypatch.setattr(main, "fetch_yahoo_team_roster", fake_roster)
+    response = client.post(
+        "/v1/leagues/yahoo/131831/team-rosters/sync?season=2026&game_key=470",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+    assert response.status_code == 200, response.text
+    assert len(refresh_calls) == 1
+    assert refresh_calls[0]["owner_id"] == "alice"
+    assert refresh_calls[0]["provider_user_id"] == "yahoo-user-1"
+    assert provider_tokens == ["fresh-access", "fresh-access"]
+    assert database_session.query(YahooTeamRosterSnapshotRow).count() == 2
+
+
+def test_authenticated_team_roster_sync_does_not_expose_another_tenants_profile(
+    client, database_session, monkeypatch
+):
+    from app import main
+    from app.db.models import YahooTeamRosterSnapshotRow
+
+    seed_yahoo_profile(database_session, owner="alice")
+    monkeypatch.setattr(
+        main,
+        "load_oauth_tokens",
+        lambda *args, **kwargs: pytest.fail("foreign tenant must not reach token access"),
+    )
+    response = client.post(
+        "/v1/leagues/yahoo/131831/team-rosters/sync?season=2026&game_key=470",
+        headers={"Authorization": f"Bearer {make_token('bob')}"},
+    )
+    assert response.status_code == 404
+    assert database_session.query(YahooTeamRosterSnapshotRow).count() == 0

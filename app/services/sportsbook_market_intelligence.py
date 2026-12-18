@@ -174,11 +174,11 @@ def _underdog(home_spread: float) -> tuple[str, float]:
 
 
 def _movement_signals(
-    opening: SportsbookMarketObservation,
+    opening: SportsbookMarketObservation | None,
     current: SportsbookMarketObservation,
 ) -> list[str]:
     signals: list[str] = []
-    if opening.game_total_points is not None and current.game_total_points is not None:
+    if opening is not None and opening.game_total_points is not None and current.game_total_points is not None:
         delta = current.game_total_points - opening.game_total_points
         if delta > 0:
             signals.append("total_moved_toward_over")
@@ -194,7 +194,7 @@ def _movement_signals(
                 signals.append("reverse_line_movement_against_over_handle_majority")
             elif current.under_handle_pct > 50 and delta > 0:
                 signals.append("reverse_line_movement_against_under_handle_majority")
-    if opening.home_spread is not None and current.home_spread is not None:
+    if opening is not None and opening.home_spread is not None and current.home_spread is not None:
         delta = current.home_spread - opening.home_spread
         if delta > 0:
             signals.append("spread_moved_toward_away_team")
@@ -300,7 +300,7 @@ def evaluate_sportsbook_market_intelligence(
     for item in current:
         opening = opening_by_book.get(item.sportsbook.casefold())
         closing = closing_by_book.get(item.sportsbook.casefold())
-        signals = _movement_signals(opening, item) if opening else []
+        signals = _movement_signals(opening, item)
         all_signals.extend(signals)
         book_details.append(
             {

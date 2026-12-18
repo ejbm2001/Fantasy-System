@@ -94,3 +94,32 @@ def test_scenario_probabilities_must_sum_to_one():
 def test_matchup_must_be_issued_before_lineup_lock():
     with pytest.raises(ValueError, match="before lineup lock"):
         MatchupScenarioInput.model_validate(payload(issued_at=NOW + timedelta(hours=2)))
+
+
+
+@pytest.mark.parametrize(
+    ("slot_counts", "message"),
+    [
+        ({"QB": True}, "nonnegative integers"),
+        ({"QB": 1, " qb ": 1}, "unique after normalization"),
+        ({" ": 1}, "nonblank and unique"),
+    ],
+)
+def test_slot_configuration_rejects_boolean_or_ambiguous_slot_counts(slot_counts, message):
+    with pytest.raises(ValueError, match=message):
+        MatchupScenarioInput.model_validate(payload(slot_counts=slot_counts))
+
+
+def test_lineup_rejects_duplicate_slot_names_after_normalization():
+    data = payload(user_lineup={"QB": [assignment("u-qb")], " qb ": [assignment("u-qb-2")]})
+    with pytest.raises(ValueError, match="unique after normalization"):
+        MatchupScenarioInput.model_validate(data)
+
+
+def test_player_ids_are_trimmed_before_duplicate_detection():
+    data = payload(
+        user_lineup={"QB": [assignment(" u-qb ")]},
+        opponent_lineup={"QB": [assignment("u-qb")]},
+    )
+    with pytest.raises(ValueError, match="multiple slots or both sides"):
+        MatchupScenarioInput.model_validate(data)

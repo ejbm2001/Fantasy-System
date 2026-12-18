@@ -1,0 +1,91 @@
+# Controlled Read-Only Live Results Test
+
+Last updated: 2026-12-18
+
+## Purpose
+
+This is the next live-data test that does not require Yahoo developer approval, Yahoo OAuth, or a paid NFL feed subscription. It exercises the authenticated D.N.A. staging API against the public nflverse weekly player-results CSV.
+
+The endpoint is:
+
+`GET /v1/results/weekly/preview?season=YYYY&week=N&season_type=REG`
+
+The implementation is deliberately preview-only. A successful response must report:
+
+- `status = preview_only`
+- `source = nflverse:stats_player_week`
+- `scoring_performed = false`
+- `final_confirmation_required_to_score = true`
+- `writes_performed = 0`
+
+The endpoint scopes reconciliation to the authenticated JWT subject. It does not score prediction outcomes or mutate prediction/outcome rows. This tests real external feed retrieval and response parsing; it does **not** prove the requested week is final, prove final-score accuracy, or validate Yahoo league truth.
+
+## Current verified baseline
+
+Repository: https://github.com/ejbm2001/Fantasy-System
+
+Branch: `integration/phase0-intelligence-reconciliation-2026-12-17`
+
+Latest code commit before this runbook: `1c253e88cea7be83b729ffd8d4cc8c1931ea92f1`
+
+- [Push workflow 50287766584](https://github.com/ejbm2001/Fantasy-System/actions/runs/50287766584): all four jobs passed.
+- [Pull-request workflow 50287773620](https://github.com/ejbm2001/Fantasy-System/actions/runs/50287773620): all four jobs passed.
+- Python 3.11: 839 passed, 8 skipped, 5 warnings, 15 subtests passed.
+- Python 3.12: 839 passed, 8 skipped, 5 warnings, 15 subtests passed.
+- API smoke passed on both versions, including valid, missing, and tampered bearer-token checks.
+- PostgreSQL immutability suite: 8 passed; migration and backup/restore verification passed.
+- Dependency audit, Ruff lint, Ruff formatting, and SQLite migration checks passed.
+
+These are CI results on disposable test infrastructure. They are not a live external-feed test.
+
+## Safety boundaries
+
+1. Use a staging deployment and a disposable/staging database only. The helper script refuses non-staging hostnames, except localhost for local API testing.
+2. Use a short-lived staging JWT for one authorized test user. Never paste a JWT into source code, commit it, or print it in logs.
+3. This is a single HTTP GET. Do not invoke any scoring, outcome-write, Yahoo sync, lineup, waiver, or transaction mutation route.
+4. The script fails unless the response explicitly confirms zero writes and no scoring.
+5. Do not use this preview as evidence that a game/week is final. nflverse's current adapter does not establish authoritative finality or correction settlement.
+6. Do not run this against production. Do not merge PR #9 or deploy without separate explicit approval.
+
+## Run the guarded smoke test
+
+The script is `scripts/live_results_preview_smoke.py`. It uses only the Python standard library.
+
+Set these environment variables in a secure staging shell or secret manager; do not commit them:
+
+- `DNA_LIVE_TEST_BASE_URL`: HTTPS staging API URL, e.g. `https://dna-staging.example.com`.
+- `DNA_LIVE_TEST_JWT`: short-lived bearer token for a staging user.
+- `DNA_LIVE_TEST_SEASON`: NFL season year.
+- `DNA_LIVE_TEST_WEEK`: week number.
+- Optional `DNA_LIVE_TEST_SEASON_TYPE`: `REG` (default) or `POST`.
+
+Example after securely injecting the values:
+
+```bash
+python scripts/live_results_preview_smoke.py
+```
+
+Suggested sequence:
+
+1. First test a completed historical release, such as season `2025`, week `18`, season type `REG`. This validates connectivity, CSV schema parsing, requested-week filtering, authentication and preview contract. It is not a prediction-accuracy test.
+2. Then test the current season/week, if the feed release contains that week. Treat partial or zero-row results as a feed-availability observation, never as proof that players scored zero or games are final.
+3. Preserve the script's sanitized JSON output with the test date, deployed commit SHA, staging environment identifier, and API response status. Do not preserve the JWT.
+
+A pass means the staging API successfully fetched and parsed the public feed and returned a tenant-scoped preview while explicitly reporting zero scoring and zero writes. A failure should be classified as authentication, staging/API availability, upstream feed availability, feed schema, or read-only contract failure. Do not bypass a failed gate.
+
+## Next live-test gates after this smoke
+
+- SportsDataIO NFL live feed: requires an appropriate NFL subscription key and the separate operator key. Register the source disabled, enable only in staging, and perform one bounded sync after reviewing data rights and crosswalk coverage. This writes evidence into the staging database; it is not part of the read-only nflverse preview.
+- Yahoo account/league truth: requires Yahoo app credentials and API entitlement for the Fantasy Sports scope. OAuth consent alone is not proof of entitlement. When available, connect one test Yahoo account and import a league read-only; do not connect or mix the user's two production leagues during this stage.
+- Matchup win probability: still blocked from live claims until complete verified user/opponent lineups, a calibrated joint-outcome distribution, authoritative game status, and independently sourced final outcomes are connected end-to-end.
+- Accuracy/calibration: keep synthetic and live-feed preview records out of accuracy metrics. Score only after finality and correction policy are independently established.
+
+## Completion record
+
+- [x] CI acceptance baseline green on push and PR workflows for commit `bdc67703e6be37313b3375f2b8012baa257961a4`.
+- [x] Guarded staging-only read-only live-feed smoke script committed.
+- [ ] Script executed against a real staging deployment.
+- [ ] Real external nflverse response captured and reviewed.
+- [ ] SportsDataIO entitlement/live NFL ingestion verified (separate gate).
+- [ ] Yahoo API entitlement/OAuth/league truth verified (separate gate).
+- [ ] No production readiness or predictive accuracy claim until all relevant gates pass.

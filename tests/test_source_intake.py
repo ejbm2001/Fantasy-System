@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 from xml.sax.saxutils import escape
 
 import pytest
+import httpx
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
@@ -13,6 +14,8 @@ from app.services.source_intake import (
     deduplicate_feed_items,
     ingest_feed_item_as_claim,
     ingest_registered_claim,
+    fetch_approved_feed,
+    FeedFetchRejected,
     parse_feed_xml,
 )
 
@@ -27,6 +30,7 @@ def session():
             display_name="Approved Outlet",
             source_type="publisher",
             supported_categories=["injury", "roster"],
+            feed_urls=["https://example.com/rss.xml"],
             enabled=False,
         ))
         db.commit()
@@ -129,6 +133,55 @@ def test_metadata_must_be_an_object(session):
         ingest_registered_claim(session, **claim_args(metadata_json=["not", "an", "object"]))
     assert error.value.code == "invalid_metadata"
 
+
+def test_approved_feed_fetches_with_bounded_streaming_and_capture_time(session):
+    approve_source(session)
+    transport = httpx.MockTransport(lambda request: httpx.Response(200,
+        headers={"content-type": "application/rss+xml"}, content=rss().encode("utf-8")))
+    with httpx.Client(transport=transport) as client:
+        batch = fetch_approved_feed(session, source_key="approved-outlet",
+            feed_url="https://example.com/rss.xml",
+            captured_at=datetime(2026, 12, 18, 12, tzinfo=UTC),
+            resolver=lambda *a, **k: [(None, None, None, None, ("93.184.216.34", 443))], client=client)
+    assert len(batch.items) == 1
+    assert batch.items[0].captured_at == datetime(2026, 12, 18, 12, tzinfo=UTC)
+
+
+def test_feed_fetch_rejects_unapproved_url(session):
+    approve_source(session)
+    with pytest.raises(FeedFetchRejected, match="not explicitly approved"):
+        fetch_approved_feed(session, source_key="approved-outlet",
+            feed_url="https://attacker.example/rss.xml",
+            resolver=lambda *a, **k: [(None, None, None, None, ("93.184.216.34", 443))])
+
+
+def test_feed_fetch_rejects_private_dns_destination(session):
+    approve_source(session)
+    with pytest.raises(FeedFetchRejected, match="public IP"):
+        fetch_approved_feed(session, source_key="approved-outlet",
+            feed_url="https://example.com/rss.xml",
+            resolver=lambda *a, **k: [(None, None, None, None, ("127.0.0.1", 443))])
+
+
+def test_feed_fetch_rejects_redirect(session):
+    approve_source(session)
+    transport = httpx.MockTransport(lambda request: httpx.Response(302, headers={"location": "https://other.example/feed"}))
+    with httpx.Client(transport=transport) as client:
+        with pytest.raises(FeedFetchRejected, match="HTTP 302"):
+            fetch_approved_feed(session, source_key="approved-outlet",
+                feed_url="https://example.com/rss.xml",
+                resolver=lambda *a, **k: [(None, None, None, None, ("93.184.216.34", 443))], client=client)
+
+
+def test_feed_fetch_rejects_oversized_response(session):
+    approve_source(session)
+    transport = httpx.MockTransport(lambda request: httpx.Response(200,
+        headers={"content-type": "application/rss+xml"}, content=b"x" * 100))
+    with httpx.Client(transport=transport) as client:
+        with pytest.raises(FeedFetchRejected, match="size limit"):
+            fetch_approved_feed(session, source_key="approved-outlet",
+                feed_url="https://example.com/rss.xml", max_bytes=50,
+                resolver=lambda *a, **k: [(None, None, None, None, ("93.184.216.34", 443))], client=client)
 
 def test_rss_parses_source_author_link_and_times():
     item = parse_one()

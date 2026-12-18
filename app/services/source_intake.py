@@ -3,12 +3,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
+import ipaddress
+import socket
 from email.utils import parsedate_to_datetime
 from hashlib import sha256
 from html import unescape
 import re
 from urllib.parse import urljoin, urlsplit
 from xml.etree import ElementTree
+
+import httpx
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -25,6 +29,10 @@ class SourceIntakeRejected(ValueError):
 
 class FeedParseRejected(ValueError):
     """Unsafe, oversized, or malformed feed payload."""
+
+
+class FeedFetchRejected(ValueError):
+    """Feed retrieval failed a source policy or network safety check."""
 
 
 @dataclass(frozen=True)
@@ -106,6 +114,92 @@ def _timestamp(value: str | None) -> datetime | None:
 def _fingerprint(source_key: str, item_id: str, article_url: str) -> str:
     return sha256("|".join((source_key.lower(), item_id.strip(), article_url.strip())).encode()).hexdigest()
 
+
+def _validate_public_feed_destination(feed_url: str, resolver=socket.getaddrinfo) -> None:
+    parsed = urlsplit(feed_url)
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise FeedFetchRejected("approved feeds must use HTTPS")
+    if parsed.username or parsed.password or parsed.fragment:
+        raise FeedFetchRejected("feed URL contains prohibited components")
+    host = parsed.hostname.rstrip(".").lower()
+    try:
+        literal = ipaddress.ip_address(host)
+        addresses = [literal]
+    except ValueError:
+        try:
+            records = resolver(host, parsed.port or 443, type=socket.SOCK_STREAM)
+        except OSError as exc:
+            raise FeedFetchRejected("feed hostname could not be resolved") from exc
+        addresses = []
+        for record in records:
+            try:
+                addresses.append(ipaddress.ip_address(record[4][0]))
+            except (ValueError, IndexError, TypeError):
+                raise FeedFetchRejected("feed hostname returned an invalid address") from None
+    if not addresses or any(not address.is_global for address in addresses):
+        raise FeedFetchRejected("feed destination must resolve only to public IP addresses")
+
+
+def fetch_approved_feed(session: Session, *, source_key: str, feed_url: str,
+                        captured_at: datetime | None = None, max_bytes: int = 1_000_000,
+                        timeout_seconds: float = 10.0, resolver=socket.getaddrinfo,
+                        client: httpx.Client | None = None) -> FeedParseBatch:
+    """Fetch one exact allowlisted HTTPS feed with bounded streaming and no redirects."""
+    source_key = source_key.strip().lower()
+    source = session.scalar(select(SourceRegistryRow).where(SourceRegistryRow.provider_key == source_key))
+    if source is None:
+        raise SourceIntakeRejected("unknown_source", "The source is not registered.")
+    if not source.enabled:
+        raise SourceIntakeRejected("source_not_approved", "The source is not approved for intake.")
+    if feed_url not in (source.feed_urls or []):
+        raise FeedFetchRejected("feed URL is not explicitly approved for this source")
+    if not 1 <= max_bytes <= 5_000_000:
+        raise FeedFetchRejected("max_bytes must be between 1 and 5000000")
+    if not 1 <= timeout_seconds <= 30:
+        raise FeedFetchRejected("timeout_seconds must be between 1 and 30")
+    _validate_public_feed_destination(feed_url, resolver=resolver)
+    owns_client = client is None
+    http = client or httpx.Client(timeout=httpx.Timeout(timeout_seconds), follow_redirects=False,
+                                 headers={"User-Agent": "DNA-FeedIntake/1.0"})
+    try:
+        with http.stream("GET", feed_url, headers={"Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml"}) as response:
+            if response.status_code != 200:
+                raise FeedFetchRejected(f"feed server returned HTTP {response.status_code}")
+            if response.headers.get("content-encoding", "identity").lower() not in {"identity"}:
+                raise FeedFetchRejected("compressed feed responses are not accepted")
+            content_type = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+            if content_type and content_type not in {"application/rss+xml", "application/atom+xml", "application/xml", "text/xml", "application/rdf+xml"}:
+                raise FeedFetchRejected("feed response has an unsupported content type")
+            declared = response.headers.get("content-length")
+            if declared:
+                try:
+                    if int(declared) > max_bytes:
+                        raise FeedFetchRejected("feed response exceeds size limit")
+                except ValueError:
+                    raise FeedFetchRejected("feed response has invalid content length") from None
+            chunks: list[bytes] = []
+            total = 0
+            for chunk in response.iter_bytes():
+                total += len(chunk)
+                if total > max_bytes:
+                    raise FeedFetchRejected("feed response exceeds size limit")
+                chunks.append(chunk)
+            try:
+                payload = b"".join(chunks).decode("utf-8-sig")
+            except UnicodeDecodeError as exc:
+                raise FeedFetchRejected("feed response is not valid UTF-8") from exc
+    except httpx.TimeoutException as exc:
+        raise FeedFetchRejected("feed request timed out") from exc
+    except httpx.HTTPError as exc:
+        raise FeedFetchRejected("feed request failed") from exc
+    finally:
+        if owns_client:
+            http.close()
+    captured = captured_at or datetime.now(UTC)
+    if captured.tzinfo is None or captured.utcoffset() is None:
+        raise FeedFetchRejected("capture timestamp must be timezone-aware")
+    return parse_feed_xml(payload, source_key=source.provider_key, publisher_name=source.display_name,
+                          feed_url=feed_url, captured_at=captured, max_bytes=max_bytes)
 
 def parse_feed_xml(
     xml_text: str,

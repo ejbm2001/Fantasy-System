@@ -33,7 +33,7 @@ class JointMatchupScenario(BaseModel):
 
     label: str = Field(min_length=1, max_length=120)
     probability: float = Field(gt=0, le=1)
-    player_points: dict[str, float] = Field(min_length=2)
+    player_points: dict[str, float] = Field(min_length=1)
 
     @field_validator("probability")
     @classmethod

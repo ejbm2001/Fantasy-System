@@ -96,7 +96,7 @@ def test_import_rejects_token_owned_by_another_tenant(api_client, session, monke
     response = api_client.post("/v1/yahoo/leagues/import")
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "Yahoo account is not connected"
+    assert response.json()["detail"] == "A verified Yahoo league profile is required before roster retrieval"
     assert session.scalars(select(LeagueProfileRow)).all() == []
 
 

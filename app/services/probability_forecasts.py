@@ -149,7 +149,7 @@ def probability_calibration_report(
     *,
     owner_id: str,
     as_of: datetime | None = None,
-    event_type: str | None = None,
+    event_type: str,
     league_id: str | None = None,
     season: int | None = None,
     week: int | None = None,
@@ -158,6 +158,8 @@ def probability_calibration_report(
     """Return owner-isolated Brier/log-loss diagnostics; unresolved forecasts stay visible."""
     if not owner_id:
         raise ValueError("owner_id is required")
+    if event_type not in EVENT_TYPES:
+        raise ValueError("a supported event_type is required; event classes are never pooled")
     report_time = as_of or datetime.now(UTC)
     _aware(report_time, "as_of")
     statement = (

@@ -102,7 +102,7 @@ def seed_yahoo_profile(session: Session, owner: str = "alice") -> None:
                 "team_key": "470.l.131831.t.8",
             },
         },
-        retrieved_at=NOW,
+        retrieved_at=datetime.now(UTC),
     )
     session.commit()
 

@@ -134,7 +134,8 @@ def test_synthetic_flow_from_verified_roster_to_start_sit_and_matchup(session):
     start_sit = compare_start_sit(comparison, now=NOW)
     assert start_sit["preferred_player_id"] == "alice-rb-1"
     assert start_sit["probability_recommended_candidate_outscores_alternative"] is not None
-    assert start_sit["is_calibrated"] is False
+    assert start_sit["is_team_win_probability"] is False
+    assert start_sit["probability_basis"] == "normal_approximation_uncalibrated"
 
     matchup = {
         "league_id": "league-2026",

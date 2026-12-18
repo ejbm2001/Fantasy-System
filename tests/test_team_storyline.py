@@ -1,5 +1,6 @@
 import unittest
 
+from dna.intelligence import Recommendation, build_decision_report
 from dna.team_storyline import (
     TEAM_STORYLINE_CATEGORIES,
     TeamStorylineAssessment,
@@ -161,6 +162,22 @@ class TeamStorylineTests(unittest.TestCase):
                 expected_season=2026,
                 preseason_cutoff=CUTOFF,
             )
+
+    def test_incomplete_storyline_assessment_blocks_integrated_decision_readiness(self):
+        incomplete = assessment(signals=complete_signals()[:1])
+        report = build_decision_report(Recommendation(
+            player="Example Player",
+            action="Start",
+            rationale="Test integration",
+            evidence=(),
+            team_storyline_assessments=(incomplete,),
+        ))
+        self.assertEqual(report["decision_status"], "incomplete_evidence")
+        self.assertIn(
+            "team_storyline:KC:coaching_and_scheme_continuity",
+            report["coverage"]["missing_categories"],
+        )
+        self.assertEqual(len(report["team_storyline_assessments"]), 1)
 
 
 if __name__ == "__main__":

@@ -1,8 +1,8 @@
-"""Authoritative nflverse player-directory ingestion.
+"""Authoritative NFL identity catalogs using exact provider IDs only.
 
-Canonical identity is the exact GSIS identifier. Names are display metadata only;
-they are never used to join provider identities. Optional provider IDs are mapped
-only when supplied in the same authoritative directory record.
+The nflverse player directory supplies GSIS canonical identities. DynastyProcess'
+ffverse ID bridge supplies fantasy-platform and SportRadar identifiers keyed by
+GSIS. Names are metadata and are never used to join identities.
 """
 from __future__ import annotations
 
@@ -21,29 +21,54 @@ from app.services.player_identity import register_player_crosswalk
 NFLVERSE_PLAYERS_URL = (
     "https://github.com/nflverse/nflverse-data/releases/download/players/players.csv"
 )
-_REQUIRED_COLUMNS = {"gsis_id", "display_name", "position"}
-_OPTIONAL_PROVIDER_IDS = {
+FFVERSE_PLAYER_IDS_URL = (
+    "https://raw.githubusercontent.com/dynastyprocess/data/master/files/db_playerids.csv"
+)
+_REQUIRED_PLAYER_COLUMNS = {"gsis_id", "display_name", "position"}
+_FFVERSE_PROVIDER_COLUMNS = {
+    "sportradar": "sportradar_id",
     "yahoo": "yahoo_id",
     "espn": "espn_id",
     "sleeper": "sleeper_id",
+    "fantasy_data": "fantasy_data_id",
+    "pff": "pff_id",
+    "pfr": "pfr_id",
+    "mfl": "mfl_id",
 }
 
 
 class PlayerDirectoryError(RuntimeError):
-    """The authoritative player directory is unavailable or unsafe to import."""
+    """An authoritative player identity feed is unavailable or unsafe to import."""
+
+
+def _is_missing(value: Any) -> bool:
+    return value is None or str(value).strip().upper() in {"", "NA", "N/A", "NULL"}
+
+
+def _fetch_csv(url: str, *, client: Any | None = None) -> str:
+    owns_client = client is None
+    http = client or httpx.Client(follow_redirects=True, timeout=30.0)
+    try:
+        response = http.get(url, timeout=30.0)
+        response.raise_for_status()
+        return response.text
+    except httpx.HTTPError as exc:
+        raise PlayerDirectoryError("authoritative player identity feed request failed") from exc
+    finally:
+        if owns_client:
+            http.close()
 
 
 def parse_nflverse_player_directory(
     csv_text: str, *, retrieved_at: datetime | None = None
 ) -> list[dict[str, str]]:
-    """Parse directory rows, requiring GSIS IDs and rejecting duplicate identities."""
+    """Parse GSIS-keyed player metadata; ignore records without a GSIS identity."""
     timestamp = retrieved_at or datetime.now(UTC)
     if timestamp.tzinfo is None or timestamp.utcoffset() is None:
         raise ValueError("retrieved_at must include a timezone")
     try:
         reader = csv.DictReader(io.StringIO(csv_text))
-        columns = set(reader.fieldnames or [])
-        missing = _REQUIRED_COLUMNS - columns
+        missing = _REQUIRED_PLAYER_COLUMNS - set(reader.fieldnames or [])
         if missing:
             raise PlayerDirectoryError(
                 "nflverse player directory missing required columns: "
@@ -53,49 +78,59 @@ def parse_nflverse_player_directory(
         seen: set[str] = set()
         for raw in reader:
             gsis_id = (raw.get("gsis_id") or "").strip()
+            if _is_missing(gsis_id):
+                continue
             name = (raw.get("display_name") or "").strip()
             position = (raw.get("position") or "").strip().upper()
-            if not gsis_id:
-                continue
             if not name or not position:
-                raise PlayerDirectoryError("directory row has an incomplete identified player")
+                raise PlayerDirectoryError("identified directory player lacks name or position")
             if gsis_id in seen:
-                raise PlayerDirectoryError("directory contains duplicate GSIS player IDs")
+                raise PlayerDirectoryError("nflverse directory contains duplicate GSIS IDs")
             seen.add(gsis_id)
-            record = {
+            records.append({
                 "gsis_id": gsis_id,
                 "full_name": name,
                 "position": position,
-                "team": (raw.get("team") or "").strip().upper(),
-                "status": (raw.get("status") or "").strip().lower(),
-            }
-            for provider, column in _OPTIONAL_PROVIDER_IDS.items():
-                provider_id = (raw.get(column) or "").strip()
-                if provider_id:
-                    record[f"{provider}_id"] = provider_id
-            records.append(record)
+                "team": (raw.get("latest_team") or raw.get("team") or "").strip().upper(),
+                "status": (raw.get("status") or "unknown").strip().lower(),
+            })
         return records
     except (csv.Error, UnicodeError) as exc:
         raise PlayerDirectoryError("nflverse player directory CSV is malformed") from exc
 
 
-def fetch_nflverse_player_directory(
-    *, client: Any | None = None, retrieved_at: datetime | None = None
-) -> list[dict[str, str]]:
-    """Fetch and parse the public directory; this operation performs no DB writes."""
-    owns_client = client is None
-    http = client or httpx.Client(follow_redirects=True, timeout=30.0)
+def parse_ffverse_player_id_bridge(csv_text: str) -> list[dict[str, str]]:
+    """Parse fantasy IDs keyed by GSIS; duplicate GSIS rows are allowed aliases."""
     try:
-        response = http.get(NFLVERSE_PLAYERS_URL, timeout=30.0)
-        response.raise_for_status()
-        return parse_nflverse_player_directory(
-            response.text, retrieved_at=retrieved_at
-        )
-    except httpx.HTTPError as exc:
-        raise PlayerDirectoryError("nflverse player directory request failed") from exc
-    finally:
-        if owns_client:
-            http.close()
+        reader = csv.DictReader(io.StringIO(csv_text))
+        required = {"gsis_id", *_FFVERSE_PROVIDER_COLUMNS.values()}
+        missing = required - set(reader.fieldnames or [])
+        if missing:
+            raise PlayerDirectoryError(
+                "ffverse player ID bridge missing columns: " + ", ".join(sorted(missing))
+            )
+        records = []
+        for raw in reader:
+            gsis_id = (raw.get("gsis_id") or "").strip()
+            if _is_missing(gsis_id):
+                continue
+            record = {"gsis_id": gsis_id}
+            for provider, column in _FFVERSE_PROVIDER_COLUMNS.items():
+                value = (raw.get(column) or "").strip()
+                if not _is_missing(value):
+                    record[f"{provider}_id"] = value
+            records.append(record)
+        return records
+    except (csv.Error, UnicodeError) as exc:
+        raise PlayerDirectoryError("ffverse player ID bridge CSV is malformed") from exc
+
+
+def fetch_nflverse_player_directory(*, client: Any | None = None) -> list[dict[str, str]]:
+    return parse_nflverse_player_directory(_fetch_csv(NFLVERSE_PLAYERS_URL, client=client))
+
+
+def fetch_ffverse_player_id_bridge(*, client: Any | None = None) -> list[dict[str, str]]:
+    return parse_ffverse_player_id_bridge(_fetch_csv(FFVERSE_PLAYER_IDS_URL, client=client))
 
 
 def import_nflverse_player_directory(
@@ -104,11 +139,7 @@ def import_nflverse_player_directory(
     *,
     retrieved_at: datetime,
 ) -> dict[str, int]:
-    """Import exact GSIS identities and directory-supplied provider IDs atomically.
-
-    Existing identity conflicts are rejected. Team/status metadata may refresh from
-    this source, but canonical IDs and existing provider crosswalks are never remapped.
-    """
+    """Import exact GSIS canonical identities; reject all conflicting metadata."""
     if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
         raise ValueError("retrieved_at must include a timezone")
     counts = {"players_created": 0, "players_updated": 0, "crosswalks_created": 0}
@@ -151,10 +182,45 @@ def import_nflverse_player_directory(
                 player.retrieved_at = retrieved_at
                 counts["players_updated"] += 1
 
-            for provider, field in (("nflverse", "gsis_id"), *_OPTIONAL_PROVIDER_IDS.items()):
-                provider_id = str(record.get(field) or "").strip()
+            existing = session.scalar(
+                select(PlayerCrosswalkRow).where(
+                    PlayerCrosswalkRow.provider == "nflverse",
+                    PlayerCrosswalkRow.provider_player_id == gsis_id,
+                )
+            )
+            if existing is None:
+                register_player_crosswalk(
+                    session, provider="nflverse", provider_player_id=gsis_id,
+                    canonical_player_id=canonical_id,
+                )
+                counts["crosswalks_created"] += 1
+            elif existing.canonical_player_id != canonical_id:
+                raise ValueError("nflverse GSIS ID is already mapped to another player")
+    return counts
+
+
+def import_ffverse_player_id_bridge(
+    session: Session, records: Iterable[dict[str, str]]
+) -> dict[str, int]:
+    """Register only exact GSIS-to-provider ID pairs from the published ID bridge."""
+    counts = {"crosswalks_created": 0, "unmatched_gsis_rows": 0, "provider_ids_seen": 0}
+    seen_pairs: set[tuple[str, str, str]] = set()
+    with session.begin_nested():
+        for record in records:
+            gsis_id = str(record.get("gsis_id", "")).strip()
+            canonical_id = f"gsis:{gsis_id}"
+            if not gsis_id or session.get(NFLPlayerRow, canonical_id) is None:
+                counts["unmatched_gsis_rows"] += 1
+                continue
+            for provider in _FFVERSE_PROVIDER_COLUMNS:
+                provider_id = str(record.get(f"{provider}_id") or "").strip()
                 if not provider_id:
                     continue
+                counts["provider_ids_seen"] += 1
+                pair = (provider, provider_id, canonical_id)
+                if pair in seen_pairs:
+                    continue
+                seen_pairs.add(pair)
                 existing = session.scalar(
                     select(PlayerCrosswalkRow).where(
                         PlayerCrosswalkRow.provider == provider,
@@ -164,13 +230,11 @@ def import_nflverse_player_directory(
                 if existing is not None:
                     if existing.canonical_player_id != canonical_id:
                         raise ValueError(
-                            f"{provider} player ID is already mapped to another canonical player"
+                            f"{provider} ID maps to conflicting GSIS identities"
                         )
                     continue
                 register_player_crosswalk(
-                    session,
-                    provider=provider,
-                    provider_player_id=provider_id,
+                    session, provider=provider, provider_player_id=provider_id,
                     canonical_player_id=canonical_id,
                 )
                 counts["crosswalks_created"] += 1

@@ -1,4 +1,5 @@
 name: Read-only live nflverse smoke
+# Re-run historical and current-season read-only feed checks on the latest integration head.
 
 on:
   push:

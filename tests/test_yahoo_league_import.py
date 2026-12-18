@@ -131,9 +131,22 @@ def test_import_marks_incomplete_league_truth_as_partial(session):
 
 
 
-def test_authenticated_import_with_missing_required_settings_stays_partial(session, yahoo_payload):
+def test_authenticated_import_with_missing_required_settings_stays_partial(session):
     from app.services.yahoo_league_import import import_authenticated_yahoo_league_snapshot
 
+    incomplete_payload = {
+        "fantasy_content": {
+            "league": [
+                {
+                    "league_key": "470.l.131831",
+                    "league_id": "131831",
+                    "name": "Return of the Masters",
+                    "season": "2026",
+                },
+                {"settings": {"num_teams": "12"}},
+            ]
+        }
+    }
     row = import_authenticated_yahoo_league_snapshot(
         session,
         owner_id="dna-user-1",
@@ -146,7 +159,7 @@ def test_authenticated_import_with_missing_required_settings_stays_partial(sessi
             "season": "2026",
         },
         provider_team_id="8",
-        payload=yahoo_payload,
+        payload=incomplete_payload,
         retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
     )
 

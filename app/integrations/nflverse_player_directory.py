@@ -81,13 +81,23 @@ def parse_nflverse_player_directory(
             gsis_id = (raw.get("gsis_id") or "").strip()
             if _is_missing(gsis_id):
                 continue
-            name = (raw.get("display_name") or "").strip()
-            position = (raw.get("position") or "").strip().upper()
-            if not name or not position:
-                raise PlayerDirectoryError("identified directory player lacks name or position")
             if gsis_id in seen:
                 raise PlayerDirectoryError("nflverse directory contains duplicate GSIS IDs")
             seen.add(gsis_id)
+            name = (raw.get("display_name") or "").strip()
+            if not name:
+                name = " ".join(
+                    part for part in (
+                        (raw.get("first_name") or "").strip(),
+                        (raw.get("last_name") or "").strip(),
+                    ) if part
+                )
+            position = (raw.get("position") or "").strip().upper()
+            # The upstream historical directory includes GSIS-linked rows for
+            # non-player/placeholder records with no usable position. Preserve
+            # strict player identity requirements without failing the full sync.
+            if not name or not position:
+                continue
             records.append(
                 {
                     "gsis_id": gsis_id,

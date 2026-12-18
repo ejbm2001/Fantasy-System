@@ -92,6 +92,7 @@ def test_fetch_yahoo_team_roster_uses_fixed_host_and_team_key():
         "opaque-token",
         "470.l.131831",
         "8",
+        week=17,
         transport=httpx.MockTransport(handler),
     )
 
@@ -99,7 +100,7 @@ def test_fetch_yahoo_team_roster_uses_fixed_host_and_team_key():
     assert requests[0].url.host == "fantasysports.yahooapis.com"
     assert requests[0].method == "GET"
     assert requests[0].headers["Authorization"] == "Bearer opaque-token"
-    assert requests[0].url.path.endswith("/team/470.l.131831.t.8/roster/players")
+    assert requests[0].url.path.endswith("/team/470.l.131831.t.8/roster;week=17/players")
 
 
 @pytest.mark.parametrize("team_id", ["", "8.t.9", "team-8", "../8"])

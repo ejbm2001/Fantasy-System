@@ -385,7 +385,12 @@ def ingest_nfl_claim(
         same_payload = (
             row.value == record.value
             and row.state == record.state.value
-            and timestamp.astimezone(UTC) == record.retrieved_at.astimezone(UTC)
+            # Projection records may be fetched repeatedly after publication.
+            # Retrieval time is observation metadata, not provider payload identity.
+            and (
+                record.category == EvidenceCategory.PROJECTION
+                or timestamp.astimezone(UTC) == record.retrieved_at.astimezone(UTC)
+            )
             and row.source_url == record.source_url
             and row.payload_sha256 == record.payload_sha256
         )

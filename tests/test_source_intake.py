@@ -7,7 +7,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
-from app.db.models import SourceClaimRelationRow, SourceClaimRow, SourceRegistryRow
+from app.db.models import FeedFetchAuditRow, SourceClaimRelationRow, SourceClaimRow, SourceRegistryRow
 from app.services.source_intake import (
     FeedParseRejected,
     SourceIntakeRejected,
@@ -145,6 +145,10 @@ def test_approved_feed_fetches_with_bounded_streaming_and_capture_time(session):
             resolver=lambda *a, **k: [(None, None, None, None, ("93.184.216.34", 443))], client=client)
     assert len(batch.items) == 1
     assert batch.items[0].captured_at == datetime(2026, 12, 18, 12, tzinfo=UTC)
+    audit = session.scalar(select(FeedFetchAuditRow))
+    assert audit.status == "succeeded"
+    assert audit.item_count == 1
+    assert audit.payload_sha256
 
 
 def test_feed_fetch_rejects_unapproved_url(session):
@@ -171,6 +175,21 @@ def test_feed_fetch_rejects_redirect(session):
             fetch_approved_feed(session, source_key="approved-outlet",
                 feed_url="https://example.com/rss.xml",
                 resolver=lambda *a, **k: [(None, None, None, None, ("93.184.216.34", 443))], client=client)
+
+
+def test_failed_feed_fetch_is_recorded_in_append_only_audit(session):
+    approve_source(session)
+    transport = httpx.MockTransport(lambda request: httpx.Response(503))
+    with httpx.Client(transport=transport, follow_redirects=True) as client:
+        with pytest.raises(FeedFetchRejected, match="HTTP 503"):
+            fetch_approved_feed(session, source_key="approved-outlet",
+                feed_url="https://example.com/rss.xml",
+                resolver=lambda *a, **k: [(None, None, None, None, ("93.184.216.34", 443))],
+                client=client)
+    audit = session.scalar(select(FeedFetchAuditRow))
+    assert audit.status == "failed"
+    assert audit.http_status == 503
+    assert audit.error_code == "feed_fetch_rejected"
 
 
 def test_feed_fetch_rejects_oversized_response(session):

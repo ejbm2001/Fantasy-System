@@ -71,6 +71,30 @@ class ConflictRow(Base):
     resolution_note: Mapped[str | None] = mapped_column(Text)
 
 
+class FeedFetchAuditRow(Base):
+    """Append-only audit of each approved feed retrieval attempt."""
+
+    __tablename__ = "feed_fetch_audits"
+    __table_args__ = (
+        Index("ix_feed_fetch_source_time", "source_key", "started_at"),
+        Index("ix_feed_fetch_status_time", "status", "started_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    source_key: Mapped[str] = mapped_column(
+        String(80), ForeignKey("source_registry.provider_key", ondelete="RESTRICT"), nullable=False
+    )
+    feed_url: Mapped[str] = mapped_column(String(1000), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    http_status: Mapped[int | None] = mapped_column()
+    payload_sha256: Mapped[str | None] = mapped_column(String(64))
+    item_count: Mapped[int] = mapped_column(nullable=False, default=0)
+    skipped_count: Mapped[int] = mapped_column(nullable=False, default=0)
+    error_code: Mapped[str | None] = mapped_column(String(80))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    completed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class SourceRegistryRow(Base):
     __tablename__ = "source_registry"
 

@@ -32,3 +32,5 @@ Tests cover RSS/Atom parsing, attribution and timestamps, unsafe XML, missing/fu
 - `fetch_approved_feed` requires an enabled source and exact URL match, HTTPS, a public DNS destination, no URL credentials/fragments, no redirects, bounded response bytes, bounded timeout, and an XML feed content type when supplied.
 - Feed bodies are streamed and size-checked before parsing. Compression is rejected. Capture time is assigned at retrieval (or supplied by a controlled caller) and remains distinct from publication time.
 - This is a controlled retrieval primitive, not a scheduler or autonomous crawler. Production deployment must additionally enforce outbound network egress restrictions to prevent DNS-rebinding/TOCTOU attacks at the infrastructure layer.
+
+- Each retrieval attempt that reaches network validation writes an append-only audit event with outcome, HTTP status when available, payload SHA-256, item/skipped counts, timestamps, and a bounded error code. The caller owns the surrounding database transaction and must commit the session to persist the audit row, including after catching a retrieval exception.

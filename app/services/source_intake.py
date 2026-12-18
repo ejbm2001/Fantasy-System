@@ -17,7 +17,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import SourceClaimRow, SourceRegistryRow
+from app.db.models import FeedFetchAuditRow, SourceClaimRow, SourceRegistryRow
 from app.db.storyline_repositories import relate_source_claims, store_source_claim
 
 
@@ -140,13 +140,35 @@ def _validate_public_feed_destination(feed_url: str, resolver=socket.getaddrinfo
         raise FeedFetchRejected("feed destination must resolve only to public IP addresses")
 
 
-def fetch_approved_feed(session: Session, *, source_key: str, feed_url: str,
-                        captured_at: datetime | None = None, max_bytes: int = 1_000_000,
-                        timeout_seconds: float = 10.0, resolver=socket.getaddrinfo,
-                        client: httpx.Client | None = None) -> FeedParseBatch:
-    """Fetch one exact allowlisted HTTPS feed with bounded streaming and no redirects."""
+def _record_feed_fetch_audit(
+    session: Session, *, source_key: str, feed_url: str, status: str,
+    started_at: datetime, http_status: int | None = None,
+    payload: bytes | None = None, item_count: int = 0,
+    skipped_count: int = 0, error_code: str | None = None,
+) -> FeedFetchAuditRow:
+    row = FeedFetchAuditRow(
+        source_key=source_key, feed_url=feed_url, status=status,
+        http_status=http_status,
+        payload_sha256=sha256(payload).hexdigest() if payload is not None else None,
+        item_count=item_count, skipped_count=skipped_count, error_code=error_code,
+        started_at=started_at, completed_at=datetime.now(UTC),
+    )
+    session.add(row)
+    session.flush()
+    return row
+
+
+def fetch_approved_feed(
+    session: Session, *, source_key: str, feed_url: str,
+    captured_at: datetime | None = None, max_bytes: int = 1_000_000,
+    timeout_seconds: float = 10.0, resolver=socket.getaddrinfo,
+    client: httpx.Client | None = None,
+) -> FeedParseBatch:
+    """Fetch one exact allowlisted HTTPS feed with bounded streaming and audited outcome."""
     source_key = source_key.strip().lower()
-    source = session.scalar(select(SourceRegistryRow).where(SourceRegistryRow.provider_key == source_key))
+    source = session.scalar(select(SourceRegistryRow).where(
+        SourceRegistryRow.provider_key == source_key
+    ))
     if source is None:
         raise SourceIntakeRejected("unknown_source", "The source is not registered.")
     if not source.enabled:
@@ -157,18 +179,31 @@ def fetch_approved_feed(session: Session, *, source_key: str, feed_url: str,
         raise FeedFetchRejected("max_bytes must be between 1 and 5000000")
     if not 1 <= timeout_seconds <= 30:
         raise FeedFetchRejected("timeout_seconds must be between 1 and 30")
-    _validate_public_feed_destination(feed_url, resolver=resolver)
+
+    started = datetime.now(UTC)
+    response_status: int | None = None
+    payload: bytes | None = None
     owns_client = client is None
-    http = client or httpx.Client(timeout=httpx.Timeout(timeout_seconds), follow_redirects=False,
-                                 headers={"User-Agent": "DNA-FeedIntake/1.0"})
+    http = client or httpx.Client(
+        timeout=httpx.Timeout(timeout_seconds), follow_redirects=False,
+        headers={"User-Agent": "DNA-FeedIntake/1.0"},
+    )
     try:
-        with http.stream("GET", feed_url, headers={"Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml"}) as response:
+        _validate_public_feed_destination(feed_url, resolver=resolver)
+        with http.stream(
+            "GET", feed_url, follow_redirects=False,
+            headers={"Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml"},
+        ) as response:
+            response_status = response.status_code
             if response.status_code != 200:
                 raise FeedFetchRejected(f"feed server returned HTTP {response.status_code}")
             if response.headers.get("content-encoding", "identity").lower() not in {"identity"}:
                 raise FeedFetchRejected("compressed feed responses are not accepted")
             content_type = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
-            if content_type and content_type not in {"application/rss+xml", "application/atom+xml", "application/xml", "text/xml", "application/rdf+xml"}:
+            if content_type and content_type not in {
+                "application/rss+xml", "application/atom+xml", "application/xml",
+                "text/xml", "application/rdf+xml",
+            }:
                 raise FeedFetchRejected("feed response has an unsupported content type")
             declared = response.headers.get("content-length")
             if declared:
@@ -184,22 +219,57 @@ def fetch_approved_feed(session: Session, *, source_key: str, feed_url: str,
                 if total > max_bytes:
                     raise FeedFetchRejected("feed response exceeds size limit")
                 chunks.append(chunk)
-            try:
-                payload = b"".join(chunks).decode("utf-8-sig")
-            except UnicodeDecodeError as exc:
-                raise FeedFetchRejected("feed response is not valid UTF-8") from exc
+            payload = b"".join(chunks)
+        try:
+            xml_text = payload.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise FeedFetchRejected("feed response is not valid UTF-8") from exc
+        captured = captured_at or datetime.now(UTC)
+        if captured.tzinfo is None or captured.utcoffset() is None:
+            raise FeedFetchRejected("capture timestamp must be timezone-aware")
+        batch = parse_feed_xml(
+            xml_text, source_key=source.provider_key, publisher_name=source.display_name,
+            feed_url=feed_url, captured_at=captured, max_bytes=max_bytes,
+        )
+    except FeedParseRejected as exc:
+        _record_feed_fetch_audit(
+            session, source_key=source.provider_key, feed_url=feed_url,
+            status="failed", started_at=started, http_status=response_status,
+            payload=payload, error_code="feed_parse_rejected",
+        )
+        raise
+    except FeedFetchRejected as exc:
+        _record_feed_fetch_audit(
+            session, source_key=source.provider_key, feed_url=feed_url,
+            status="failed", started_at=started, http_status=response_status,
+            payload=payload, error_code="feed_fetch_rejected",
+        )
+        raise
     except httpx.TimeoutException as exc:
+        _record_feed_fetch_audit(
+            session, source_key=source.provider_key, feed_url=feed_url,
+            status="failed", started_at=started, http_status=response_status,
+            payload=payload, error_code="timeout",
+        )
         raise FeedFetchRejected("feed request timed out") from exc
     except httpx.HTTPError as exc:
+        _record_feed_fetch_audit(
+            session, source_key=source.provider_key, feed_url=feed_url,
+            status="failed", started_at=started, http_status=response_status,
+            payload=payload, error_code="http_error",
+        )
         raise FeedFetchRejected("feed request failed") from exc
     finally:
         if owns_client:
             http.close()
-    captured = captured_at or datetime.now(UTC)
-    if captured.tzinfo is None or captured.utcoffset() is None:
-        raise FeedFetchRejected("capture timestamp must be timezone-aware")
-    return parse_feed_xml(payload, source_key=source.provider_key, publisher_name=source.display_name,
-                          feed_url=feed_url, captured_at=captured, max_bytes=max_bytes)
+
+    _record_feed_fetch_audit(
+        session, source_key=source.provider_key, feed_url=feed_url,
+        status="succeeded", started_at=started, http_status=response_status,
+        payload=payload, item_count=len(batch.items), skipped_count=len(batch.skipped),
+    )
+    return batch
+
 
 def parse_feed_xml(
     xml_text: str,

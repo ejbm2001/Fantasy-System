@@ -93,7 +93,9 @@ def normalize_gridiron_projections(
         model_version = projection.get("model_version")
         if model_version is not None and not isinstance(model_version, str):
             raise GridIronNormalizationError("model_version must be a string")
-        revision_material = f"{published_at.astimezone(UTC).isoformat()}|{model_version or ''}"
+        revision_material = (
+            f"{published_at.astimezone(UTC).isoformat()}|{model_version or ''}|{normalized_scoring}"
+        )
         revision_id = sha256(revision_material.encode("utf-8")).hexdigest()[:16]
         provider_record_id = (
             f"projection:{season}{season_type}:{week}:espn:{raw_espn_id}:rev:{revision_id}"

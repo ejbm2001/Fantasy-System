@@ -1,6 +1,6 @@
 # D.N.A. Development Status
 
-Last updated: 2026-12-17
+Last updated: 2026-12-18
 
 ## Current integration snapshot — supersedes the historical 2026-12-07 snapshot below
 

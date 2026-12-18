@@ -243,3 +243,9 @@ def test_fetch_yahoo_league_teams_rejects_invalid_league_key(league_key):
 
     with pytest.raises(ValueError, match="Yahoo"):
         fetch_yahoo_league_teams("token", league_key)
+
+
+@pytest.mark.parametrize("week", [0, 19, -1, True, 1.5])
+def test_fetch_yahoo_team_roster_rejects_invalid_week(week):
+    with pytest.raises(ValueError, match="roster week"):
+        fetch_yahoo_team_roster("token", "470.l.131831", "8", week=week)

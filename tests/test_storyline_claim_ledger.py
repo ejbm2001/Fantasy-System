@@ -1,7 +1,6 @@
 from datetime import UTC, datetime, timedelta
 import pytest
-from sqlalchemy import create_engine, select, text
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from app.db.base import Base
 from app.db.models import NFLTeamRow, SourceClaimRelationRow, SourceRegistryRow
@@ -77,10 +76,3 @@ def test_relation_rejects_self_and_invalid_type(session):
     with pytest.raises(ValueError,match="relation type"):
         relate_source_claims(session,claim_id=first.id,related_claim_id="missing",relation_type="gossip")
 
-def test_claim_rows_are_immutable(session):
-    row=make_claim(session)
-    with pytest.raises(DBAPIError):
-        session.execute(text("UPDATE source_claims SET claim_text='edited' WHERE id=:id"),{"id":row.id})
-    session.rollback()
-    with pytest.raises(DBAPIError):
-        session.execute(text("DELETE FROM source_claims WHERE id=:id"),{"id":row.id})

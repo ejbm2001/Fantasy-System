@@ -39,6 +39,9 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
         "yahoo_team_roster_snapshots",
         "yahoo_team_roster_snapshot_players",
         "flaim_yahoo_league_snapshots",
+        "nfl_teams",
+        "source_claims",
+        "source_claim_relations",
     }.issubset(tables)
     evidence_indexes = {index["name"]: index for index in inspector.get_indexes("evidence_records")}
     assert bool(evidence_indexes["uq_evidence_provider_record_scope"]["unique"])
@@ -177,6 +180,33 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
                 "DELETE FROM flaim_yahoo_league_snapshots WHERE id='flaim-snapshot-test'"
             ))
 
+        connection.execute(text("""
+            INSERT INTO source_registry (
+                id, provider_key, display_name, source_type, supported_categories,
+                authority_notes, enabled, created_at
+            ) VALUES (
+                'claim-source-test', 'claim-test', 'Claim Test', 'publisher',
+                '["team_news"]', '', 0, '2026-12-18T11:00:00+00:00'
+            )
+        """))
+        connection.execute(text("""
+            INSERT INTO source_claims (
+                id, fingerprint, source_key, publisher_name, publisher_url, author_name,
+                subject_type, subject_id, claim_type, evidence_class, claim_text,
+                published_at, captured_at, metadata_json, created_at
+            ) VALUES (
+                'claim-test-row', 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',
+                'claim-test', 'Claim Test', 'https://example.com/story', 'Reporter',
+                'team', 'nfl_team:kc', 'depth_chart', 'reported_fact', 'Test claim',
+                '2026-12-18T10:00:00+00:00', '2026-12-18T11:00:00+00:00',
+                '{}', '2026-12-18T11:00:00+00:00'
+            )
+        """))
+        with pytest.raises(DBAPIError, match="append-only"):
+            connection.execute(text("UPDATE source_claims SET claim_text='changed' WHERE id='claim-test-row'"))
+        with pytest.raises(DBAPIError, match="append-only"):
+            connection.execute(text("DELETE FROM source_claims WHERE id='claim-test-row'"))
+
     command.downgrade(config, "base")
     remaining = set(inspect(engine).get_table_names())
     assert "evidence_records" not in remaining
@@ -193,6 +223,9 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
     assert "yahoo_team_roster_snapshots" not in remaining
     assert "yahoo_team_roster_snapshot_players" not in remaining
     assert "flaim_yahoo_league_snapshots" not in remaining
+    assert "nfl_teams" not in remaining
+    assert "source_claims" not in remaining
+    assert "source_claim_relations" not in remaining
     engine.dispose()
     get_settings.cache_clear()
 

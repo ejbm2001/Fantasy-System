@@ -45,6 +45,8 @@ def test_postgres_migrations_install_working_immutability_triggers():
             "yahoo_team_roster_snapshots",
             "yahoo_team_roster_snapshot_players",
             "flaim_yahoo_league_snapshots",
+            "source_claims",
+            "source_claim_relations",
         ],
     )
     now = datetime.now(UTC)
@@ -95,6 +97,8 @@ def test_postgres_migrations_install_working_immutability_triggers():
             "dna_yahoo_team_roster_snapshots_immutable",
             "dna_yahoo_team_roster_snapshot_players_immutable",
             "dna_flaim_yahoo_league_snapshots_immutable",
+            "dna_source_claims_immutable",
+            "dna_source_claim_relations_immutable",
         }
 
         connection.execute(

@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
@@ -36,6 +36,33 @@ def add_roster_player(
     retrieved_at=NOW,
 ):
     positions = eligible_positions or ["WR", "W/R/T"]
+    profile = session.scalar(
+        select(LeagueProfileRow).where(
+            LeagueProfileRow.owner_id == owner_id,
+            LeagueProfileRow.provider == "yahoo",
+            LeagueProfileRow.provider_league_id == league_id,
+            LeagueProfileRow.season == 2026,
+        )
+    )
+    if profile is None:
+        session.add(
+            LeagueProfileRow(
+                owner_id=owner_id,
+                provider="yahoo",
+                provider_user_id=f"yahoo-user-{owner_id}",
+                provider_league_id=league_id,
+                provider_team_id=f"team-{owner_id}",
+                season=2026,
+                configuration={"roster_positions": {
+                    "QB": 1, "RB": 1, "WR": 1, "TE": 1,
+                    "W/R/T": 1, "Q/W/R/T": 1, "K": 1, "DEF": 1,
+                }},
+                configuration_hash="a" * 64,
+                verification_state="verified",
+                retrieved_at=NOW,
+            )
+        )
+        session.flush()
     session.add(
         LeagueRosterPlayerRow(
             owner_id=owner_id,

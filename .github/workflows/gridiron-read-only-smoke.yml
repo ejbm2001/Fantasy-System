@@ -72,13 +72,26 @@ jobs:
           except (GridIronDataError, ValueError) as exc:
               raise SystemExit(f"GridIron read-only smoke test failed: {exc}") from None
 
+          if not rows:
+              raise SystemExit("GridIron returned an empty projection list; smoke test cannot pass.")
+
           valid_ids = sum(
               isinstance(row.get("espn_player_id"), int)
               and not isinstance(row.get("espn_player_id"), bool)
               for row in rows
           )
-          model_rows = sum(isinstance(row.get("gridiron_projection"), dict) for row in rows)
-          print("GridIron read-only smoke test: HTTP response and projection envelope validated.")
+          model_rows = sum(
+              isinstance(row.get("gridiron_projection"), dict)
+              and isinstance(row["gridiron_projection"].get("projected_points"), (int, float))
+              and not isinstance(row["gridiron_projection"].get("projected_points"), bool)
+              for row in rows
+          )
+          if model_rows == 0:
+              raise SystemExit(
+                  "GridIron returned rows but no usable GridIron model projections; smoke test cannot pass."
+              )
+
+          print("GridIron read-only smoke test: HTTP response and model projection payloads validated.")
           print(f"Season/week/scoring: {os.environ['NFL_SEASON']}/{os.environ['NFL_WEEK']}/{os.environ['NFL_SCORING']}")
           print(f"Rows received: {len(rows)}")
           print(f"Rows with numeric ESPN IDs: {valid_ids}")

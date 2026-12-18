@@ -1249,3 +1249,93 @@ def test_probability_calibration_endpoint_requires_supported_event_type(client):
         headers={"Authorization": f"Bearer {make_token('alice')}"},
     )
     assert response.status_code == 422
+
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "payload", "decision_model"),
+    [
+        (
+            "/v1/decisions/start-sit",
+            {
+                "decision_key": "cross-tenant-start-sit",
+                "provider": "yahoo",
+                "league_id": "131831",
+                "league_configuration_hash": "f" * 64,
+                "season": 2026,
+                "week": 16,
+                "lineup_slot": "FLEX",
+                "scoring_format": "ppr",
+                "recommended_player_id": "bob-player-a",
+                "alternative_player_id": "bob-player-b",
+                "recommended_eligibility_verified": True,
+                "alternative_eligibility_verified": True,
+                "recommended_projected_points": 20.0,
+                "alternative_projected_points": 10.0,
+                "model_version": "cross-tenant-test",
+                "roster_snapshot": {},
+                "evidence_snapshot": {},
+                "explanation": explanation_payload("start_sit"),
+                "lock_at": (datetime.now(UTC) + timedelta(hours=3)).isoformat(),
+                "recommended_kickoff_at": (datetime.now(UTC) + timedelta(hours=4)).isoformat(),
+                "alternative_kickoff_at": (datetime.now(UTC) + timedelta(hours=4)).isoformat(),
+            },
+            StartSitDecisionRow,
+        ),
+        (
+            "/v1/decisions/waiver",
+            {
+                "decision_key": "cross-tenant-waiver",
+                "provider": "yahoo",
+                "league_id": "131831",
+                "league_configuration_hash": "f" * 64,
+                "season": 2026,
+                "week": 16,
+                "add_player_id": "bob-waiver-add",
+                "drop_player_id": "bob-waiver-drop",
+                "move_intent": "temporary",
+                "short_term_weeks": 1,
+                "model_version": "cross-tenant-test",
+                "add_projected_points": 12.0,
+                "drop_projected_points": 4.0,
+                "roster_snapshot": {},
+                "evidence_snapshot": {},
+                "explanation": explanation_payload("waiver"),
+                "waiver_deadline_at": (datetime.now(UTC) + timedelta(hours=2)).isoformat(),
+            },
+            WaiverDecisionRow,
+        ),
+    ],
+)
+def test_decision_capture_cannot_use_another_tenants_same_yahoo_league(
+    client, database_session, endpoint, payload, decision_model
+):
+    # Bob owns this Yahoo league. Alice presents the identical provider league ID;
+    # the authenticated owner scope must prevent her from borrowing Bob's truth.
+    store_league_profile(
+        database_session,
+        owner_id="bob",
+        provider="yahoo",
+        provider_user_id="yahoo-user-bob",
+        provider_league_id="131831",
+        provider_team_id="8",
+        season=2026,
+        configuration={
+            "roster": {"FLEX": 1},
+            "scoring": {"format": "ppr"},
+            "scoring_format": "ppr",
+        },
+        verification_state="verified",
+        retrieved_at=datetime.now(UTC),
+    )
+    database_session.commit()
+
+    response = client.post(
+        endpoint,
+        json=payload,
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+
+    assert response.status_code == 409
+    assert "verified league truth profile" in response.text
+    assert database_session.query(decision_model).count() == 0

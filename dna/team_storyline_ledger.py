@@ -6,9 +6,12 @@ remain explicitly labeled and are never represented as pre-season predictions.
 from __future__ import annotations
 
 import hashlib
-from datetime import datetime
 
-from .team_storyline import TeamStorylineAssessment, _parse_timestamp, build_team_storyline_report
+from .team_storyline import (
+    TeamStorylineAssessment,
+    _parse_timestamp,
+    build_team_storyline_report,
+)
 from .warehouse import HistoricalWarehouse
 
 PROVIDER_ID = "dna_team_storyline"

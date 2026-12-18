@@ -136,9 +136,11 @@ def test_postgres_migrations_install_working_immutability_triggers():
             )
         """), {"target": now + timedelta(days=2), "resolved": now + timedelta(days=2, hours=1)})
         with pytest.raises(DBAPIError, match="append-only"):
-            connection.execute(text("UPDATE source_forecast_evaluations SET actual_outcome=FALSE WHERE id='scorecard-evaluation-test'"))
+            with connection.begin_nested():
+                connection.execute(text("UPDATE source_forecast_evaluations SET actual_outcome=FALSE WHERE id='scorecard-evaluation-test'"))
         with pytest.raises(DBAPIError, match="append-only"):
-            connection.execute(text("DELETE FROM source_forecast_evaluations WHERE id='scorecard-evaluation-test'"))
+            with connection.begin_nested():
+                connection.execute(text("DELETE FROM source_forecast_evaluations WHERE id='scorecard-evaluation-test'"))
 
         connection.execute(
             metadata.tables["prediction_records"]

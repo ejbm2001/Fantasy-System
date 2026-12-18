@@ -466,7 +466,7 @@ def test_authenticated_team_roster_sync_rolls_back_all_snapshots_on_team_identit
     monkeypatch.setattr(
         main,
         "fetch_yahoo_team_roster",
-        lambda token, league_key, team_id: (
+        lambda token, league_key, team_id, *, week=1: (
             _team_roster_payload("8" if team_id == "8" else "99")
         ),
     )

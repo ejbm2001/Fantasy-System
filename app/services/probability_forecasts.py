@@ -184,6 +184,8 @@ def probability_calibration_report(
             statement = statement.where(column == value)
     rows = session.execute(statement).all()
     forecasts, outcomes = [], []
+    by_model: dict[str, list[tuple[float, int]]] = {}
+    outcome_provenance = []
     for forecast, outcome in rows:
         forecasts.append(ForecastRecord(
             forecast_id=forecast.id, issued_at=_utc(forecast.issued_at).isoformat(),
@@ -200,6 +202,18 @@ def probability_calibration_report(
                 source=f"{outcome.actual_source}:{outcome.source_record_id}",
                 actual_binary=outcome.actual_outcome,
             ))
+            by_model.setdefault(forecast.model_version, []).append(
+                (float(forecast.probability), int(outcome.actual_outcome))
+            )
+            outcome_provenance.append({
+                "forecast_id": forecast.id,
+                "outcome_id": outcome.id,
+                "actual_source": outcome.actual_source,
+                "source_record_id": outcome.source_record_id,
+                "finality_policy": outcome.finality_policy,
+                "retrieved_at": _utc(outcome.retrieved_at).isoformat(),
+                "scored_at": _utc(outcome.scored_at).isoformat(),
+            })
     report = build_calibration_report(
         tuple(forecasts), tuple(outcomes), as_of=_utc(report_time).isoformat()
     )
@@ -209,6 +223,19 @@ def probability_calibration_report(
         "source": "durable_probability_forecast_ledger",
         "calibration_status": "diagnostic_only",
         "finality_note": "Outcomes are accepted only through trusted ingestion/reconciliation code with an explicit finality policy.",
+        "by_model_version": {
+            version: {
+                "count": len(values),
+                "brier_score": round(sum((p - actual) ** 2 for p, actual in values) / len(values), 6),
+                "log_loss": round(sum(
+                    -(actual * math.log(min(max(p, 1e-15), 1 - 1e-15))
+                      + (1 - actual) * math.log(1 - min(max(p, 1e-15), 1 - 1e-15)))
+                    for p, actual in values
+                ) / len(values), 6),
+            }
+            for version, values in sorted(by_model.items())
+        },
+        "outcome_provenance": outcome_provenance,
         "limitations": [
             "Event types and definitions must remain semantically consistent within a report.",
             "Unknown or disputed events remain unresolved and are not scored.",

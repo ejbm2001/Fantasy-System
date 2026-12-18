@@ -647,3 +647,33 @@ def test_provider_transaction_event_cannot_be_marked_verified(session):
             state=EvidenceState.VERIFIED,
             now=NOW,
         )
+
+
+def test_structured_transaction_claim_rejects_provider_record_identity_mismatch(session):
+    from app.services.nfl_provider_contract import NormalizedNFLTransaction
+
+    add_source(session, enabled=True, categories=["transaction"])
+    event = NormalizedNFLTransaction.model_validate(
+        {
+            "canonical_player_id": "nfl:player:1",
+            "provider_record_id": "transaction-record-inside-payload",
+            "transaction_type": "signed",
+            "state": "reported",
+            "team_to": "PIT",
+            "occurred_at": NOW - timedelta(hours=2),
+            "published_at": NOW - timedelta(hours=1),
+            "retrieved_at": NOW,
+        }
+    )
+    with pytest.raises(ValueError, match="identity or retrieval metadata"):
+        ingest_nfl_claim(
+            session,
+            source_key="trusted-feed",
+            claim=claim(
+                category=EvidenceCategory.TRANSACTION,
+                value=json.dumps(event.model_dump(mode="json")),
+                provider_record_id="different-outer-transaction-id",
+                state=EvidenceState.INFERRED,
+            ),
+            now=NOW,
+        )

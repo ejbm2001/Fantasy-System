@@ -18,7 +18,11 @@ from app.db.models import (
     PlayerCrosswalkRow,
     SourceRegistryRow,
 )
-from app.db.predictions import StartSitDecisionRow, WaiverDecisionRow
+from app.db.predictions import (
+    ProbabilityForecastRow,
+    StartSitDecisionRow,
+    WaiverDecisionRow,
+)
 from app.services.probability_forecasts import record_probability_forecast
 from app.db.repositories import store_league_profile
 from app.db.session import get_db_session
@@ -695,6 +699,15 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
     assert response.json()["status"] == "captured_pre_kickoff"
     assert len(response.json()["decision_digest"]) == 64
     stored = database_session.query(StartSitDecisionRow).one()
+    probability_forecast = database_session.query(ProbabilityForecastRow).one()
+    assert probability_forecast.owner_id == "alice"
+    assert probability_forecast.event_type == "start_sit_win"
+    assert probability_forecast.subject_id == stored.id
+    assert probability_forecast.probability == 0.75
+    assert probability_forecast.event_definition_version == "start-sit-outscores-v1"
+    assert probability_forecast.event_cutoff_at == max(
+        stored.recommended_kickoff_at, stored.alternative_kickoff_at
+    )
     assert stored.owner_id == "alice"
     assert stored.league_id == "131831"
     assert stored.recommended_eligibility_verified is True

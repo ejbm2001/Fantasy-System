@@ -217,8 +217,27 @@ def import_nflverse_player_directory(
 def import_ffverse_player_id_bridge(
     session: Session, records: Iterable[dict[str, str]]
 ) -> dict[str, int]:
-    """Register only exact GSIS-to-provider ID pairs from the published ID bridge."""
-    counts = {"crosswalks_created": 0, "unmatched_gsis_rows": 0, "provider_ids_seen": 0}
+    """Import unambiguous exact IDs; quarantine provider IDs reused across GSIS rows."""
+    records = list(records)
+    counts = {
+        "crosswalks_created": 0,
+        "unmatched_gsis_rows": 0,
+        "provider_ids_seen": 0,
+        "ambiguous_provider_ids_skipped": 0,
+    }
+    owners: dict[tuple[str, str], set[str]] = {}
+    for record in records:
+        gsis_id = str(record.get("gsis_id", "")).strip()
+        canonical_id = f"gsis:{gsis_id}"
+        if not gsis_id or session.get(NFLPlayerRow, canonical_id) is None:
+            continue
+        for provider in _FFVERSE_PROVIDER_COLUMNS:
+            provider_id = str(record.get(f"{provider}_id") or "").strip()
+            if provider_id:
+                owners.setdefault((provider, provider_id), set()).add(canonical_id)
+    ambiguous = {key for key, canonical_ids in owners.items() if len(canonical_ids) > 1}
+    counts["ambiguous_provider_ids_skipped"] = len(ambiguous)
+
     seen_pairs: set[tuple[str, str, str]] = set()
     with session.begin_nested():
         for record in records:
@@ -232,6 +251,8 @@ def import_ffverse_player_id_bridge(
                 if not provider_id:
                     continue
                 counts["provider_ids_seen"] += 1
+                if (provider, provider_id) in ambiguous:
+                    continue
                 pair = (provider, provider_id, canonical_id)
                 if pair in seen_pairs:
                     continue
@@ -244,7 +265,7 @@ def import_ffverse_player_id_bridge(
                 )
                 if existing is not None:
                     if existing.canonical_player_id != canonical_id:
-                        raise ValueError(f"{provider} ID maps to conflicting GSIS identities")
+                        raise ValueError(f"{provider} ID conflicts with an existing GSIS mapping")
                     continue
                 register_player_crosswalk(
                     session,

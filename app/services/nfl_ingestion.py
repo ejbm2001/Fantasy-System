@@ -505,6 +505,8 @@ def ingest_nfl_availability(
     now: datetime | None = None,
 ) -> EvidenceRow:
     """Ingest a normalized injury snapshot through the guarded claim path."""
+    if state != EvidenceState.INFERRED:
+        raise PermissionError("provider injury snapshots cannot be promoted to verified evidence")
     claim = NFLClaim(
         canonical_player_id=availability.canonical_player_id,
         category=EvidenceCategory.INJURY,
@@ -527,6 +529,8 @@ def ingest_nfl_transaction(
     now: datetime | None = None,
 ) -> EvidenceRow:
     """Ingest transaction details without upgrading reported events to verified."""
+    if state != EvidenceState.INFERRED:
+        raise PermissionError("provider transaction events cannot be promoted to verified evidence")
     claim = NFLClaim(
         canonical_player_id=transaction.canonical_player_id,
         category=EvidenceCategory.TRANSACTION,

@@ -11,8 +11,9 @@ Every evidence item must preserve:
 - Status: verified, projected, assumption, or unknown.
 - Source and source-record ID for verified/projected evidence.
 - When the underlying fact was observed.
-- When it became publicly available.
+- When it became publicly available, when the source provides that timestamp.
 - When D.N.A. retrieved it.
+- Availability basis: source publication time, or the conservative provider-retrieval time when publication time is unavailable.
 - Optional validity end time, value, and confidence.
 
 All timestamps must be timezone-aware. A record cannot be retrieved before it became available, and it cannot be public before it was observed.
@@ -26,7 +27,7 @@ The point-in-time evidence validator:
 - Checks required evidence categories before declaring readiness.
 - Produces a deterministic SHA-256 snapshot ID over the exact point-in-time evidence.
 
-The caller must persist the snapshot append-only and attach its ID to the immutable forecast. A corrected forecast must be a new record linked to the earlier forecast; never overwrite the original.
+The live player-projection capture and start/sit capture paths attach this snapshot and its ID to their immutable decision evidence. When the provider does not expose a publication timestamp, the validator uses the provider retrieval time as a conservative "first known to D.N.A." availability bound, not as a claim about when the information first became public. The caller must persist the snapshot append-only and attach its ID to the immutable forecast. A corrected forecast must be a new record linked to the earlier forecast; never overwrite the original.
 
 ## Historical validation rules
 
@@ -43,7 +44,7 @@ The caller must persist the snapshot append-only and attach its ID to the immuta
 1. Future-available or future-retrieved evidence never enters an eligible forecast snapshot.
 2. Stale/expired/unknown evidence is disclosed and cannot satisfy a required evidence category.
 3. Snapshot hashes are deterministic and order-independent.
-4. Every persisted forecast references an immutable evidence snapshot.
+4. Every persisted forecast references an immutable evidence snapshot, and every supported capture route must reject unsafe or incomplete point-in-time evidence.
 5. Backtests use historical point-in-time snapshots, not today's revised data.
 6. No model layer receives greater weight until it improves a time-ordered holdout without materially worsening calibration or subgroup performance.
 

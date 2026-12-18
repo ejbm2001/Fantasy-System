@@ -351,7 +351,35 @@ def ingest_nfl_claim(
     player = session.get(NFLPlayerRow, claim.canonical_player_id)
     if player is None:
         raise ValueError("claim references an unknown canonical NFL player")
-    if claim.category == EvidenceCategory.PROJECTION:
+    if claim.category == EvidenceCategory.INJURY and claim.value.lstrip().startswith("{"):
+        try:
+            structured = NormalizedNFLAvailability.model_validate(json.loads(claim.value))
+        except (json.JSONDecodeError, TypeError, ValueError) as exc:
+            raise ValueError("structured injury evidence failed validation") from exc
+        if (
+            structured.canonical_player_id != claim.canonical_player_id
+            or structured.provider_record_id != claim.provider_record_id
+            or structured.retrieved_at != claim.retrieved_at
+        ):
+            raise ValueError("structured injury identity or retrieval metadata does not match claim")
+        normalized_value = json.dumps(
+            structured.model_dump(mode="json"), sort_keys=True, separators=(",", ":")
+        )
+    elif claim.category == EvidenceCategory.TRANSACTION and claim.value.lstrip().startswith("{"):
+        try:
+            structured = NormalizedNFLTransaction.model_validate(json.loads(claim.value))
+        except (json.JSONDecodeError, TypeError, ValueError) as exc:
+            raise ValueError("structured transaction evidence failed validation") from exc
+        if (
+            structured.canonical_player_id != claim.canonical_player_id
+            or structured.provider_record_id != claim.provider_record_id
+            or structured.retrieved_at != claim.retrieved_at
+        ):
+            raise ValueError("structured transaction identity or retrieval metadata does not match claim")
+        normalized_value = json.dumps(
+            structured.model_dump(mode="json"), sort_keys=True, separators=(",", ":")
+        )
+    elif claim.category == EvidenceCategory.PROJECTION:
         normalized_value = _normalize_projection_value(
             claim.value,
             player_id=claim.canonical_player_id,

@@ -128,3 +128,68 @@ def test_import_marks_incomplete_league_truth_as_partial(session):
     )
     assert row.verification_state == "partial"
     assert row.configuration["_dna"]["field_states"]["roster_positions"] == "unknown"
+
+
+
+def test_authenticated_import_with_missing_required_settings_stays_partial(session, yahoo_payload):
+    from app.services.yahoo_league_import import import_authenticated_yahoo_league_snapshot
+
+    row = import_authenticated_yahoo_league_snapshot(
+        session,
+        owner_id="dna-user-1",
+        authenticated_owner_id="dna-user-1",
+        provider_user_id="yahoo-user-1",
+        authenticated_provider_user_id="yahoo-user-1",
+        league_ref={
+            "league_key": "470.l.131831",
+            "league_id": "131831",
+            "season": "2026",
+        },
+        provider_team_id="8",
+        payload=yahoo_payload,
+        retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
+    )
+
+    assert row.verification_state == "partial"
+
+
+def test_authenticated_import_rejects_mismatched_oauth_owner(session, yahoo_payload):
+    from app.services.yahoo_league_import import import_authenticated_yahoo_league_snapshot
+
+    with pytest.raises(ValueError, match="authenticated owner does not match"):
+        import_authenticated_yahoo_league_snapshot(
+            session,
+            owner_id="dna-user-1",
+            authenticated_owner_id="dna-user-2",
+            provider_user_id="yahoo-user-1",
+            authenticated_provider_user_id="yahoo-user-1",
+            league_ref={
+                "league_key": "470.l.131831",
+                "league_id": "131831",
+                "season": "2026",
+            },
+            provider_team_id="8",
+            payload=yahoo_payload,
+            retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
+        )
+
+
+def test_authenticated_import_rejects_mismatched_yahoo_identity(session, yahoo_payload):
+    from app.services.yahoo_league_import import import_authenticated_yahoo_league_snapshot
+
+    with pytest.raises(ValueError, match="authenticated Yahoo identity"):
+        import_authenticated_yahoo_league_snapshot(
+            session,
+            owner_id="dna-user-1",
+            authenticated_owner_id="dna-user-1",
+            provider_user_id="yahoo-user-1",
+            authenticated_provider_user_id="yahoo-user-2",
+            league_ref={
+                "league_key": "470.l.131831",
+                "league_id": "131831",
+                "season": "2026",
+            },
+            provider_team_id="8",
+            payload=yahoo_payload,
+            retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
+        )

@@ -206,3 +206,68 @@ def test_authenticated_import_rejects_mismatched_yahoo_identity(session, yahoo_p
             payload=yahoo_payload,
             retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
         )
+
+def test_authenticated_import_rejects_league_reference_key_mismatch(session, yahoo_payload):
+    from app.services.yahoo_league_import import import_authenticated_yahoo_league_snapshot
+
+    with pytest.raises(ValueError, match="league key and ID do not match"):
+        import_authenticated_yahoo_league_snapshot(
+            session,
+            owner_id="dna-user-1",
+            authenticated_owner_id="dna-user-1",
+            provider_user_id="yahoo-user-1",
+            authenticated_provider_user_id="yahoo-user-1",
+            league_ref={
+                "league_key": "470.l.999999",
+                "league_id": "131831",
+                "season": "2026",
+            },
+            provider_team_id="8",
+            payload=yahoo_payload,
+            retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
+        )
+
+
+def test_authenticated_import_rejects_settings_season_mismatch(session, yahoo_payload):
+    from app.services.yahoo_league_import import import_authenticated_yahoo_league_snapshot
+
+    with pytest.raises(ValueError, match="season does not match"):
+        import_authenticated_yahoo_league_snapshot(
+            session,
+            owner_id="dna-user-1",
+            authenticated_owner_id="dna-user-1",
+            provider_user_id="yahoo-user-1",
+            authenticated_provider_user_id="yahoo-user-1",
+            league_ref={
+                "league_key": "470.l.131831",
+                "league_id": "131831",
+                "season": "2025",
+            },
+            provider_team_id="8",
+            payload=yahoo_payload,
+            retrieved_at=datetime(2026, 12, 1, 12, tzinfo=UTC),
+        )
+
+
+def test_authenticated_import_rejects_future_retrieval_timestamp(session, yahoo_payload):
+    from datetime import timedelta
+
+    from app.services.yahoo_league_import import import_authenticated_yahoo_league_snapshot
+
+    with pytest.raises(ValueError, match="timestamp is in the future"):
+        import_authenticated_yahoo_league_snapshot(
+            session,
+            owner_id="dna-user-1",
+            authenticated_owner_id="dna-user-1",
+            provider_user_id="yahoo-user-1",
+            authenticated_provider_user_id="yahoo-user-1",
+            league_ref={
+                "league_key": "470.l.131831",
+                "league_id": "131831",
+                "season": "2026",
+            },
+            provider_team_id="8",
+            payload=yahoo_payload,
+            retrieved_at=datetime.now(UTC) + timedelta(days=1),
+        )
+

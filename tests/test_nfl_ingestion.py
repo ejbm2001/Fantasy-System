@@ -598,3 +598,52 @@ def test_structured_injury_claim_rejects_provider_record_identity_mismatch(sessi
             now=NOW,
         )
 
+
+
+def test_provider_injury_snapshot_cannot_be_marked_verified(session):
+    from app.services.nfl_provider_contract import NormalizedNFLAvailability
+
+    add_source(session, enabled=True, categories=["injury"])
+    evidence = NormalizedNFLAvailability.model_validate(
+        {
+            "canonical_player_id": "nfl:player:1",
+            "provider_record_id": "injury-provider-verified-attempt",
+            "status": "questionable",
+            "published_at": NOW - timedelta(minutes=5),
+            "retrieved_at": NOW,
+        }
+    )
+    with pytest.raises(PermissionError, match="cannot be promoted to verified"):
+        ingest_nfl_availability(
+            session,
+            source_key="trusted-feed",
+            availability=evidence,
+            state=EvidenceState.VERIFIED,
+            now=NOW,
+        )
+
+
+def test_provider_transaction_event_cannot_be_marked_verified(session):
+    from app.services.nfl_provider_contract import NormalizedNFLTransaction
+
+    add_source(session, enabled=True, categories=["transaction"])
+    event = NormalizedNFLTransaction.model_validate(
+        {
+            "canonical_player_id": "nfl:player:1",
+            "provider_record_id": "transaction-provider-verified-attempt",
+            "transaction_type": "signed",
+            "state": "completed",
+            "team_to": "PIT",
+            "occurred_at": NOW - timedelta(hours=2),
+            "published_at": NOW - timedelta(hours=1),
+            "retrieved_at": NOW,
+        }
+    )
+    with pytest.raises(PermissionError, match="cannot be promoted to verified"):
+        ingest_nfl_transaction(
+            session,
+            source_key="trusted-feed",
+            transaction=event,
+            state=EvidenceState.VERIFIED,
+            now=NOW,
+        )

@@ -358,3 +358,40 @@ def test_authenticated_roster_persistence_rejects_partial_league_profile(session
 
     assert session.scalars(select(LeagueRosterPlayerRow)).all() == []
 
+
+
+def test_empty_authenticated_roster_refresh_does_not_erase_existing_snapshot(session):
+    profile = LeagueProfileRow(
+        owner_id="alice",
+        provider="yahoo",
+        provider_user_id="yahoo-user-alice",
+        provider_league_id="league-a",
+        provider_team_id="team-a",
+        season=2026,
+        configuration={"roster": {"WR": 1}},
+        configuration_hash="a" * 64,
+        verification_state="verified",
+        retrieved_at=NOW,
+    )
+    session.add(profile)
+    session.flush()
+    existing = YahooRosterPlayer(
+        provider_player_id="yahoo-1",
+        canonical_player_id="nfl:player:1",
+        full_name="Receiver One",
+        position="WR",
+        eligible_positions=("WR", "W/R/T"),
+        eligibility_state="provider_observed_unverified",
+    )
+    persist_authenticated_yahoo_roster(
+        session, owner_id="alice", profile=profile, players=[existing], retrieved_at=NOW
+    )
+
+    with pytest.raises(ValueError, match="roster snapshot cannot be empty"):
+        persist_authenticated_yahoo_roster(
+            session, owner_id="alice", profile=profile, players=[],
+            retrieved_at=NOW + timedelta(minutes=1)
+        )
+
+    rows = session.scalars(select(LeagueRosterPlayerRow)).all()
+    assert [row.canonical_player_id for row in rows] == ["nfl:player:1"]

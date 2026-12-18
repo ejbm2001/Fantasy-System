@@ -54,6 +54,7 @@ def add_forecast(session, *, key="f1", owner="tenant-a", event="matchup_win",
 def add_outcome(session, forecast, *, actual=True, source_id="official-matchup-14"):
     return record_probability_outcome(
         session,
+        owner_id=forecast.owner_id,
         forecast_id=forecast.id,
         actual_outcome=actual,
         actual_source="yahoo_final_matchup",
@@ -135,7 +136,7 @@ def test_outcome_requires_finality_provenance_and_after_event_cutoff(session):
     forecast = add_forecast(session)
     with pytest.raises(ValueError, match="before event cutoff"):
         record_probability_outcome(
-            session, forecast_id=forecast.id, actual_outcome=True,
+            session, owner_id="tenant-a", forecast_id=forecast.id, actual_outcome=True,
             actual_source="feed", source_record_id="early",
             finality_policy="final-v1", retrieved_at=LOCK, scored_at=RETRIEVED,
         )

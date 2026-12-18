@@ -66,23 +66,65 @@ authenticated Yahoo OAuth, verified roster eligibility, lineup, waiver, or trade
 safety gates. The Flaim reads and D.N.A. upload are separate steps; no automatic
 connector-to-local-server transport is claimed.
 
-For a local D.N.A. API, save the normalized adapter output as a JSON file and run
-the upload helper from the repository root:
+### Local API setup and upload
 
-```bash
-export DNA_API_BASE_URL="http://127.0.0.1:8000"
-export DNA_BEARER_TOKEN="<your D.N.A. bearer token>"
-python scripts/upload_flaim_yahoo_snapshot.py \
-  --league-id 131831 --snapshot ./return-of-the-masters.json
+No paid hosting is required for this test. From the repository root:
 
-python scripts/upload_flaim_yahoo_snapshot.py \
-  --league-id 1308208 --snapshot ./house-of-pain.json
-```
+1. Install dependencies and create a local environment file:
 
-The helper reads the bearer token only from the environment, checks the file's
+   ```bash
+   python -m pip install -e ".[dev]"
+   cp .env.example .env
+   ```
+
+2. Generate a unique local JWT secret with
+   `python -c "import secrets; print(secrets.token_urlsafe(48))"`, then put it in
+   `.env` as `JWT_SECRET=...`. Keep `APP_ENV=development` and the default local
+   SQLite `DATABASE_URL`. Do not reuse a production secret.
+3. Apply migrations and start the API:
+
+   ```bash
+   alembic upgrade head
+   uvicorn app.main:app --reload
+   ```
+
+4. In a second terminal, create an explicitly opted-in, one-hour local test token:
+
+   ```bash
+   export DNA_LOCAL_DEV_TOKEN_ALLOW="1"
+   export DNA_BEARER_TOKEN="$(python scripts/local_dev_token.py)"
+   export DNA_API_BASE_URL="http://127.0.0.1:8000"
+   ```
+
+   The token subject defaults to `dna-local-test-user`. The helper refuses to run
+   unless the explicit opt-in is set, `APP_ENV=development`, and the local JWT
+   secret is sufficiently strong. It is for localhost testing only, not production
+   login or deployment.
+
+5. Save each normalized adapter output as a private JSON file and upload it:
+
+   ```bash
+   python scripts/upload_flaim_yahoo_snapshot.py \
+     --league-id 131831 --snapshot ./return-of-the-masters.json
+
+   python scripts/upload_flaim_yahoo_snapshot.py \
+     --league-id 1308208 --snapshot ./house-of-pain.json
+   ```
+
+6. Verify the two owner-scoped snapshots:
+
+   ```bash
+   curl -H "Authorization: Bearer $DNA_BEARER_TOKEN" \
+     "$DNA_API_BASE_URL/v1/yahoo/leagues/131831/flaim-snapshots/latest?season=2026"
+
+   curl -H "Authorization: Bearer $DNA_BEARER_TOKEN" \
+     "$DNA_API_BASE_URL/v1/yahoo/leagues/1308208/flaim-snapshots/latest?season=2026"
+   ```
+
+The upload helper reads the bearer token only from the environment, checks the file's
 league ID against the selected allowlisted route, and sends a single POST request.
-It never logs or prints the token and never calls Yahoo. Keep the JSON files private;
-they contain roster and league information.
+Neither helper logs the token or calls Yahoo. Keep the JSON files and local database
+private; they contain roster and league information.
 
 No real snapshot has yet been uploaded to a running D.N.A. backend. No merge or
 deployment is authorized.

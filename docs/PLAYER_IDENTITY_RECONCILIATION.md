@@ -11,9 +11,12 @@ used to create a provider crosswalk.
 1. nflverse `players.csv` supplies GSIS-keyed player metadata.
 2. DynastyProcess/ffverse `db_playerids.csv` supplies external player IDs keyed
    by GSIS, including Yahoo, ESPN, Sleeper, and SportRadar identifiers.
-3. Each import is idempotent. Existing mappings cannot be reassigned, duplicate
-   provider IDs that point to different GSIS identities abort the transaction,
-   and rows without GSIS IDs are not imported as canonical players.
+3. Each import is idempotent. Existing mappings cannot be reassigned, and
+   duplicate provider IDs that point to different GSIS identities abort the
+   transaction. Rows without GSIS IDs are ignored. GSIS-linked placeholder or
+   historical rows without a usable name or position are skipped rather than
+   aborting the catalog sync. A missing display name may be reconstructed from
+   source first/last-name fields; a usable position remains mandatory.
 
 The catalogs are intentionally separate. Yahoo IDs are not assumed to exist in
 nflverse `players.csv`; they are imported from the fantasy ID bridge.

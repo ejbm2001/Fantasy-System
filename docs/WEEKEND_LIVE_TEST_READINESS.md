@@ -13,7 +13,7 @@ Prepare the current D.N.A. integration branch for a controlled test window this 
 - Working branch: integration/phase0-intelligence-reconciliation-2026-12-17
 - Keep PR #9 draft and unmerged.
 - Do not deploy or write lineup/transaction changes.
-- Latest exact-head verification: commit `0276223fd2bffa003d87de7288a3c5a620040297`; both the push run [50215078785](https://github.com/ejbm2001/Fantasy-System/actions/runs/50215078785) and PR run [50215087628](https://github.com/ejbm2001/Fantasy-System/actions/runs/50215087628) completed successfully on this exact SHA. All four jobs passed in each run: Python 3.11, Python 3.12, dependency audit, and PostgreSQL immutability/backup/restore. Each Python job reported **760 passed, 8 skipped, 5 warnings, and 15 subtests passed**. Ruff lint/format passed; dependency audit found no known vulnerabilities; PostgreSQL 16 migrations, immutable proof triggers, and backup/restore parity passed. This is automated CI evidence, not a manual API smoke test or live-provider test.
+- Latest exact-head verification: commit `4f2defe43cf07d919cd3014d4887d0363c4adea2`; push run [50218622319](https://github.com/ejbm2001/Fantasy-System/actions/runs/50218622319) and PR run [50218627865](https://github.com/ejbm2001/Fantasy-System/actions/runs/50218627865) both completed successfully on this exact SHA. All four jobs passed in each run: Python 3.11, Python 3.12, dependency audit, and PostgreSQL immutability/backup/restore. Each Python job reported **760 passed, 8 skipped, 5 warnings, and 15 subtests passed**. The CI workflow also starts the FastAPI process and verifies live HTTP `/health` and `/openapi.json` responses on both Python versions. Ruff lint/format passed; dependency audit found no known vulnerabilities; PostgreSQL 16 migrations, immutable proof triggers, and backup/restore parity passed. This is automated disposable-environment API smoke evidence, not a manual local smoke test or live-provider test.
 - Prediction timestamps are required to come from verified projection evidence. Caller-supplied lock_at and kickoff_at fields are rejected. A source record without an aware kickoff_at cannot be captured as a pre-kickoff prediction.
 - Start/sit requires authoritative source kickoff timestamps for both candidates, ignores caller-supplied lock/kickoff times, and derives the conservative paired decision lock from the earlier kickoff. Missing kickoff evidence blocks capture.
 - Projection ingestion rejects timezone-naive kickoff values and rejects conflicting provider kickoff times rather than silently choosing one provider's timestamp.
@@ -51,9 +51,10 @@ If any blocker remains, run only the synthetic/API acceptance track and label it
 
 ### Gate 0 — exact-head CI
 
-- [x] Confirm exact branch head `0276223fd2bffa003d87de7288a3c5a620040297` on `integration/phase0-intelligence-reconciliation-2026-12-17`.
-- [x] Confirm completed green push and PR workflows on that exact SHA: [push run 50215078785](https://github.com/ejbm2001/Fantasy-System/actions/runs/50215078785) and [PR run 50215087628](https://github.com/ejbm2001/Fantasy-System/actions/runs/50215087628).
+- [x] Confirm exact branch head `4f2defe43cf07d919cd3014d4887d0363c4adea2` on `integration/phase0-intelligence-reconciliation-2026-12-17`.
+- [x] Confirm completed green push and PR workflows on that exact SHA: [push run 50218622319](https://github.com/ejbm2001/Fantasy-System/actions/runs/50218622319) and [PR run 50218627865](https://github.com/ejbm2001/Fantasy-System/actions/runs/50218627865).
 - [x] Confirm all four jobs pass in both runs: Python 3.11, Python 3.12, dependency audit, PostgreSQL immutability/backup/restore.
+- [x] Confirm CI starts the API with disposable SQLite settings and validates live `/health` and `/openapi.json` responses on both Python versions.
 - [x] Confirm Ruff lint/format and migrations are included in the Python jobs.
 - [x] Review exact-head job logs: each Python version reported 760 passed, 8 skipped, 5 warnings, and 15 subtests passed; migrations, Ruff lint/format, dependency audit, PostgreSQL immutability, and backup/restore checks completed successfully. Skips and warnings are not counted as passes.
 - [x] Verify missing source kickoff, timezone-naive kickoff, caller-supplied future timestamps, post-kickoff capture, and conflicting provider kickoff timestamps are covered by regression tests.
@@ -90,7 +91,7 @@ Then execute the tenant/authentication checks below against the disposable datab
 
 - [ ] Use a disposable local/test database, never production data.
 - [ ] Run migrations from an empty database and verify current Alembic head.
-- [ ] Run /health and API OpenAPI generation.
+- [ ] Run /health and API OpenAPI generation manually against a clean local disposable environment (automated CI coverage now passes).
 - [ ] Verify unauthenticated prediction list and Yahoo disconnect return 401.
 - [ ] Verify Alice can read only Alice's prediction records; Bob's prediction ID returns 404.
 - [ ] Verify duplicate prediction keys return 409.
@@ -102,6 +103,8 @@ Then execute the tenant/authentication checks below against the disposable datab
 - [ ] Verify league IDs and settings remain isolated across tenants and across multiple leagues owned by one tenant.
 
 ### Automated acceptance coverage confirmed in the latest CI run
+
+- [x] CI launches Uvicorn and uses `scripts/ci_api_smoke.py` to verify HTTP health response fields, healthy process status, OpenAPI 3.x metadata, API title, and required `/` and `/health` paths. This is a disposable CI runtime check, not provider connectivity or the separate manual local smoke sequence.
 
 The following test coverage exists in the repository and was included in the 760-pass Python test runs on both Python versions. This is automated test evidence, not a substitute for manually running the disposable-environment smoke sequence above.
 

@@ -78,6 +78,7 @@ from app.services.waiver_accuracy import (
 from app.services.yahoo_api import (
     YahooAPIError,
     fetch_yahoo_league,
+    fetch_yahoo_league_teams,
     fetch_yahoo_team_roster,
     fetch_yahoo_user_leagues,
     fetch_yahoo_user_teams,
@@ -95,6 +96,7 @@ from app.services.yahoo_oauth import (
     refresh_yahoo_access_token,
 )
 from app.services.yahoo_roster import parse_yahoo_roster_players
+from app.services.yahoo_team_rosters import ingest_yahoo_league_team_rosters
 
 settings = get_settings()
 app = FastAPI(
@@ -677,6 +679,184 @@ def read_yahoo_team_roster(
         "roster_identity_state": "canonical_crosswalk_resolved",
         "eligibility_state": "verified" if all_eligibility_verified else "partial",
         "players": response_players,
+    }
+
+
+
+
+@app.post("/v1/leagues/yahoo/{league_id}/team-rosters/sync", tags=["leagues"])
+def sync_yahoo_league_team_rosters(
+    league_id: str,
+    game_key: str = Query(min_length=1, max_length=12),
+    season: int = Query(ge=2000, le=2100),
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Fetch every roster for one verified league using only its tenant-bound Yahoo token.
+
+    This is read-only. Provider-parsed snapshots remain unverified until a separate
+    lineup/eligibility authority validates them; a roster is not a starting lineup.
+    """
+    profile = get_league_profile(
+        session,
+        owner_id=user.user_id,
+        provider="yahoo",
+        provider_league_id=league_id,
+        season=season,
+    )
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Yahoo league profile not found")
+    if profile.verification_state != "verified":
+        raise HTTPException(
+            status_code=409,
+            detail="A verified Yahoo league profile is required before team-roster retrieval",
+        )
+    now = datetime.now(UTC)
+    retrieved_at = profile.retrieved_at
+    if retrieved_at.tzinfo is None:
+        retrieved_at = retrieved_at.replace(tzinfo=UTC)
+    age = now - retrieved_at
+    if age < timedelta(0) or age > LEAGUE_PROFILE_MAX_AGE:
+        raise HTTPException(
+            status_code=409,
+            detail="Yahoo league profile is stale or future-dated; refresh league settings before team-roster retrieval",
+        )
+
+    provenance = profile.configuration.get("_dna", {})
+    expected_league_key = f"{game_key}.l.{league_id}"
+    expected_team_key = f"{expected_league_key}.t.{profile.provider_team_id}"
+    expected_team_count = profile.configuration.get("num_teams")
+    if (
+        not isinstance(provenance, dict)
+        or provenance.get("league_key") != expected_league_key
+        or provenance.get("team_key") != expected_team_key
+        or not profile.provider_team_id
+        or isinstance(expected_team_count, bool)
+        or not isinstance(expected_team_count, int)
+        or not 2 <= expected_team_count <= 32
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Verified league team count or Yahoo game/league/team identity is missing or inconsistent",
+        )
+
+    try:
+        tokens = load_oauth_tokens(
+            session,
+            owner_id=user.user_id,
+            provider="yahoo",
+            provider_user_id=profile.provider_user_id,
+        )
+    except (TokenVaultUnavailable, ValueError) as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Yahoo credentials could not be safely loaded; reconnect the account",
+        ) from exc
+    if tokens is None:
+        raise HTTPException(status_code=409, detail="Yahoo account is not connected")
+    expires_at = tokens.get("expires_at")
+    if expires_at is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Yahoo access-token expiry is missing; reconnect the account",
+        )
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=UTC)
+    if expires_at <= datetime.now(UTC):
+        try:
+            tokens = refresh_yahoo_access_token(
+                session,
+                owner_id=user.user_id,
+                provider_user_id=profile.provider_user_id,
+                settings=settings,
+            )
+            session.commit()
+            expires_at = tokens.get("expires_at")
+            if expires_at is None:
+                raise YahooOAuthError("Yahoo refresh did not return a token expiry")
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=UTC)
+            if expires_at <= datetime.now(UTC):
+                raise YahooOAuthError("Yahoo refresh returned an expired access token")
+        except (YahooOAuthError, TokenVaultUnavailable, ValueError) as exc:
+            session.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail="Yahoo access token expired or could not be refreshed; reconnect the account",
+            ) from exc
+
+    league_key = expected_league_key
+    access_token = tokens["access_token"]
+    try:
+        snapshots = ingest_yahoo_league_team_rosters(
+            session,
+            owner_id=user.user_id,
+            provider_user_id=profile.provider_user_id,
+            provider_league_id=profile.provider_league_id,
+            season=profile.season,
+            league_key=league_key,
+            expected_team_count=expected_team_count,
+            authenticated_team_id=profile.provider_team_id,
+            fetch_team_directory=lambda: fetch_yahoo_league_teams(
+                access_token, league_key
+            ),
+            fetch_team_roster=lambda team: fetch_yahoo_team_roster(
+                access_token, league_key, team.provider_team_id
+            ),
+            parse_roster_players=lambda payload: parse_yahoo_roster_players(
+                session, payload
+            ),
+            retrieved_at=datetime.now(UTC),
+        )
+        session.commit()
+    except LookupError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="A Yahoo roster contains player IDs without canonical crosswalks",
+        ) from exc
+    except YahooAPIError as exc:
+        session.rollback()
+        message = str(exc)
+        safe_detail = (
+            message
+            if message.startswith(
+                (
+                    "Yahoo Fantasy Sports API access is not approved",
+                    "Yahoo rejected the access token",
+                )
+            )
+            else "Yahoo league team-roster retrieval failed; no partial snapshot set was committed"
+        )
+        raise HTTPException(status_code=502, detail=safe_detail) from exc
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=422,
+            detail="Yahoo league team-roster data failed validation; no partial snapshot set was committed",
+        ) from exc
+
+    return {
+        "provider": "yahoo",
+        "league_id": profile.provider_league_id,
+        "season": profile.season,
+        "team_count": len(snapshots),
+        "retrieved_at": snapshots[0].retrieved_at if snapshots else None,
+        "snapshot_state": "provider_response_parsed_unverified",
+        "lineup_state": "not_verified",
+        "teams": [
+            {
+                "team_id": snapshot.provider_team_id,
+                "team_key": snapshot.provider_team_key,
+                "player_count": snapshot.player_count,
+                "completeness_state": snapshot.completeness_state,
+            }
+            for snapshot in snapshots
+        ],
+        "note": (
+            "Yahoo roster responses were parsed and stored as immutable snapshots. "
+            "This does not verify active lineups, player eligibility, or matchup win probability."
+        ),
     }
 
 

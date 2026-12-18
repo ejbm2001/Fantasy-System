@@ -322,3 +322,39 @@ def test_unconfigured_league_slot_blocks_roster_eligibility(session):
 
     assert result["status"] == "block"
     assert "lineup slot WR is not configured in league settings" in result["reasons"]
+
+def test_authenticated_roster_persistence_rejects_partial_league_profile(session):
+    profile = LeagueProfileRow(
+        owner_id="alice",
+        provider="yahoo",
+        provider_user_id="yahoo-user-alice",
+        provider_league_id="league-a",
+        provider_team_id="team-a",
+        season=2026,
+        configuration={"roster_positions": [{"position": "WR", "count": 1}]},
+        configuration_hash="a" * 64,
+        verification_state="partial",
+        retrieved_at=NOW,
+    )
+    session.add(profile)
+    session.flush()
+    player = YahooRosterPlayer(
+        provider_player_id="yahoo-1",
+        canonical_player_id="nfl:player:1",
+        full_name="Receiver One",
+        position="WR",
+        eligible_positions=("WR", "W/R/T"),
+        eligibility_state="provider_observed_unverified",
+    )
+
+    with pytest.raises(ValueError, match="verified Yahoo league profile"):
+        persist_authenticated_yahoo_roster(
+            session,
+            owner_id="alice",
+            profile=profile,
+            players=[player],
+            retrieved_at=NOW,
+        )
+
+    assert session.scalars(select(LeagueRosterPlayerRow)).all() == []
+

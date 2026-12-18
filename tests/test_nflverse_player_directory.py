@@ -183,7 +183,7 @@ def test_identity_conflict_rolls_back_entire_directory_batch(session):
     assert session.get(NFLPlayerRow, "gsis:gsis-2") is None
 
 
-def test_bridge_rejects_provider_id_remapping(session):
+def test_bridge_quarantines_provider_ids_reused_across_gsis_rows(session):
     import_nflverse_player_directory(
         session,
         [
@@ -192,12 +192,22 @@ def test_bridge_rejects_provider_id_remapping(session):
         ],
         retrieved_at=NOW,
     )
-    with pytest.raises(ValueError, match="conflicting GSIS"):
-        import_ffverse_player_id_bridge(
-            session,
-            [
-                {"gsis_id": "gsis-1", "yahoo_id": "shared"},
-                {"gsis_id": "gsis-2", "yahoo_id": "shared"},
-            ],
-        )
+    counts = import_ffverse_player_id_bridge(
+        session,
+        [
+            {"gsis_id": "gsis-1", "yahoo_id": "shared", "sleeper_id": "s-1"},
+            {"gsis_id": "gsis-2", "yahoo_id": "shared", "sleeper_id": "s-2"},
+        ],
+    )
+    assert counts == {
+        "crosswalks_created": 2,
+        "unmatched_gsis_rows": 0,
+        "provider_ids_seen": 4,
+        "ambiguous_provider_ids_skipped": 1,
+    }
     assert session.query(PlayerCrosswalkRow).filter_by(provider="yahoo").count() == 0
+    assert session.query(PlayerCrosswalkRow).filter_by(provider="sleeper").count() == 2
+    with pytest.raises(LookupError):
+        resolve_canonical_player_id(
+            session, provider="yahoo", provider_player_id="shared"
+        )

@@ -227,7 +227,7 @@ def test_parse_yahoo_league_reads_top_level_team_count_and_normalizes_integer():
     assert isinstance(result.configuration["num_teams"], int)
 
 
-@pytest.mark.parametrize("invalid_count", [True, 1, 33, "not-a-number"])
+@pytest.mark.parametrize("invalid_count", [True, 1, 21, 33, "not-a-number"])
 def test_parse_yahoo_league_rejects_invalid_team_count(invalid_count):
     payload = {
         "league": {

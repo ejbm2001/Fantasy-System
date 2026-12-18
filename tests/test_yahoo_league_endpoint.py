@@ -484,3 +484,28 @@ def test_import_rejects_token_without_expiry_before_provider_call(api_client, se
         "Yahoo access-token expiry is missing; reconnect the account"
     )
     assert session.scalars(select(LeagueProfileRow)).all() == []
+
+
+def test_import_rejects_refresh_response_without_expiry(api_client, session, monkeypatch):
+    add_yahoo_token(session)
+    monkeypatch.setattr(
+        "app.main.load_oauth_tokens",
+        lambda *args, **kwargs: {
+            "access_token": "expired-access",
+            "refresh_token": "refresh-token",
+            "expires_at": datetime.now(UTC) - timedelta(minutes=1),
+        },
+    )
+    monkeypatch.setattr(
+        "app.main.refresh_yahoo_access_token",
+        lambda *args, **kwargs: {"access_token": "refreshed-without-expiry"},
+    )
+    monkeypatch.setattr(
+        "app.main.fetch_yahoo_user_leagues",
+        lambda *args, **kwargs: pytest.fail("unbounded token must not reach Yahoo API"),
+    )
+    response = api_client.post("/v1/yahoo/leagues/import")
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Yahoo refresh did not return a valid token expiry; reconnect the account"
+    )

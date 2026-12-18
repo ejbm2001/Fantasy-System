@@ -288,7 +288,7 @@ def test_concurrent_duplicate_import_returns_conflict_and_rolls_back(
         raise IntegrityError("insert league profile", {}, Exception("unique conflict"))
 
     monkeypatch.setattr(
-        "app.main.import_yahoo_league_snapshot",
+        "app.main.import_authenticated_yahoo_league_snapshot",
         simulate_concurrent_unique_conflict,
     )
 

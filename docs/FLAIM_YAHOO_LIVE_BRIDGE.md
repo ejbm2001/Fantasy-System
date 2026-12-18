@@ -66,5 +66,23 @@ authenticated Yahoo OAuth, verified roster eligibility, lineup, waiver, or trade
 safety gates. The Flaim reads and D.N.A. upload are separate steps; no automatic
 connector-to-local-server transport is claimed.
 
+For a local D.N.A. API, save the normalized adapter output as a JSON file and run
+the upload helper from the repository root:
+
+```bash
+export DNA_API_BASE_URL="http://127.0.0.1:8000"
+export DNA_BEARER_TOKEN="<your D.N.A. bearer token>"
+python scripts/upload_flaim_yahoo_snapshot.py \
+  --league-id 131831 --snapshot ./return-of-the-masters.json
+
+python scripts/upload_flaim_yahoo_snapshot.py \
+  --league-id 1308208 --snapshot ./house-of-pain.json
+```
+
+The helper reads the bearer token only from the environment, checks the file's
+league ID against the selected allowlisted route, and sends a single POST request.
+It never logs or prints the token and never calls Yahoo. Keep the JSON files private;
+they contain roster and league information.
+
 No real snapshot has yet been uploaded to a running D.N.A. backend. No merge or
 deployment is authorized.

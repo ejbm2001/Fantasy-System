@@ -179,3 +179,22 @@ This remains a synthetic/test integration checkpoint. No live GridIron key or pa
 A provider's weekly player projection can be revised multiple times before kickoff. The adapter therefore derives a deterministic provider record ID from the player/week scope plus the provider publication timestamp, model version, and scoring format. A changed publication revision receives a new evidence row; a repeat retrieval of the same revision retains the original row and its first retrieval timestamp. Reusing the same revision identity with altered projection content is rejected. Retrieval time is audit metadata and does not by itself constitute a changed provider payload.
 
 The revision-identity, scoring-specific record IDs, replay protection, and atomic-batch rollback changes are CI-verified on commit `515ad3582a91bb6803c6419ba989defe822dc8a5`. Workflow run `50196688261` passed Python 3.11, Python 3.12, PostgreSQL immutability/backup-restore, and dependency audit. The rollback test confirms that a later invalid record leaves no partial evidence rows and that the caller's outer session remains usable.
+
+## Provider-neutral injury and transaction contracts
+
+The provider-neutral contract now also defines normalized player availability/injury
+snapshots and player transaction events. Both retain provider record IDs and explicit
+publication/retrieval timestamps; availability additionally supports practice status
+and expected return timestamps. Transaction records normalize event type, source state,
+and NFL team transitions, and validate that a trade identifies two distinct teams.
+
+These models are validation contracts only. They do not claim GridIron coverage, fetch
+provider data, activate a source, or write evidence. Reported/rumored/unknown transaction
+states remain distinct from completed events; only the existing guarded ingestion
+normalization can authorize a completed transaction claim. Provider capabilities remain
+false until real endpoint coverage and provenance are independently checked.
+
+Implementation and tests are committed on
+`research/gridiron-ingestion-bridge-2026-12-17` at
+`acdfab1a010eeff24964b216403dd68215c0325b`; full CI is pending.
+

@@ -28,7 +28,7 @@ Implemented on the development branch:
 - Added separate append-only `yahoo_team_roster_snapshots` and `yahoo_team_roster_snapshot_players` tables, preserving tenant, Yahoo user, league, season, Yahoo team ID/key, source record, retrieval timestamp, and per-player canonical/provider identities.
 - Added strict team-directory parsing that rejects mixed-league team keys, duplicate team identities, missing authenticated team membership, and a directory count that differs from the verified league's configured team count.
 - Added append-only persistence that allows the same player to appear on different teams' snapshots without colliding and preserves provider-observed eligibility as unverified.
-- Added migration-level SQLite/PostgreSQL mutation guards and automated parser/persistence regression tests.
+- Added migration-level SQLite/PostgreSQL mutation guards, migration lifecycle assertions, PostgreSQL immutability coverage, and automated parser/persistence regression tests.
 
 **Important limitation:** this is the storage and validation foundation, not an authenticated live ingestion endpoint. No claim is made that Yahoo app entitlement permits league-wide team discovery or every opponent roster request. The route that obtains a team directory, fetches each roster with the tenant's OAuth token, verifies the returned team identity, and writes these snapshots remains to be implemented after the provider response contract is confirmed. Snapshot state `provider_response_parsed` is deliberately not called complete or lineup-verified.
 

@@ -13,7 +13,7 @@ Prepare the current D.N.A. integration branch for a controlled test window this 
 - Working branch: integration/phase0-intelligence-reconciliation-2026-12-17
 - Keep PR #9 draft and unmerged.
 - Do not deploy or write lineup/transaction changes.
-- Latest exact-head verification: commit `49ceb364621f2cb2064afc7cf35cec1cf9c3be6d`; GitHub Actions run [50191469233](https://github.com/ejbm2001/Fantasy-System/actions/runs/50191469233) completed successfully with all four jobs passing (Python 3.11, Python 3.12, dependency audit, PostgreSQL immutability including backup/restore). The four job records were inspected individually; test, migration, lint, formatting, dependency audit, PostgreSQL immutability and backup/restore steps all completed successfully. This supersedes the earlier 80dc09ec32c7fe8392da3c4804c36f5edffc335 checkpoint.
+- Latest code verification before this documentation refresh: PR head `86e7fcf5164df506b165a9d4ac94f2210cc34315`; GitHub Actions run [50200469264](https://github.com/ejbm2001/Fantasy-System/actions/runs/50200469264) completed successfully with all four jobs passing. Python 3.11 and 3.12 each reported 695 passed, 8 skipped, 4 subtests passed; Ruff checks passed. PostgreSQL immutability tests reported 8 passed, and the workflow verified backup/restore preserved the Alembic version, proof-row counts and six immutability triggers. Dependency audit completed successfully. The documentation-only update now being committed will trigger a fresh CI run; update this checkpoint after that run.
 - Prediction timestamps are now required to come from verified projection evidence. Caller-supplied lock_at and kickoff_at fields are rejected. A source record without an aware kickoff_at cannot be captured as a pre-kickoff prediction.
 - Prediction history and detail endpoints derive ownership from the authenticated token. Prediction outcome service requires the owning tenant ID.
 - Yahoo disconnect is tenant-scoped. OAuth outage and revoked-refresh-grant tests check that failed refresh does not overwrite stored credentials.
@@ -43,11 +43,11 @@ If any blocker remains, run only the synthetic/API acceptance track and label it
 
 ### Gate 0 — exact-head CI
 
-- [x] Confirm PR #9 head SHA and branch: `49ceb364621f2cb2064afc7cf35cec1cf9c3be6d` on `integration/phase0-intelligence-reconciliation-2026-12-17`.
-- [x] Confirm completed green GitHub Actions run on that exact SHA: [run 50191469233](https://github.com/ejbm2001/Fantasy-System/actions/runs/50191469233).
+- [x] Confirm code-verification SHA `86e7fcf5164df506b165a9d4ac94f2210cc34315` on `integration/phase0-intelligence-reconciliation-2026-12-17`.
+- [x] Confirm completed green GitHub Actions run on that exact SHA: [run 50200469264](https://github.com/ejbm2001/Fantasy-System/actions/runs/50200469264).
 - [x] Confirm all four jobs pass: Python 3.11, Python 3.12, dependency audit, PostgreSQL immutability/backup/restore.
 - [x] Confirm Ruff lint/format and migrations are included in the Python jobs.
-- [x] Review reported job steps: tests, migrations, lint, formatting, dependency audit, PostgreSQL immutability and backup/restore all completed successfully; no failed or skipped job was reported.
+- [x] Review reported job steps: 695 tests passed and 8 skipped on each Python version; migrations, Ruff lint/format, dependency audit, 8 PostgreSQL immutability tests, and backup/restore checks completed successfully. Eight skipped tests are reported separately and must not be counted as executed passes.
 
 ### Gate 1 — isolated local/API smoke test
 

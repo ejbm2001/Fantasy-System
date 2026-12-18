@@ -216,3 +216,48 @@ def test_kickoff_timestamp_is_normalized_to_utc(session):
     session.flush()
 
     assert load(session).kickoff_at == datetime(2026, 12, 13, 13, 0, tzinfo=UTC)
+
+
+def test_conflicting_provider_kickoff_times_require_review(session):
+    add_projection(session)
+    first = session.query(EvidenceRow).one()
+    first_payload = json.loads(first.value)
+    first_payload["kickoff_at"] = "2026-12-13T13:00:00+00:00"
+    first.value = json.dumps(first_payload)
+    session.add(
+        SourceRegistryRow(
+            provider_key="other-provider",
+            display_name="Other Provider",
+            source_type="commercial_api",
+            supported_categories=["projection"],
+            authority_notes="",
+            enabled=True,
+        )
+    )
+    session.add(
+        PlayerCrosswalkRow(
+            provider="other-provider",
+            provider_player_id="other-123",
+            canonical_player_id=PLAYER_ID,
+        )
+    )
+    session.flush()
+    add_projection(
+        session,
+        points=18.5,
+        standard_deviation=5.0,
+        provider="other-provider",
+        record_id="projection:2026REG:14:other-123",
+    )
+    second = (
+        session.query(EvidenceRow)
+        .filter(EvidenceRow.provider == "other-provider")
+        .one()
+    )
+    second_payload = json.loads(second.value)
+    second_payload["kickoff_at"] = "2026-12-13T14:00:00+00:00"
+    second.value = json.dumps(second_payload)
+    session.flush()
+
+    with pytest.raises(ValueError, match="conflicting current projection or kickoff"):
+        load(session)

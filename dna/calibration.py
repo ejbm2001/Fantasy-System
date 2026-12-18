@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from math import log
+from math import isfinite, log
 from typing import Literal
 
 ForecastKind = Literal["binary", "numeric"]
@@ -45,13 +45,17 @@ class ForecastRecord:
             raise ValueError("Forecast identity, category, event and model version are required.")
         _aware(self.issued_at, "issued_at")
         if self.forecast_kind == "binary":
-            if self.probability is None or not 0 <= self.probability <= 1:
-                raise ValueError("Binary forecasts require probability between 0 and 1.")
+            if (
+                self.probability is None
+                or not isfinite(float(self.probability))
+                or not 0 <= self.probability <= 1
+            ):
+                raise ValueError("Binary forecasts require a finite probability between 0 and 1.")
             if self.predicted_value is not None:
                 raise ValueError("Binary forecasts cannot include predicted_value.")
         elif self.forecast_kind == "numeric":
-            if self.predicted_value is None:
-                raise ValueError("Numeric forecasts require predicted_value.")
+            if self.predicted_value is None or not isfinite(float(self.predicted_value)):
+                raise ValueError("Numeric forecasts require a finite predicted_value.")
             if self.probability is not None:
                 raise ValueError("Numeric forecasts cannot include probability.")
         else:
@@ -72,7 +76,10 @@ class OutcomeObservation:
     def validate(self, forecast: ForecastRecord) -> None:
         if not self.outcome_id.strip() or self.forecast_id != forecast.forecast_id:
             raise ValueError("Outcome identity must reference its forecast.")
-        _aware(self.observed_at, "observed_at")
+        observed_at = _aware(self.observed_at, "observed_at")
+        issued_at = _aware(forecast.issued_at, "issued_at")
+        if observed_at < issued_at:
+            raise ValueError("Outcome cannot be observed before its forecast was issued.")
         if self.status not in ("verified", "unknown"):
             raise ValueError("Unsupported outcome status.")
         if self.status == "verified" and not self.source:
@@ -82,12 +89,16 @@ class OutcomeObservation:
                 raise ValueError("Unknown outcomes cannot contain actual values.")
             return
         if forecast.forecast_kind == "binary":
-            if self.actual_binary is None or self.actual_value is not None:
-                raise ValueError("Verified binary outcomes require only actual_binary.")
-        elif self.actual_value is None or self.actual_binary is not None:
-            raise ValueError("Verified numeric outcomes require only actual_value.")
-        if forecast.unit and self.unit and forecast.unit != self.unit:
-            raise ValueError("Forecast and outcome units must match.")
+            if not isinstance(self.actual_binary, bool) or self.actual_value is not None:
+                raise ValueError("Verified binary outcomes require only a boolean actual_binary.")
+        elif (
+            self.actual_value is None
+            or not isfinite(float(self.actual_value))
+            or self.actual_binary is not None
+        ):
+            raise ValueError("Verified numeric outcomes require a finite actual_value only.")
+        if forecast.unit is not None and forecast.unit != self.unit:
+            raise ValueError("Forecast and outcome units must match exactly.")
 
 
 def build_calibration_report(

@@ -3,7 +3,7 @@
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0014_flaim_yahoo_league_snapshots"
+revision = "0014_flaim_yahoo_snapshot"
 down_revision = "0013_yahoo_roster_week_slots"
 branch_labels = None
 depends_on = None

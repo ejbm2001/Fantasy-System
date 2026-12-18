@@ -4,7 +4,7 @@ name: Read-only live nflverse smoke
 on:
   workflow_dispatch:
   push:
-    branches: ["integration/**"]
+    branches: ["integration/**", "feature/**"]
     paths:
       - ".github/workflows/live-readonly-feed-smoke.yml"
       - "app/integrations/nflverse_results.py"
@@ -12,6 +12,9 @@ on:
       - "app/main.py"
       - "scripts/ci_api_smoke.py"
       - "scripts/live_results_preview_smoke.py"
+      - "scripts/sync_nflverse_player_directory.py"
+      - "app/integrations/nflverse_player_directory.py"
+      - "app/services/sportsdataio_ingestion.py"
 
 permissions:
   contents: read

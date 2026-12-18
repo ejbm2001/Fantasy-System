@@ -15,6 +15,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 EvidenceStatus = Literal["verified", "projected", "assumption", "unknown"]
+AvailabilityBasis = Literal["source_published_at", "provider_retrieved_at"]
 
 
 def _utc(value: datetime) -> datetime:
@@ -35,6 +36,7 @@ class PointInTimeEvidence(BaseModel):
     source_record_id: str | None = Field(default=None, max_length=240)
     observed_at: datetime
     available_at: datetime
+    availability_basis: AvailabilityBasis = "source_published_at"
     retrieved_at: datetime
     valid_until: datetime | None = None
     value: Any = None
@@ -106,6 +108,7 @@ def build_point_in_time_snapshot(
             "source_record_id": item.source_record_id,
             "observed_at": item.observed_at.isoformat(),
             "available_at": item.available_at.isoformat(),
+            "availability_basis": item.availability_basis,
             "retrieved_at": item.retrieved_at.isoformat(),
             "valid_until": item.valid_until.isoformat() if item.valid_until else None,
             "value": item.value,

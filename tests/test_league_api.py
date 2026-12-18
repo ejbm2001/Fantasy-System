@@ -660,6 +660,28 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
         database_session,
         ["canonical-player-a", "canonical-player-b"],
     )
+    # A current projection without source-authoritative kickoff must never fall
+    # back to a caller-supplied timestamp.
+    candidate_b_projection = (
+        database_session.query(EvidenceRow)
+        .filter_by(entity_type="player", entity_id="canonical-player-b", category="projection")
+        .one()
+    )
+    candidate_b_payload = json.loads(candidate_b_projection.value)
+    source_kickoff_b = candidate_b_payload.pop("kickoff_at")
+    candidate_b_projection.value = json.dumps(candidate_b_payload)
+    database_session.flush()
+    missing_source_kickoff = client.post(
+        "/v1/decisions/start-sit",
+        json={**payload, "decision_key": "league-131831-week14-flex-missing-kickoff"},
+        headers=headers,
+    )
+    assert missing_source_kickoff.status_code == 409
+    assert "authoritative kickoff_at" in missing_source_kickoff.json()["detail"]["reason"]
+    candidate_b_payload["kickoff_at"] = source_kickoff_b
+    candidate_b_projection.value = json.dumps(candidate_b_payload)
+    database_session.flush()
+
     unconfigured_slot = client.post(
         "/v1/decisions/start-sit",
         json={**payload, "decision_key": "league-131831-week14-qb", "lineup_slot": "QB"},

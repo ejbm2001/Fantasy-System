@@ -22,6 +22,16 @@ Prepare the current D.N.A. integration branch for a controlled test window this 
 - Migration 0011 adds immutable binary probability forecasts/outcomes. Start/sit capture records an explicit, uncalibrated outscore probability; the authenticated report requires an event type and isolates tenants. Outcome writes require tenant ownership and source/finality metadata, but authoritative final-results ingestion is not yet connected.
 - The authenticated probability report currently measures start/sit outscore-event reliability only. A service-level matchup scenario evaluator and tests now exist: it requires complete verified user/opponent lineups and complete joint player-outcome scenarios, and calculates win/tie/loss probabilities without inventing distributions. It is not yet connected to an authenticated API route or a production scenario/distribution generator, so D.N.A. does not yet produce end-to-end matchup win probabilities.
 
+### Team-aware Yahoo roster snapshot foundation
+
+Implemented on the development branch:
+- Added separate append-only `yahoo_team_roster_snapshots` and `yahoo_team_roster_snapshot_players` tables, preserving tenant, Yahoo user, league, season, Yahoo team ID/key, source record, retrieval timestamp, and per-player canonical/provider identities.
+- Added strict team-directory parsing that rejects mixed-league team keys, duplicate team identities, missing authenticated team membership, and a directory count that differs from the verified league's configured team count.
+- Added append-only persistence that allows the same player to appear on different teams' snapshots without colliding and preserves provider-observed eligibility as unverified.
+- Added migration-level SQLite/PostgreSQL mutation guards and automated parser/persistence regression tests.
+
+**Important limitation:** this is the storage and validation foundation, not an authenticated live ingestion endpoint. No claim is made that Yahoo app entitlement permits league-wide team discovery or every opponent roster request. The route that obtains a team directory, fetches each roster with the tenant's OAuth token, verifies the returned team identity, and writes these snapshots remains to be implemented after the provider response contract is confirmed. Snapshot state `provider_response_parsed` is deliberately not called complete or lineup-verified.
+
 ### Matchup integration — verified opponent roster gate
 
 The service-level matchup scenario evaluator is not a live matchup service. The current authenticated Yahoo roster route fetches and persists only the authenticated user's own team roster. Its persistence model, `LeagueRosterPlayerRow`, is keyed by owner/provider/league/season/player and does not include a Yahoo team ID or a distinct team-roster snapshot identity. It therefore cannot safely represent multiple teams' copies of a player in the same league, and must not be reused as an opponent-roster store.

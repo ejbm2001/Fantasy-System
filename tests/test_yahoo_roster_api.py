@@ -142,7 +142,7 @@ def test_yahoo_roster_api_uses_tenant_token_and_canonical_crosswalk(
 
     monkeypatch.setattr(main, "fetch_yahoo_team_roster", fake_fetch)
     response = client.get(
-        "/v1/leagues/yahoo/131831/roster?season=2026&game_key=470",
+        "/v1/leagues/yahoo/131831/roster?season=2026&game_key=470&week=17",
         headers={"Authorization": f"Bearer {make_token('alice')}"},
     )
 
@@ -181,7 +181,7 @@ def test_yahoo_roster_api_rejects_unverified_profile_before_provider_call(
         lambda *args, **kwargs: pytest.fail("unverified league must not call Yahoo roster API"),
     )
     response = client.get(
-        "/v1/leagues/yahoo/131831/roster?season=2026&game_key=470",
+        "/v1/leagues/yahoo/131831/roster?season=2026&game_key=470&week=17",
         headers={"Authorization": f"Bearer {make_token('alice')}"},
     )
 
@@ -199,7 +199,7 @@ def test_yahoo_roster_api_requires_authenticated_tenant_connection(
     seed_yahoo_profile(database_session)
     monkeypatch.setattr(main, "load_oauth_tokens", lambda session, **kwargs: None)
     response = client.get(
-        "/v1/leagues/yahoo/131831/roster?season=2026&game_key=470",
+        "/v1/leagues/yahoo/131831/roster?season=2026&game_key=470&week=17",
         headers={"Authorization": f"Bearer {make_token('alice')}"},
     )
     assert response.status_code == 409
@@ -218,7 +218,7 @@ def test_yahoo_roster_api_does_not_disclose_another_tenants_league(
         lambda session, **kwargs: pytest.fail("cross-tenant token lookup must not occur"),
     )
     response = client.get(
-        "/v1/leagues/yahoo/131831/roster?season=2026&game_key=470",
+        "/v1/leagues/yahoo/131831/roster?season=2026&game_key=470&week=17",
         headers={"Authorization": f"Bearer {make_token('alice')}"},
     )
     assert response.status_code == 404
@@ -265,7 +265,7 @@ def test_yahoo_roster_api_rejects_stale_league_profile_before_provider_call(
         lambda session, **kwargs: pytest.fail("stale profile must fail before token access"),
     )
     response = client.get(
-        "/v1/leagues/yahoo/131831/roster?season=2026&game_key=470",
+        "/v1/leagues/yahoo/131831/roster?season=2026&game_key=470&week=17",
         headers={"Authorization": f"Bearer {make_token('alice')}"},
     )
     assert response.status_code == 409
@@ -287,7 +287,7 @@ def test_yahoo_roster_api_handles_unavailable_token_vault_safely(
         lambda session, **kwargs: (_ for _ in ()).throw(TokenVaultUnavailable("vault unavailable")),
     )
     response = client.get(
-        "/v1/leagues/yahoo/131831/roster?season=2026&game_key=470",
+        "/v1/leagues/yahoo/131831/roster?season=2026&game_key=470&week=17",
         headers={"Authorization": f"Bearer {make_token('alice')}"},
     )
     assert response.status_code == 503
@@ -313,7 +313,7 @@ def test_yahoo_roster_api_rejects_token_without_expiry_before_provider_call(
         lambda *args, **kwargs: pytest.fail("token without expiry must fail before provider call"),
     )
     response = client.get(
-        "/v1/leagues/yahoo/131831/roster?season=2026&game_key=470",
+        "/v1/leagues/yahoo/131831/roster?season=2026&game_key=470&week=17",
         headers={"Authorization": f"Bearer {make_token('alice')}"},
     )
     assert response.status_code == 409
@@ -351,7 +351,7 @@ def test_yahoo_roster_api_rejects_expired_token_returned_by_refresh(
         lambda *args, **kwargs: pytest.fail("expired refreshed token must not reach Yahoo API"),
     )
     response = client.get(
-        "/v1/leagues/yahoo/131831/roster?season=2026&game_key=470",
+        "/v1/leagues/yahoo/131831/roster?season=2026&game_key=470&week=17",
         headers={"Authorization": f"Bearer {make_token('alice')}"},
     )
     assert response.status_code == 409
@@ -409,13 +409,13 @@ def test_authenticated_team_roster_sync_persists_every_team_as_unverified_snapsh
         },
     )
 
-    def fake_roster(token, league_key, team_id):
+    def fake_roster(token, league_key, team_id, *, week=1):
         calls.append((token, league_key, team_id))
         return _team_roster_payload(team_id)
 
     monkeypatch.setattr(main, "fetch_yahoo_team_roster", fake_roster)
     response = client.post(
-        "/v1/leagues/yahoo/131831/team-rosters/sync?season=2026&game_key=470",
+        "/v1/leagues/yahoo/131831/team-rosters/sync?season=2026&game_key=470&week=17",
         headers={"Authorization": f"Bearer {make_token('alice')}"},
     )
 
@@ -471,7 +471,7 @@ def test_authenticated_team_roster_sync_rolls_back_all_snapshots_on_team_identit
         ),
     )
     response = client.post(
-        "/v1/leagues/yahoo/131831/team-rosters/sync?season=2026&game_key=470",
+        "/v1/leagues/yahoo/131831/team-rosters/sync?season=2026&game_key=470&week=17",
         headers={"Authorization": f"Bearer {make_token('alice')}"},
     )
 
@@ -504,7 +504,7 @@ def test_authenticated_team_roster_sync_rejects_missing_verified_team_count(
         lambda *args, **kwargs: pytest.fail("missing verified team count must fail before token access"),
     )
     response = client.post(
-        "/v1/leagues/yahoo/131831/team-rosters/sync?season=2026&game_key=470",
+        "/v1/leagues/yahoo/131831/team-rosters/sync?season=2026&game_key=470&week=17",
         headers={"Authorization": f"Bearer {make_token('alice')}"},
     )
     assert response.status_code == 409
@@ -526,7 +526,7 @@ def test_authenticated_team_roster_sync_rejects_stale_profile_before_token_acces
         lambda *args, **kwargs: pytest.fail("stale profile must fail before token access"),
     )
     response = client.post(
-        "/v1/leagues/yahoo/131831/team-rosters/sync?season=2026&game_key=470",
+        "/v1/leagues/yahoo/131831/team-rosters/sync?season=2026&game_key=470&week=17",
         headers={"Authorization": f"Bearer {make_token('alice')}"},
     )
     assert response.status_code == 409
@@ -574,13 +574,13 @@ def test_authenticated_team_roster_sync_refreshes_expired_token_before_provider_
         },
     )
 
-    def fake_roster(token, league_key, team_id):
+    def fake_roster(token, league_key, team_id, *, week=1):
         provider_tokens.append(token)
         return _team_roster_payload(team_id)
 
     monkeypatch.setattr(main, "fetch_yahoo_team_roster", fake_roster)
     response = client.post(
-        "/v1/leagues/yahoo/131831/team-rosters/sync?season=2026&game_key=470",
+        "/v1/leagues/yahoo/131831/team-rosters/sync?season=2026&game_key=470&week=17",
         headers={"Authorization": f"Bearer {make_token('alice')}"},
     )
     assert response.status_code == 200, response.text
@@ -604,7 +604,7 @@ def test_authenticated_team_roster_sync_does_not_expose_another_tenants_profile(
         lambda *args, **kwargs: pytest.fail("foreign tenant must not reach token access"),
     )
     response = client.post(
-        "/v1/leagues/yahoo/131831/team-rosters/sync?season=2026&game_key=470",
+        "/v1/leagues/yahoo/131831/team-rosters/sync?season=2026&game_key=470&week=17",
         headers={"Authorization": f"Bearer {make_token('bob')}"},
     )
     assert response.status_code == 404
@@ -642,7 +642,7 @@ def test_authenticated_team_roster_sync_provider_outage_returns_safe_error_and_w
     )
     calls = []
 
-    def fetch_roster(token, league_key, team_id):
+    def fetch_roster(token, league_key, team_id, *, week=1):
         calls.append(team_id)
         if team_id == "9":
             raise YahooAPIError("simulated provider outage with private details")
@@ -650,7 +650,7 @@ def test_authenticated_team_roster_sync_provider_outage_returns_safe_error_and_w
 
     monkeypatch.setattr(main, "fetch_yahoo_team_roster", fetch_roster)
     response = client.post(
-        "/v1/leagues/yahoo/131831/team-rosters/sync?season=2026&game_key=470",
+        "/v1/leagues/yahoo/131831/team-rosters/sync?season=2026&game_key=470&week=17",
         headers={"Authorization": f"Bearer {make_token('alice')}"},
     )
 

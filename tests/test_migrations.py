@@ -34,6 +34,8 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
         "start_sit_decision_outcomes",
         "waiver_decisions",
         "waiver_decision_outcomes",
+        "probability_forecasts",
+        "probability_outcomes",
     }.issubset(tables)
     evidence_indexes = {index["name"]: index for index in inspector.get_indexes("evidence_records")}
     assert bool(evidence_indexes["uq_evidence_provider_record_scope"]["unique"])
@@ -142,6 +144,13 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
         with pytest.raises(DBAPIError, match="immutable"):
             connection.execute(text("DELETE FROM prediction_outcomes WHERE id = 'outcome-test'"))
 
+        connection.execute(text("""INSERT INTO probability_forecasts (id, owner_id, forecast_key, season, week, season_type, event_type, event_definition_version, event_description, subject_type, subject_id, probability, model_version, evidence_snapshot, forecast_digest, issued_at, lock_at, event_cutoff_at) VALUES ('probability-test','tenant-test','probability-key',2026,14,'REG','matchup_win','v1','Team wins matchup','fantasy_team','team-test',0.72,'dna-win-v1','{}','probability-digest','2026-12-01T12:00:00+00:00','2026-12-06T12:00:00+00:00','2026-12-06T16:00:00+00:00')"""))
+        connection.execute(text("""INSERT INTO probability_outcomes (id, forecast_id, actual_outcome, actual_source, source_record_id, finality_policy, retrieved_at, scored_at) VALUES ('probability-outcome-test','probability-test',1,'official-provider','matchup-final-14','final-v1','2026-12-06T17:00:00+00:00','2026-12-06T17:05:00+00:00')"""))
+        with pytest.raises(DBAPIError, match='immutable'):
+            connection.execute(text("UPDATE probability_forecasts SET probability=0.01 WHERE id='probability-test'"))
+        with pytest.raises(DBAPIError, match='immutable'):
+            connection.execute(text("DELETE FROM probability_outcomes WHERE id='probability-outcome-test'"))
+
     command.downgrade(config, "base")
     remaining = set(inspect(engine).get_table_names())
     assert "evidence_records" not in remaining
@@ -153,6 +162,8 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
     assert "start_sit_decision_outcomes" not in remaining
     assert "waiver_decisions" not in remaining
     assert "waiver_decision_outcomes" not in remaining
+    assert "probability_forecasts" not in remaining
+    assert "probability_outcomes" not in remaining
     engine.dispose()
     get_settings.cache_clear()
 

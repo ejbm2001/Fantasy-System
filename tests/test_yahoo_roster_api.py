@@ -481,7 +481,7 @@ def test_authenticated_team_roster_sync_rolls_back_all_snapshots_on_team_identit
 
 def test_authenticated_team_roster_sync_requires_authentication(client):
     response = client.post(
-        "/v1/leagues/yahoo/131831/team-rosters/sync?season=2026&game_key=470"
+        "/v1/leagues/yahoo/131831/team-rosters/sync?season=2026&game_key=470&week=17"
     )
     assert response.status_code == 401
 

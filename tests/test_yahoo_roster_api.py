@@ -9,7 +9,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.config import Settings
 from app.db.base import Base
-from app.db.models import LeagueRosterPlayerRow, NFLPlayerRow
+from app.db.models import LeagueProfileRow, LeagueRosterPlayerRow, NFLPlayerRow
 from app.db.repositories import store_authenticated_yahoo_league_profile
 from app.db.session import get_db_session
 from app.main import app
@@ -151,6 +151,37 @@ def test_yahoo_roster_api_uses_tenant_token_and_canonical_crosswalk(
     assert roster_row.owner_id == "alice"
     assert roster_row.provider_league_id == "131831"
     assert roster_row.verification_state == "verified"
+
+
+def test_yahoo_roster_api_rejects_unverified_profile_before_provider_call(
+    client, database_session, monkeypatch
+):
+    from app import main
+
+    seed_yahoo_profile(database_session)
+    profile = database_session.query(LeagueProfileRow).one()
+    profile.verification_state = "imported_unverified"
+    database_session.commit()
+
+    monkeypatch.setattr(
+        main,
+        "load_oauth_tokens",
+        lambda session, **kwargs: pytest.fail("unverified league must fail before token access"),
+    )
+    monkeypatch.setattr(
+        main,
+        "fetch_yahoo_team_roster",
+        lambda *args, **kwargs: pytest.fail("unverified league must not call Yahoo roster API"),
+    )
+    response = client.get(
+        "/v1/leagues/yahoo/131831/roster?season=2026&game_key=470",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "A verified Yahoo league profile is required before roster retrieval"
+    )
 
 
 def test_yahoo_roster_api_requires_authenticated_tenant_connection(

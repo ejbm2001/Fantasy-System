@@ -192,6 +192,7 @@ class YahooTeamRosterSnapshotRow(Base):
     provider_user_id: Mapped[str] = mapped_column(String(160), nullable=False)
     provider_league_id: Mapped[str] = mapped_column(String(160), nullable=False)
     season: Mapped[int] = mapped_column(nullable=False)
+    week: Mapped[int] = mapped_column(nullable=False, default=1)
     provider_team_id: Mapped[str] = mapped_column(String(160), nullable=False)
     provider_team_key: Mapped[str] = mapped_column(String(200), nullable=False)
     source_provider: Mapped[str] = mapped_column(String(80), nullable=False)
@@ -225,6 +226,9 @@ class YahooTeamRosterPlayerRow(Base):
     position: Mapped[str] = mapped_column(String(8), nullable=False)
     eligible_positions: Mapped[list[str]] = mapped_column(JSON, nullable=False)
     eligibility_state: Mapped[str] = mapped_column(String(32), nullable=False)
+    selected_position: Mapped[str | None] = mapped_column(String(16))
+    lineup_slot_state: Mapped[str] = mapped_column(String(24), nullable=False, default="unknown")
+    lock_state: Mapped[str] = mapped_column(String(24), nullable=False, default="unknown")
 
 
 class OAuthStateRow(Base):

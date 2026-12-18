@@ -85,6 +85,31 @@ def _wilson_interval(successes: int, total: int, confidence: float = 0.95) -> tu
     return (max(0.0, center - margin), min(1.0, center + margin))
 
 
+def record_forecast_outcome(session: Session, *, claim_id: str, actual_outcome: bool, target_at: datetime, resolved_at: datetime, outcome_definition_version: str, baseline_probability: float | None = None) -> SourceForecastEvaluationRow:
+    claim = session.get(SourceClaimRow, claim_id)
+    if claim is None: raise ValueError("forecast claim does not exist")
+    if claim.forecast_probability is None: raise ValueError("claim has no locked forecast probability")
+    if not outcome_definition_version.strip(): raise ValueError("outcome definition version is required")
+    if baseline_probability is not None and (isinstance(baseline_probability, bool) or not isfinite(baseline_probability) or not 0 <= baseline_probability <= 1):
+        raise ValueError("baseline probability must be finite and between 0 and 1")
+    for value, field in ((target_at, "target_at"), (resolved_at, "resolved_at")):
+        if value.tzinfo is None or value.utcoffset() is None: raise ValueError(f"{field} must be timezone-aware")
+    target, resolved = target_at.astimezone(UTC), resolved_at.astimezone(UTC)
+    if resolved < target: raise ValueError("outcome cannot be resolved before its target time")
+    if resolved < claim.published_at: raise ValueError("outcome cannot resolve before forecast publication")
+    existing = session.scalar(select(SourceForecastEvaluationRow).where(SourceForecastEvaluationRow.claim_id == claim_id))
+    expected = (bool(actual_outcome), target, resolved, outcome_definition_version, baseline_probability)
+    if existing is not None:
+        observed = (existing.actual_outcome, existing.target_at, existing.resolved_at, existing.outcome_definition_version, existing.baseline_probability)
+        if observed != expected: raise ValueError("forecast outcome already recorded with different data")
+        return existing
+    category = str(claim.metadata_json.get("intake_category") or claim.claim_type).strip().lower()
+    row = SourceForecastEvaluationRow(claim_id=claim.id, source_key=claim.source_key, publisher_name=claim.publisher_name, author_name=claim.author_name, category=category, horizon_bucket=horizon_bucket(claim.published_at, target), forecast_probability=float(claim.forecast_probability), baseline_probability=baseline_probability, actual_outcome=bool(actual_outcome), outcome_definition_version=outcome_definition_version.strip(), target_at=target, resolved_at=resolved)
+    session.add(row)
+    session.flush()
+    return row
+
+
 def score_reliability(probabilities, outcomes, *, baseline_probabilities=None, minimum_sample=MINIMUM_SCORECARD_SAMPLE):
     if minimum_sample < 1:
         raise ValueError("minimum_sample must be positive")

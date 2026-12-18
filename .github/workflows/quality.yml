@@ -126,4 +126,4 @@ jobs:
           test "$source_version" = "$restored_version"
           test "$source_counts" = "$restored_counts"
           test "$source_triggers" = "$restored_triggers"
-          test "$restored_triggers" = "14"
+          test "$restored_triggers" = "15"

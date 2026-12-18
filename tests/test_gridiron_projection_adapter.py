@@ -124,7 +124,9 @@ def test_adapter_declares_projection_only_capabilities_and_requires_crosswalk():
             assert kwargs == {"season": 2026, "scoring": "half", "source": "gridiron"}
             return [projection_row()]
 
-    adapter = GridIronProjectionAdapter(FakeClient())
+    adapter = GridIronProjectionAdapter(
+        FakeClient(), canonical_player_by_espn_id={123: "nfl:player:123"}
+    )
     assert adapter.capabilities.supports_projections is True
     assert adapter.capabilities.supports_schedule is False
     assert adapter.capabilities.supports_results is False
@@ -133,8 +135,6 @@ def test_adapter_declares_projection_only_capabilities_and_requires_crosswalk():
         season_type="REG",
         week=16,
         scoring_format="half_ppr",
-        retrieved_at=NOW,
-        canonical_player_by_espn_id={123: "nfl:player:123"},
     )
     assert len(normalized) == 1
-    assert unresolved == []
+    assert adapter.last_unresolved_records == []

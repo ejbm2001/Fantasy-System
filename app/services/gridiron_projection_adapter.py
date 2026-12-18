@@ -13,6 +13,7 @@ from typing import Any
 
 from app.services.nfl_provider_contract import (
     NFLProviderCapabilities,
+    NormalizedNFLGame,
     NormalizedNFLProjection,
 )
 
@@ -166,6 +167,6 @@ class GridIronProjectionAdapter:
         self.last_unresolved_records = unresolved
         return normalized
 
-    def fetch_schedule(self, *, season: int, season_type: str, week: int) -> list[Any]:
+    def fetch_schedule(self, *, season: int, season_type: str, week: int) -> list[NormalizedNFLGame]:
         """GridIron's projection-only integration does not claim schedule authority."""
         raise NotImplementedError("GridIron schedule/finality adapter is not implemented")

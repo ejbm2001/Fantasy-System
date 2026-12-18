@@ -44,6 +44,7 @@ def test_postgres_migrations_install_working_immutability_triggers():
             "probability_outcomes",
             "yahoo_team_roster_snapshots",
             "yahoo_team_roster_snapshot_players",
+            "flaim_yahoo_league_snapshots",
         ],
     )
     now = datetime.now(UTC)
@@ -53,6 +54,7 @@ def test_postgres_migrations_install_working_immutability_triggers():
     probability_id = str(uuid4())
     yahoo_snapshot_id = str(uuid4())
     yahoo_snapshot_player_id = str(uuid4())
+    flaim_snapshot_id = str(uuid4())
     row_ids = {
         "prediction_records": prediction_id,
         "prediction_outcomes": str(uuid4()),
@@ -64,6 +66,7 @@ def test_postgres_migrations_install_working_immutability_triggers():
         "probability_outcomes": str(uuid4()),
         "yahoo_team_roster_snapshots": yahoo_snapshot_id,
         "yahoo_team_roster_snapshot_players": yahoo_snapshot_player_id,
+        "flaim_yahoo_league_snapshots": flaim_snapshot_id,
     }
 
     with engine.begin() as connection:
@@ -91,6 +94,7 @@ def test_postgres_migrations_install_working_immutability_triggers():
             "dna_probability_outcomes_immutable",
             "dna_yahoo_team_roster_snapshots_immutable",
             "dna_yahoo_team_roster_snapshot_players_immutable",
+            "dna_flaim_yahoo_league_snapshots_immutable",
         }
 
         connection.execute(
@@ -281,6 +285,24 @@ def test_postgres_migrations_install_working_immutability_triggers():
                 position="WR",
                 eligible_positions=["WR", "W/R/T"],
                 eligibility_state="provider_observed_unverified",
+            )
+        )
+
+        connection.execute(
+            metadata.tables["flaim_yahoo_league_snapshots"].insert().values(
+                id=flaim_snapshot_id,
+                owner_id="postgres-test-owner",
+                provider="yahoo",
+                provider_league_id="131831",
+                provider_team_id="8",
+                season=2026,
+                bridge_source="flaim_connected_yahoo",
+                source_authority="connected_provider_read_unverified_by_dna",
+                verification_state="imported_unverified",
+                retrieved_at=now,
+                snapshot_sha256="a" * 64,
+                snapshot={"league_id": "131831"},
+                created_at=now,
             )
         )
 

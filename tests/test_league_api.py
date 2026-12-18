@@ -1153,3 +1153,29 @@ def test_weekly_results_preview_maps_validation_failure_to_422(client, monkeypat
 
     assert response.status_code == 422
     assert response.json()["detail"] == "unsupported results scope"
+
+
+def test_prediction_calibration_endpoint_is_authenticated_and_tenant_scoped(
+    client, database_session
+):
+    seed_prediction(database_session, "alice", "alice-calibration", 20.0)
+    seed_prediction(database_session, "bob", "bob-calibration", 100.0)
+
+    unauthorized = client.get("/v1/accuracy/prediction-calibration?season=2026")
+    assert unauthorized.status_code == 401
+
+    response = client.get(
+        "/v1/accuracy/prediction-calibration?season=2026&week=14&league_id=league-accuracy",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+    assert response.status_code == 200
+    report = response.json()
+    assert report["owner_id"] == "alice"
+    assert report["source"] == "durable_prediction_ledger"
+    assert report["forecast_count"] == 1
+    assert report["resolved_count"] == 1
+    assert report["numeric_metrics"]["mae"] == 5.0
+    assert report["calibration_status"] == "diagnostic_only"
+    assert report["probability_calibration_status"] == (
+        "not_available_no_stored_event_probabilities"
+    )

@@ -5,7 +5,7 @@ OAuth token and bind the league/team keys to a verified LeagueProfileRow before 
 """
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Callable
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
@@ -162,3 +162,90 @@ def persist_yahoo_team_roster_snapshot(
         )
     session.flush()
     return snapshot
+
+
+
+def extract_yahoo_roster_team_key(payload: dict[str, Any]) -> str:
+    """Require one unambiguous team identity in the provider roster response."""
+    if not isinstance(payload, dict):
+        raise ValueError("Yahoo roster payload must be an object")
+    keys = {
+        node["team_key"].strip()
+        for node in _walk(payload)
+        if isinstance(node.get("team_key"), str) and node["team_key"].strip()
+    }
+    if len(keys) != 1:
+        raise ValueError("Yahoo roster response must contain exactly one team identity")
+    return next(iter(keys))
+
+
+def ingest_yahoo_league_team_rosters(
+    session: Session,
+    *,
+    owner_id: str,
+    provider_user_id: str,
+    provider_league_id: str,
+    season: int,
+    league_key: str,
+    expected_team_count: int,
+    authenticated_team_id: str,
+    fetch_team_directory: Callable[[], dict[str, Any]],
+    fetch_team_roster: Callable[[YahooLeagueTeam], dict[str, Any]],
+    parse_roster_players: Callable[[dict[str, Any]], list[YahooRosterPlayer]],
+    retrieved_at: datetime,
+) -> list[YahooTeamRosterSnapshotRow]:
+    """Fetch, validate and parse every team before writing any roster snapshot.
+
+    The callbacks must be bound by the caller to the authenticated tenant's Yahoo
+    OAuth token and fixed Yahoo API client. The caller owns the surrounding database
+    transaction and must commit only after this function returns successfully.
+    """
+    if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
+        raise ValueError("Yahoo roster retrieval timestamp must include a timezone")
+    if not owner_id.strip() or not provider_user_id.strip():
+        raise ValueError("authenticated tenant and Yahoo user identities are required")
+    if not 2000 <= season <= 2100:
+        raise ValueError("Yahoo roster season is invalid")
+    if not league_key.endswith(f".l.{provider_league_id.strip()}"):
+        raise ValueError("Yahoo league key does not match the verified league ID")
+
+    directory_payload = fetch_team_directory()
+    teams = extract_yahoo_league_teams(
+        directory_payload,
+        league_key=league_key,
+        expected_team_count=expected_team_count,
+        authenticated_team_id=authenticated_team_id,
+    )
+
+    # Complete all provider reads and player parsing before the first INSERT.
+    parsed_rosters: list[tuple[YahooLeagueTeam, list[YahooRosterPlayer]]] = []
+    for team in teams:
+        roster_payload = fetch_team_roster(team)
+        returned_team_key = extract_yahoo_roster_team_key(roster_payload)
+        if returned_team_key != team.provider_team_key:
+            raise ValueError("Yahoo roster response team identity does not match requested team")
+        players = parse_roster_players(roster_payload)
+        if not players:
+            raise ValueError("Yahoo team roster is empty or incomplete")
+        parsed_rosters.append((team, players))
+
+    timestamp = retrieved_at.astimezone(UTC)
+    snapshots = []
+    for team, players in parsed_rosters:
+        source_record_id = (
+            f"yahoo:{team.provider_team_key}:roster:{timestamp.isoformat()}"
+        )
+        snapshots.append(
+            persist_yahoo_team_roster_snapshot(
+                session,
+                owner_id=owner_id,
+                provider_user_id=provider_user_id,
+                provider_league_id=provider_league_id,
+                season=season,
+                team=team,
+                players=players,
+                source_record_id=source_record_id,
+                retrieved_at=timestamp,
+            )
+        )
+    return snapshots

@@ -36,6 +36,8 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
         "waiver_decision_outcomes",
         "probability_forecasts",
         "probability_outcomes",
+        "yahoo_team_roster_snapshots",
+        "yahoo_team_roster_snapshot_players",
     }.issubset(tables)
     evidence_indexes = {index["name"]: index for index in inspector.get_indexes("evidence_records")}
     assert bool(evidence_indexes["uq_evidence_provider_record_scope"]["unique"])
@@ -164,6 +166,8 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
     assert "waiver_decision_outcomes" not in remaining
     assert "probability_forecasts" not in remaining
     assert "probability_outcomes" not in remaining
+    assert "yahoo_team_roster_snapshots" not in remaining
+    assert "yahoo_team_roster_snapshot_players" not in remaining
     engine.dispose()
     get_settings.cache_clear()
 

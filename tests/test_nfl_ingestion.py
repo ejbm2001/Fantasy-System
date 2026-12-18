@@ -12,8 +12,10 @@ from app.services.integrity_firewall import EvidenceCategory, EvidenceState
 from app.services.nfl_ingestion import (
     NFLClaim,
     NFLTeamClaim,
+    ingest_nfl_availability,
     ingest_nfl_claim,
     ingest_nfl_team_claim,
+    ingest_nfl_transaction,
 )
 from app.services.scenario_evidence import (
     load_candidate_evidence,
@@ -498,3 +500,76 @@ def test_scenario_evidence_loader_blocks_missing_usage_or_opponent_data(session)
 
     with pytest.raises(ValueError, match="opponent_defense"):
         load_candidate_evidence(session, player_id="nfl:player:1", opponent_team="BUF", now=NOW)
+
+def test_structured_injury_snapshot_ingests_with_provenance(session):
+    from app.services.nfl_provider_contract import NormalizedNFLAvailability
+
+    add_source(session, enabled=True, categories=["injury"])
+    evidence = NormalizedNFLAvailability.model_validate(
+        {
+            "canonical_player_id": "nfl:player:1",
+            "provider_record_id": "injury-snapshot-1",
+            "status": "questionable",
+            "injury_type": "hamstring",
+            "body_part": "left leg",
+            "practice_status": "LIMITED",
+            "published_at": NOW - timedelta(minutes=20),
+            "retrieved_at": NOW,
+            "expected_return_at": NOW + timedelta(days=7),
+        }
+    )
+    row = ingest_nfl_availability(
+        session, source_key="trusted-feed", availability=evidence, now=NOW
+    )
+    payload = json.loads(row.value)
+    assert row.category == EvidenceCategory.INJURY.value
+    assert row.state == EvidenceState.INFERRED.value
+    assert payload["status"] == "questionable"
+    assert payload["practice_status"] == "LIMITED"
+    assert payload["injury_type"] == "hamstring"
+
+
+def test_structured_transaction_ingests_reported_event_as_inferred_evidence(session):
+    from app.services.nfl_provider_contract import NormalizedNFLTransaction
+
+    add_source(session, enabled=True, categories=["transaction"])
+    event = NormalizedNFLTransaction.model_validate(
+        {
+            "canonical_player_id": "nfl:player:1",
+            "provider_record_id": "transaction-reported-1",
+            "transaction_type": "signed",
+            "state": "reported",
+            "team_to": "PIT",
+            "occurred_at": NOW - timedelta(hours=2),
+            "published_at": NOW - timedelta(hours=1),
+            "retrieved_at": NOW,
+        }
+    )
+    row = ingest_nfl_transaction(
+        session, source_key="trusted-feed", transaction=event, now=NOW
+    )
+    payload = json.loads(row.value)
+    assert row.category == EvidenceCategory.TRANSACTION.value
+    assert row.state == EvidenceState.INFERRED.value
+    assert payload["state"] == "reported"
+    assert payload["team_to"] == "PIT"
+
+
+def test_structured_ingestion_rejects_unknown_canonical_player(session):
+    from app.services.nfl_provider_contract import NormalizedNFLAvailability
+
+    add_source(session, enabled=True, categories=["injury"])
+    evidence = NormalizedNFLAvailability.model_validate(
+        {
+            "canonical_player_id": "nfl:player:missing",
+            "provider_record_id": "injury-missing-player",
+            "status": "out",
+            "published_at": NOW - timedelta(minutes=10),
+            "retrieved_at": NOW,
+        }
+    )
+    with pytest.raises(ValueError, match="unknown canonical"):
+        ingest_nfl_availability(
+            session, source_key="trusted-feed", availability=evidence, now=NOW
+        )
+

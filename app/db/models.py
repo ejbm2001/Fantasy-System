@@ -276,3 +276,35 @@ class OAuthTokenRow(Base):
         onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
+
+
+
+class FlaimYahooLeagueSnapshotRow(Base):
+    """Append-only, tenant-scoped Flaim-to-Yahoo league snapshot; never authenticated Yahoo truth."""
+
+    __tablename__ = "flaim_yahoo_league_snapshots"
+    __table_args__ = (
+        Index(
+            "ix_flaim_yahoo_snapshot_scope",
+            "owner_id",
+            "provider_league_id",
+            "season",
+            "retrieved_at",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    provider: Mapped[str] = mapped_column(String(40), nullable=False)
+    provider_league_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    provider_team_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    season: Mapped[int] = mapped_column(nullable=False)
+    bridge_source: Mapped[str] = mapped_column(String(80), nullable=False)
+    source_authority: Mapped[str] = mapped_column(String(100), nullable=False)
+    verification_state: Mapped[str] = mapped_column(String(24), nullable=False)
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    snapshot_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    snapshot: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )

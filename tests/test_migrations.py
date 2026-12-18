@@ -38,6 +38,7 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
         "probability_outcomes",
         "yahoo_team_roster_snapshots",
         "yahoo_team_roster_snapshot_players",
+        "flaim_yahoo_league_snapshots",
     }.issubset(tables)
     evidence_indexes = {index["name"]: index for index in inspector.get_indexes("evidence_records")}
     assert bool(evidence_indexes["uq_evidence_provider_record_scope"]["unique"])
@@ -153,6 +154,29 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
         with pytest.raises(DBAPIError, match='immutable'):
             connection.execute(text("DELETE FROM probability_outcomes WHERE id='probability-outcome-test'"))
 
+        connection.execute(text("""
+            INSERT INTO flaim_yahoo_league_snapshots (
+                id, owner_id, provider, provider_league_id, provider_team_id, season,
+                bridge_source, source_authority, verification_state, retrieved_at,
+                snapshot_sha256, snapshot, created_at
+            ) VALUES (
+                'flaim-snapshot-test', 'tenant-test', 'yahoo', '131831', '8', 2026,
+                'flaim_connected_yahoo', 'connected_provider_read_unverified_by_dna',
+                'imported_unverified', '2026-12-18T11:00:00+00:00',
+                'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+                '{}', '2026-12-18T11:00:00+00:00'
+            )
+        """))
+        with pytest.raises(DBAPIError):
+            connection.execute(text(
+                "UPDATE flaim_yahoo_league_snapshots SET verification_state='verified' "
+                "WHERE id='flaim-snapshot-test'"
+            ))
+        with pytest.raises(DBAPIError):
+            connection.execute(text(
+                "DELETE FROM flaim_yahoo_league_snapshots WHERE id='flaim-snapshot-test'"
+            ))
+
     command.downgrade(config, "base")
     remaining = set(inspect(engine).get_table_names())
     assert "evidence_records" not in remaining
@@ -168,6 +192,7 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
     assert "probability_outcomes" not in remaining
     assert "yahoo_team_roster_snapshots" not in remaining
     assert "yahoo_team_roster_snapshot_players" not in remaining
+    assert "flaim_yahoo_league_snapshots" not in remaining
     engine.dispose()
     get_settings.cache_clear()
 

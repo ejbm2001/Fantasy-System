@@ -43,6 +43,7 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
         "source_claims",
         "source_claim_relations",
         "source_forecast_evaluations",
+        "forecast_adjudication_events",
     }.issubset(tables)
     evidence_indexes = {index["name"]: index for index in inspector.get_indexes("evidence_records")}
     assert bool(evidence_indexes["uq_evidence_provider_record_scope"]["unique"])
@@ -212,6 +213,11 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
             connection.execute(text("UPDATE source_forecast_evaluations SET actual_outcome=0 WHERE id='source-evaluation-test'"))
         with pytest.raises(DBAPIError, match="append-only"):
             connection.execute(text("DELETE FROM source_forecast_evaluations WHERE id='source-evaluation-test'"))
+        connection.execute(text("""INSERT INTO forecast_adjudication_events (id, claim_id, evaluation_id, status, actual_outcome, outcome_definition_version, reason, evidence_urls, reviewer, recorded_at) VALUES ('adjudication-test','claim-test-row','source-evaluation-test','disputed',NULL,NULL,'Conflicting evidence','["https://example.com/correction"]','reviewer','2026-12-21T12:00:00+00:00')"""))
+        with pytest.raises(DBAPIError, match="append-only"):
+            connection.execute(text("UPDATE forecast_adjudication_events SET status='resolved' WHERE id='adjudication-test'"))
+        with pytest.raises(DBAPIError, match="append-only"):
+            connection.execute(text("DELETE FROM forecast_adjudication_events WHERE id='adjudication-test'"))
 
     command.downgrade(config, "base")
     remaining = set(inspect(engine).get_table_names())
@@ -233,6 +239,7 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
     assert "source_claims" not in remaining
     assert "source_claim_relations" not in remaining
     assert "source_forecast_evaluations" not in remaining
+    assert "forecast_adjudication_events" not in remaining
     engine.dispose()
     get_settings.cache_clear()
 

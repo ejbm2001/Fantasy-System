@@ -387,3 +387,23 @@ class SourceForecastEvaluationRow(Base):
     target_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     resolved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False)
+
+
+class ForecastAdjudicationEventRow(Base):
+    """Append-only adjudication history; the latest event defines effective forecast state."""
+    __tablename__ = "forecast_adjudication_events"
+    __table_args__ = (
+        Index("ix_forecast_adjudication_claim_time", "claim_id", "recorded_at"),
+        Index("ix_forecast_adjudication_status_time", "status", "recorded_at"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    claim_id: Mapped[str] = mapped_column(String(36), ForeignKey("source_claims.id", ondelete="RESTRICT"), nullable=False)
+    evaluation_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("source_forecast_evaluations.id", ondelete="RESTRICT"))
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    actual_outcome: Mapped[bool | None] = mapped_column()
+    outcome_definition_version: Mapped[str | None] = mapped_column(String(80))
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence_urls: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    reviewer: Mapped[str] = mapped_column(String(160), nullable=False)
+    supersedes_event_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("forecast_adjudication_events.id", ondelete="RESTRICT"))
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

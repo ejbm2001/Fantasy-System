@@ -48,6 +48,7 @@ def test_postgres_migrations_install_working_immutability_triggers():
             "source_claims",
             "source_claim_relations",
             "source_forecast_evaluations",
+            "forecast_adjudication_events",
         ],
     )
     now = datetime.now(UTC)
@@ -101,6 +102,7 @@ def test_postgres_migrations_install_working_immutability_triggers():
             "dna_source_claims_immutable",
             "dna_source_claim_relations_immutable",
             "dna_source_forecast_evaluations_immutable",
+            "dna_forecast_adjudication_immutable",
         }
 
         connection.execute(text("""
@@ -141,6 +143,22 @@ def test_postgres_migrations_install_working_immutability_triggers():
         with pytest.raises(DBAPIError, match="append-only"):
             with connection.begin_nested():
                 connection.execute(text("DELETE FROM source_forecast_evaluations WHERE id='scorecard-evaluation-test'"))
+        connection.execute(text("""
+            INSERT INTO forecast_adjudication_events (
+                id, claim_id, evaluation_id, status, actual_outcome, outcome_definition_version,
+                reason, evidence_urls, reviewer, recorded_at
+            ) VALUES (
+                'scorecard-adjudication-test', 'scorecard-claim-test', 'scorecard-evaluation-test',
+                'disputed', NULL, NULL, 'Conflicting evidence', '["https://example.com/correction"]',
+                'reviewer', :now
+            )
+        """), {"now": now + timedelta(days=3)})
+        with pytest.raises(DBAPIError, match="append-only"):
+            with connection.begin_nested():
+                connection.execute(text("UPDATE forecast_adjudication_events SET status='resolved' WHERE id='scorecard-adjudication-test'"))
+        with pytest.raises(DBAPIError, match="append-only"):
+            with connection.begin_nested():
+                connection.execute(text("DELETE FROM forecast_adjudication_events WHERE id='scorecard-adjudication-test'"))
 
         connection.execute(
             metadata.tables["prediction_records"]

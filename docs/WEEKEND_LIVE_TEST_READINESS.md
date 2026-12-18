@@ -13,7 +13,7 @@ Prepare the current D.N.A. integration branch for a controlled test window this 
 - Working branch: integration/phase0-intelligence-reconciliation-2026-12-17
 - Keep PR #9 draft and unmerged.
 - Do not deploy or write lineup/transaction changes.
-- Latest completed code verification: commit `5c41dc5645e00a9bc7e7dbbd9f5f514821449b13`; GitHub Actions push run [50213215573](https://github.com/ejbm2001/Fantasy-System/actions/runs/50213215573) passed all four jobs. Python 3.11 and 3.12 each reported **756 passed, 8 skipped, 5 warnings, and 15 subtests**. Ruff lint/format passed. PostgreSQL 16 migrations, immutable proof triggers, backup/restore parity and dependency audit passed. This is automated CI evidence, not a manual API smoke test or live-provider test.
+- Latest completed code verification: commit `931a25e823284e9f6d4c521c19feab8806d9103b`; GitHub Actions push run [50214583338](https://github.com/ejbm2001/Fantasy-System/actions/runs/50214583338) passed all four jobs. Python 3.11 and 3.12 each reported **760 passed, 8 skipped, 5 warnings, and 15 subtests**. Ruff lint/format passed. PostgreSQL 16 migrations, immutable proof triggers, backup/restore parity and dependency audit passed. This is automated CI evidence, not a manual API smoke test or live-provider test.
 - Prediction timestamps are required to come from verified projection evidence. Caller-supplied lock_at and kickoff_at fields are rejected. A source record without an aware kickoff_at cannot be captured as a pre-kickoff prediction.
 - Start/sit requires authoritative source kickoff timestamps for both candidates, ignores caller-supplied lock/kickoff times, and derives the conservative paired decision lock from the earlier kickoff. Missing kickoff evidence blocks capture.
 - Projection ingestion rejects timezone-naive kickoff values and rejects conflicting provider kickoff times rather than silently choosing one provider's timestamp.
@@ -24,7 +24,7 @@ Prepare the current D.N.A. integration branch for a controlled test window this 
 
 ## Hard blockers to a true live fantasy test
 
-1. **Yahoo developer entitlement:** The registered Yahoo app must have Fantasy Sports API access approved. OAuth consent alone is insufficient if Yahoo denies the API scope.
+1. **Yahoo developer entitlement:** The registered Yahoo app must have Fantasy Sports API access approved. OAuth consent alone is insufficient if Yahoo denies the API scope. Yahoo's current access application describes the API as read-only; product UI displaying Yahoo data must include “Fantasy data provided by Yahoo Fantasy,” the official Yahoo Fantasy logo, and a link back to Yahoo Fantasy.
 2. **Real Yahoo identity:** A real consent flow must succeed, the OIDC identity must bind to the authenticated D.N.A. tenant, and token refresh must work.
 3. **Verified league truth:** The authenticated Yahoo import can promote a profile only when its OAuth-bound league reference, owned team, and all required settings validate; incomplete imports remain partial. No endpoint should bypass that gate. Both user's leagues must be imported separately and independently reconciled for season, scoring categories, roster positions, bench/IR, waivers and playoff configuration before decisions are enabled.
 4. **SportsDataIO entitlement and operator activation:** The protected operations API can register the source disabled, enable it only when both the operations key and provider API key are configured, and disable it again. Enabling is an explicit operator action, not proof of NFL entitlement. SportsDataIO's public API documentation states that its free trial is limited to the UEFA Champions League; NFL feeds require an appropriate NFL subscription. See the [NFL API documentation](https://sportsdata.io/developers/api-documentation/nfl).
@@ -84,6 +84,7 @@ The following test coverage exists in the repository and was included in the 724
 - [x] SportsDataIO source registration is disabled by default; enable/disable are explicit operator actions; sync is gated by credentials and source state (tests/test_sportsdataio_operations.py).
 - [x] Synthetic football explanation scenarios cover role changes, kicker weather/health, D/ST matchup evidence, waiver context, assumptions and stale availability (tests/test_synthetic_football_scenarios.py).
 - [x] Yahoo roster API enforces tenant ownership, verified profile state, stored Yahoo game/league/team identity, fresh league-profile timestamps, encrypted-token availability, exact canonical player crosswalks, and non-empty atomic roster refresh (tests/test_yahoo_roster_api.py, tests/test_roster_eligibility.py).
+- [x] Yahoo league import and roster retrieval reject tokens with missing expiry and reject refresh responses that do not provide a valid future expiry (tests/test_yahoo_league_endpoint.py, tests/test_yahoo_roster_api.py).
 
 Still not executed as a manual Gate 1 run: a clean disposable database migration/smoke session against a running API, two-user API requests against that running instance, and end-to-end refresh/disconnect against a real Yahoo account. Those remain separate checklist items and must not be marked complete from unit tests alone.
 

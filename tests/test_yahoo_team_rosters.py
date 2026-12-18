@@ -144,6 +144,7 @@ def test_persists_separate_append_only_snapshots_for_different_teams(session):
         provider_user_id="yahoo-user",
         provider_league_id="131831",
         season=2026,
+        week=17,
         team=teams[1],
         players=[player("yahoo-123", "nfl:player:123")],
         source_record_id="yahoo:470.l.131831.t.9:2026-12-18T12:00:00Z",

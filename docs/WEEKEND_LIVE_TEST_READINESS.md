@@ -13,7 +13,7 @@ Prepare the current D.N.A. integration branch for a controlled test window this 
 - Working branch: integration/phase0-intelligence-reconciliation-2026-12-17
 - Keep PR #9 draft and unmerged.
 - Do not deploy or write lineup/transaction changes.
-- Previous exact-head checkpoint 80dc09ec32c7fe8392da3c4804c36f5edffc3354 passed all four CI jobs: Python 3.11, Python 3.12, dependency audit, PostgreSQL immutability. Later changes to prediction timing are not covered by that result; wait for CI on the latest head.
+- Latest exact-head verification: commit `9a992a9103f64873a4d012364be3b43a04457df8`; GitHub Actions run [50166489225](https://github.com/ejbm2001/Fantasy-System/actions/runs/50166489225) completed successfully with all four jobs passing (Python 3.11, Python 3.12, dependency audit, PostgreSQL immutability including backup/restore). This supersedes the earlier 80dc09ec32c7fe8392da3c4804c36f5edffc335 checkpoint.
 - Prediction timestamps are now required to come from verified projection evidence. Caller-supplied lock_at and kickoff_at fields are rejected. A source record without an aware kickoff_at cannot be captured as a pre-kickoff prediction.
 - Prediction history and detail endpoints derive ownership from the authenticated token. Prediction outcome service requires the owning tenant ID.
 - Yahoo disconnect is tenant-scoped. OAuth outage and revoked-refresh-grant tests check that failed refresh does not overwrite stored credentials.
@@ -43,11 +43,11 @@ If any blocker remains, run only the synthetic/API acceptance track and label it
 
 ### Gate 0 — exact-head CI
 
-- [ ] Confirm PR #9 head SHA and branch.
-- [ ] Confirm a completed green GitHub Actions run on that exact SHA.
-- [ ] Confirm all four jobs pass: Python 3.11, Python 3.12, dependency audit, PostgreSQL immutability.
-- [ ] Confirm Ruff lint/format and migrations are included in the Python jobs.
-- [ ] Review failed, skipped and environment-gated tests; do not silently ignore them.
+- [x] Confirm PR #9 head SHA and branch: `9a992a9103f64873a4d012364be3b43a04457df8` on `integration/phase0-intelligence-reconciliation-2026-12-17`.
+- [x] Confirm completed green GitHub Actions run on that exact SHA: [run 50166489225](https://github.com/ejbm2001/Fantasy-System/actions/runs/50166489225).
+- [x] Confirm all four jobs pass: Python 3.11, Python 3.12, dependency audit, PostgreSQL immutability/backup/restore.
+- [x] Confirm Ruff lint/format and migrations are included in the Python jobs.
+- [x] Review reported job steps: tests, migrations, lint, formatting, dependency audit, PostgreSQL immutability and backup/restore all completed successfully; no failed or skipped job was reported.
 
 ### Gate 1 — isolated local/API smoke test
 

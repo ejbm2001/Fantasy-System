@@ -194,3 +194,56 @@ class WaiverDecisionOutcomeRow(Base):
     drop_source_record_id: Mapped[str | None] = mapped_column(String(200))
     retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     scored_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ProbabilityForecastRow(Base):
+    """Immutable, explicit event-probability forecast; confidence is not probability."""
+
+    __tablename__ = "probability_forecasts"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "forecast_key", name="uq_probability_owner_key"),
+        Index("ix_probability_scope", "owner_id", "event_type", "season", "week"),
+        Index("ix_probability_subject", "subject_type", "subject_id", "event_cutoff_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
+    owner_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    forecast_key: Mapped[str] = mapped_column(String(200), nullable=False)
+    league_id: Mapped[str | None] = mapped_column(String(160))
+    season: Mapped[int | None] = mapped_column()
+    week: Mapped[int | None] = mapped_column()
+    season_type: Mapped[str | None] = mapped_column(String(8))
+    event_type: Mapped[str] = mapped_column(String(48), nullable=False)
+    event_definition_version: Mapped[str] = mapped_column(String(40), nullable=False)
+    event_description: Mapped[str] = mapped_column(String(500), nullable=False)
+    subject_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    subject_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    probability: Mapped[float] = mapped_column(Float, nullable=False)
+    model_version: Mapped[str] = mapped_column(String(80), nullable=False)
+    evidence_snapshot: Mapped[dict] = mapped_column(JSON, nullable=False)
+    forecast_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    lock_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    event_cutoff_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ProbabilityOutcomeRow(Base):
+    """One immutable, source-attributed, final binary outcome per forecast."""
+
+    __tablename__ = "probability_outcomes"
+    __table_args__ = (
+        UniqueConstraint("forecast_id", name="uq_probability_outcome_once"),
+        UniqueConstraint("actual_source", "source_record_id", name="uq_probability_source_record"),
+        Index("ix_probability_outcome_source", "actual_source", "retrieved_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
+    forecast_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("probability_forecasts.id", ondelete="RESTRICT"), nullable=False
+    )
+    actual_outcome: Mapped[bool] = mapped_column(nullable=False)
+    actual_source: Mapped[str] = mapped_column(String(120), nullable=False)
+    source_record_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    finality_policy: Mapped[str] = mapped_column(String(80), nullable=False)
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    scored_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

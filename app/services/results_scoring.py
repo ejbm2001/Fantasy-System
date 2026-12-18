@@ -89,6 +89,7 @@ def score_finalized_player_week(
                 with session.begin_nested():
                     record_outcome(
                         session,
+                        owner_id=owner_id,
                         prediction_id=prediction.id,
                         actual_value=result.fantasy_points_ppr,
                         actual_source=result.source,

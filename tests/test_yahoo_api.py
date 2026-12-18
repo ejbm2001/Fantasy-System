@@ -92,6 +92,7 @@ def test_fetch_yahoo_team_roster_uses_fixed_host_and_team_key():
         "opaque-token",
         "470.l.131831",
         "8",
+        week=17,
         transport=httpx.MockTransport(handler),
     )
 
@@ -99,7 +100,7 @@ def test_fetch_yahoo_team_roster_uses_fixed_host_and_team_key():
     assert requests[0].url.host == "fantasysports.yahooapis.com"
     assert requests[0].method == "GET"
     assert requests[0].headers["Authorization"] == "Bearer opaque-token"
-    assert requests[0].url.path.endswith("/team/470.l.131831.t.8/roster/players")
+    assert requests[0].url.path.endswith("/team/470.l.131831.t.8/roster;week=17/players")
 
 
 @pytest.mark.parametrize("team_id", ["", "8.t.9", "team-8", "../8"])
@@ -183,3 +184,68 @@ def test_fetch_yahoo_available_players_rejects_invalid_league_key():
 
     with pytest.raises(ValueError, match="Yahoo"):
         fetch_yahoo_available_players("token", "evil.com/path")
+
+
+def test_distinguishes_missing_fantasy_api_entitlement_from_expired_token():
+    def entitlement_handler(request):
+        return httpx.Response(
+            401,
+            json={"error": {"description": 'OAuth oauth_problem="additional_authorization_required"'}},
+        )
+
+    with pytest.raises(YahooAPIError, match="access is not approved") as entitlement_error:
+        fetch_yahoo_league(
+            "token",
+            "470.l.131831",
+            transport=httpx.MockTransport(entitlement_handler),
+        )
+    assert "refreshing the token will not fix entitlement" in str(entitlement_error.value)
+
+    def token_handler(request):
+        return httpx.Response(
+            401,
+            json={"error": {"description": 'OAuth oauth_problem="token_rejected"'}},
+        )
+
+    with pytest.raises(YahooAPIError, match="rejected the access token"):
+        fetch_yahoo_league(
+            "token",
+            "470.l.131831",
+            transport=httpx.MockTransport(token_handler),
+        )
+
+
+def test_fetch_yahoo_league_teams_uses_fixed_host_and_exact_league_key():
+    from app.services.yahoo_api import fetch_yahoo_league_teams
+
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(200, json={"fantasy_content": {"league": []}})
+
+    payload = fetch_yahoo_league_teams(
+        "opaque-token",
+        "470.l.131831",
+        transport=httpx.MockTransport(handler),
+    )
+
+    assert "fantasy_content" in payload
+    assert requests[0].url.host == "fantasysports.yahooapis.com"
+    assert requests[0].method == "GET"
+    assert requests[0].headers["Authorization"] == "Bearer opaque-token"
+    assert requests[0].url.path.endswith("/league/470.l.131831/teams")
+
+
+@pytest.mark.parametrize("league_key", ["", "470.l.x", "470.t.123", "https://evil"])
+def test_fetch_yahoo_league_teams_rejects_invalid_league_key(league_key):
+    from app.services.yahoo_api import fetch_yahoo_league_teams
+
+    with pytest.raises(ValueError, match="Yahoo"):
+        fetch_yahoo_league_teams("token", league_key)
+
+
+@pytest.mark.parametrize("week", [0, 19, -1, True, 1.5])
+def test_fetch_yahoo_team_roster_rejects_invalid_week(week):
+    with pytest.raises(ValueError, match="roster week"):
+        fetch_yahoo_team_roster("token", "470.l.131831", "8", week=week)

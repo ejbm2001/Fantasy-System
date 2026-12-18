@@ -22,6 +22,9 @@ class YahooRosterPlayer(BaseModel):
     position: str
     eligible_positions: tuple[str, ...]
     eligibility_state: str
+    selected_position: str | None = None
+    lineup_slot_state: str = "unknown"
+    lock_state: str = "unknown"
 
 
 def _walk(value: Any):
@@ -59,6 +62,19 @@ def _eligible_positions(player: dict[str, Any]) -> tuple[str, ...]:
         if item is not None and str(item).strip():
             positions.append(str(item).strip().upper())
     return tuple(dict.fromkeys(positions))
+
+
+def _selected_position(player: dict[str, Any]) -> str | None:
+    raw = player.get("selected_position")
+    if isinstance(raw, list):
+        values = [item for item in raw if isinstance(item, dict)]
+        raw = values[0] if len(values) == 1 else None
+    if isinstance(raw, dict):
+        raw = raw.get("position")
+    if raw is None:
+        return None
+    value = str(raw).strip().upper()
+    return value or None
 
 
 def parse_yahoo_roster_players(
@@ -114,6 +130,13 @@ def parse_yahoo_roster_players(
             raise ValueError("Yahoo roster position conflicts with canonical player position")
 
         eligible = _eligible_positions(node)
+        selected_position = _selected_position(node)
+        lineup_slot_state = (
+            "bench" if selected_position == "BN"
+            else "injured_reserve" if selected_position == "IR"
+            else "assigned_non_bench_slot" if selected_position is not None
+            else "unknown"
+        )
         players.append(
             YahooRosterPlayer(
                 provider_player_id=provider_id,
@@ -122,6 +145,9 @@ def parse_yahoo_roster_players(
                 position=canonical.position.upper(),
                 eligible_positions=eligible,
                 eligibility_state="provider_observed_unverified" if eligible else "unknown",
+                selected_position=selected_position,
+                lineup_slot_state=lineup_slot_state,
+                lock_state="unknown",
             )
         )
 

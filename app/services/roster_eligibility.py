@@ -9,6 +9,7 @@ from app.db.models import LeagueProfileRow, LeagueRosterPlayerRow
 from app.services.yahoo_roster import YahooRosterPlayer
 
 ROSTER_ELIGIBILITY_MAX_AGE = timedelta(hours=6)
+LEAGUE_PROFILE_MAX_AGE = timedelta(days=7)
 SUPERFLEX_PLAYER_POSITIONS = {"QB", "RB", "WR", "TE", "W/R/T", "Q/W/R/T"}
 _SLOT_ALIASES = {
     "FLEX": "W/R/T",
@@ -68,12 +69,16 @@ def persist_authenticated_yahoo_roster(
     """Persist a roster only after the caller completed an OAuth-bound Yahoo fetch."""
     if profile.owner_id != owner_id or profile.provider != "yahoo":
         raise ValueError("roster snapshot does not match the authenticated league owner")
-    if not profile.provider_user_id or not profile.provider_league_id:
-        raise ValueError("verified Yahoo account and league identifiers are required")
+    if profile.verification_state != "verified":
+        raise ValueError("a verified Yahoo league profile is required before roster persistence")
+    if not profile.provider_user_id or not profile.provider_league_id or not profile.provider_team_id:
+        raise ValueError("verified Yahoo account, league and team identifiers are required")
     if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
         raise ValueError("roster retrieval timestamp must include a timezone")
 
     retrieved = retrieved_at.astimezone(UTC)
+    if not players:
+        raise ValueError("Yahoo roster snapshot cannot be empty")
     scope = (
         LeagueRosterPlayerRow.owner_id == owner_id,
         LeagueRosterPlayerRow.provider == "yahoo",
@@ -136,6 +141,29 @@ def evaluate_lineup_eligibility(
         raise ValueError("lineup slot is required")
     required_slot = _SLOT_ALIASES.get(slot, slot)
 
+    profile = session.scalar(
+        select(LeagueProfileRow).where(
+            LeagueProfileRow.owner_id == owner_id.strip(),
+            LeagueProfileRow.provider == provider.strip().lower(),
+            LeagueProfileRow.provider_league_id == league_id.strip(),
+            LeagueProfileRow.season == season,
+        )
+    )
+    profile_reasons = []
+    if profile is None:
+        profile_reasons.append("verified league profile is missing")
+    else:
+        if profile.verification_state != "verified":
+            profile_reasons.append("league profile is not verified")
+        profile_retrieved = profile.retrieved_at
+        if profile_retrieved.tzinfo is None or profile_retrieved.utcoffset() is None:
+            profile_retrieved = profile_retrieved.replace(tzinfo=UTC)
+        profile_age = checked_at - profile_retrieved.astimezone(UTC)
+        if profile_age < timedelta(0) or profile_age > LEAGUE_PROFILE_MAX_AGE:
+            profile_reasons.append("league profile is stale or future-dated")
+        if not is_lineup_slot_configured(profile.configuration, slot):
+            profile_reasons.append(f"lineup slot {slot} is not configured in league settings")
+
     rows = session.scalars(
         select(LeagueRosterPlayerRow).where(
             LeagueRosterPlayerRow.owner_id == owner_id.strip(),
@@ -149,10 +177,12 @@ def evaluate_lineup_eligibility(
     results = {}
     for player_id in normalized_ids:
         row = by_player.get(player_id)
-        reasons = []
+        reasons = list(profile_reasons)
         if row is None:
             reasons.append("player is not present in the authenticated league roster snapshot")
         else:
+            if profile is not None and row.provider_user_id != profile.provider_user_id:
+                reasons.append("roster provider account does not match verified league profile")
             if row.verification_state != "verified":
                 reasons.append("roster eligibility is not verified")
             retrieved = row.retrieved_at

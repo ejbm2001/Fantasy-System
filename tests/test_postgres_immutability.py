@@ -40,12 +40,19 @@ def test_postgres_migrations_install_working_immutability_triggers():
             "start_sit_decision_outcomes",
             "waiver_decisions",
             "waiver_decision_outcomes",
+            "probability_forecasts",
+            "probability_outcomes",
+            "yahoo_team_roster_snapshots",
+            "yahoo_team_roster_snapshot_players",
         ],
     )
     now = datetime.now(UTC)
     prediction_id = str(uuid4())
     start_sit_id = str(uuid4())
     waiver_id = str(uuid4())
+    probability_id = str(uuid4())
+    yahoo_snapshot_id = str(uuid4())
+    yahoo_snapshot_player_id = str(uuid4())
     row_ids = {
         "prediction_records": prediction_id,
         "prediction_outcomes": str(uuid4()),
@@ -53,6 +60,10 @@ def test_postgres_migrations_install_working_immutability_triggers():
         "start_sit_decision_outcomes": str(uuid4()),
         "waiver_decisions": waiver_id,
         "waiver_decision_outcomes": str(uuid4()),
+        "probability_forecasts": probability_id,
+        "probability_outcomes": str(uuid4()),
+        "yahoo_team_roster_snapshots": yahoo_snapshot_id,
+        "yahoo_team_roster_snapshot_players": yahoo_snapshot_player_id,
     }
 
     with engine.begin() as connection:
@@ -76,6 +87,10 @@ def test_postgres_migrations_install_working_immutability_triggers():
             "dna_start_sit_decision_outcomes_immutable",
             "dna_waiver_decisions_immutable",
             "dna_waiver_decision_outcomes_immutable",
+            "dna_probability_forecasts_immutable",
+            "dna_probability_outcomes_immutable",
+            "dna_yahoo_team_roster_snapshots_immutable",
+            "dna_yahoo_team_roster_snapshot_players_immutable",
         }
 
         connection.execute(
@@ -199,6 +214,73 @@ def test_postgres_migrations_install_working_immutability_triggers():
                 horizon_weeks=1,
                 retrieved_at=now + timedelta(days=7),
                 scored_at=now + timedelta(days=7),
+            )
+        )
+
+    with engine.begin() as connection:
+        connection.execute(
+            metadata.tables["probability_forecasts"].insert().values(
+                id=probability_id,
+                owner_id="postgres-test-owner",
+                forecast_key=probability_id,
+                league_id="test-league",
+                season=2026,
+                week=14,
+                season_type="REG",
+                event_type="matchup_win",
+                event_definition_version="v1",
+                event_description="Fantasy team wins its matchup",
+                subject_type="fantasy_team",
+                subject_id="team-test",
+                probability=0.72,
+                model_version="postgres-test",
+                evidence_snapshot={},
+                forecast_digest="f" * 64,
+                issued_at=now,
+                lock_at=now + timedelta(hours=1),
+                event_cutoff_at=now + timedelta(hours=2),
+            )
+        )
+        connection.execute(
+            metadata.tables["probability_outcomes"].insert().values(
+                id=row_ids["probability_outcomes"],
+                forecast_id=probability_id,
+                actual_outcome=True,
+                actual_source="postgres-test",
+                source_record_id="final-matchup-1",
+                finality_policy="provider-final-v1",
+                retrieved_at=now + timedelta(hours=3),
+                scored_at=now + timedelta(hours=3),
+            )
+        )
+
+
+        connection.execute(
+            metadata.tables["yahoo_team_roster_snapshots"].insert().values(
+                id=yahoo_snapshot_id,
+                owner_id="postgres-test-owner",
+                provider="yahoo",
+                provider_user_id="yahoo-user",
+                provider_league_id="131831",
+                season=2026,
+                provider_team_id="8",
+                provider_team_key="470.l.131831.t.8",
+                source_provider="yahoo",
+                source_record_id=f"yahoo:roster:{yahoo_snapshot_id}",
+                retrieved_at=now,
+                completeness_state="provider_response_parsed",
+                player_count=1,
+            )
+        )
+        connection.execute(
+            metadata.tables["yahoo_team_roster_snapshot_players"].insert().values(
+                id=yahoo_snapshot_player_id,
+                snapshot_id=yahoo_snapshot_id,
+                provider_player_id="yahoo-player-1",
+                canonical_player_id="nfl:postgres-player-1",
+                position="WR",
+                eligible_positions=["WR", "W/R/T"],
+                eligibility_state="provider_observed_unverified",
             )
         )
 

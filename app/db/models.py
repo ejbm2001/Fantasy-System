@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from sqlalchemy import JSON, DateTime, Index, String, Text, UniqueConstraint
+from sqlalchemy import JSON, DateTime, ForeignKey, Index, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -168,6 +168,67 @@ class LeagueRosterPlayerRow(Base):
     source_provider: Mapped[str] = mapped_column(String(80), nullable=False)
     source_record_id: Mapped[str] = mapped_column(String(160), nullable=False)
     retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class YahooTeamRosterSnapshotRow(Base):
+    """Append-only provider snapshot identifying one Yahoo team's roster."""
+
+    __tablename__ = "yahoo_team_roster_snapshots"
+    __table_args__ = (
+        Index(
+            "ix_yahoo_team_roster_scope",
+            "owner_id",
+            "provider",
+            "provider_league_id",
+            "season",
+            "provider_team_id",
+            "retrieved_at",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    provider: Mapped[str] = mapped_column(String(40), nullable=False)
+    provider_user_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    provider_league_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    season: Mapped[int] = mapped_column(nullable=False)
+    week: Mapped[int] = mapped_column(nullable=False, default=1)
+    provider_team_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    provider_team_key: Mapped[str] = mapped_column(String(200), nullable=False)
+    source_provider: Mapped[str] = mapped_column(String(80), nullable=False)
+    source_record_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    completeness_state: Mapped[str] = mapped_column(String(24), nullable=False)
+    player_count: Mapped[int] = mapped_column(nullable=False)
+
+
+class YahooTeamRosterPlayerRow(Base):
+    """Player membership and provider-observed eligibility in one team snapshot."""
+
+    __tablename__ = "yahoo_team_roster_snapshot_players"
+    __table_args__ = (
+        UniqueConstraint(
+            "snapshot_id",
+            "canonical_player_id",
+            name="uq_yahoo_team_snapshot_player",
+        ),
+        Index("ix_yahoo_team_snapshot_player_identity", "canonical_player_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    snapshot_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("yahoo_team_roster_snapshots.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    provider_player_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    canonical_player_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    position: Mapped[str] = mapped_column(String(8), nullable=False)
+    eligible_positions: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    eligibility_state: Mapped[str] = mapped_column(String(32), nullable=False)
+    selected_position: Mapped[str | None] = mapped_column(String(16))
+    lineup_slot_state: Mapped[str] = mapped_column(String(24), nullable=False, default="unknown")
+    lock_state: Mapped[str] = mapped_column(String(24), nullable=False, default="unknown")
 
 
 class OAuthStateRow(Base):

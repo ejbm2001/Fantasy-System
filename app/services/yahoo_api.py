@@ -17,6 +17,24 @@ class YahooAPIError(RuntimeError):
     """Normalized provider failure without leaking tokens or response secrets."""
 
 
+def _normalize_http_error(exc: httpx.HTTPStatusError) -> YahooAPIError:
+    """Classify API entitlement failures separately from rejected/expired tokens."""
+    status_code = exc.response.status_code
+    response_body = exc.response.text.lower()
+    if "additional_authorization_required" in response_body or (
+        "not authorized to perform this action" in response_body
+    ):
+        return YahooAPIError(
+            "Yahoo Fantasy Sports API access is not approved for this application. "
+            "Complete Yahoo's developer access review; refreshing the token will not fix entitlement."
+        )
+    if "token_rejected" in response_body:
+        return YahooAPIError(
+            "Yahoo rejected the access token. Refresh it or reconnect the Yahoo account."
+        )
+    return YahooAPIError(f"Yahoo request failed with HTTP {status_code}")
+
+
 def _validate_league_key(league_key: str) -> str:
     parts = league_key.strip().split(".")
     if len(parts) != 3 or parts[1] != "l" or not parts[2].isdigit():
@@ -82,8 +100,7 @@ def fetch_yahoo_league(
                     continue
                 break
             except httpx.HTTPStatusError as exc:
-                status_code = exc.response.status_code
-                raise YahooAPIError(f"Yahoo request failed with HTTP {status_code}") from exc
+                raise _normalize_http_error(exc) from exc
     raise YahooAPIError("Yahoo request failed after bounded retries") from last_error
 
 
@@ -92,6 +109,7 @@ def fetch_yahoo_team_roster(
     league_key: str,
     team_id: str,
     *,
+    week: int = 1,
     timeout_seconds: float = 8.0,
     max_attempts: int = 3,
     transport: httpx.BaseTransport | None = None,
@@ -108,8 +126,10 @@ def fetch_yahoo_team_roster(
     safe_team_id = team_id.strip()
     if not safe_team_id.isdigit():
         raise ValueError("Yahoo team ID must be numeric")
+    if isinstance(week, bool) or not isinstance(week, int) or not 1 <= week <= 18:
+        raise ValueError("Yahoo NFL roster week must be an integer from 1 through 18")
     team_key = f"{safe_league_key}.t.{safe_team_id}"
-    url = f"{YAHOO_FANTASY_API}/team/{team_key}/roster/players"
+    url = f"{YAHOO_FANTASY_API}/team/{team_key}/roster;week={week}/players"
     headers = {
         "Authorization": f"Bearer {access_token}",
         "Accept": "application/json",
@@ -148,8 +168,7 @@ def fetch_yahoo_team_roster(
                     continue
                 break
             except httpx.HTTPStatusError as exc:
-                status_code = exc.response.status_code
-                raise YahooAPIError(f"Yahoo request failed with HTTP {status_code}") from exc
+                raise _normalize_http_error(exc) from exc
     raise YahooAPIError("Yahoo request failed after bounded retries") from last_error
 
 
@@ -214,10 +233,34 @@ def _fetch_user_collection(
                     continue
                 break
             except httpx.HTTPStatusError as exc:
-                raise YahooAPIError(
-                    f"Yahoo request failed with HTTP {exc.response.status_code}"
-                ) from exc
+                raise _normalize_http_error(exc) from exc
     raise YahooAPIError("Yahoo request failed after bounded retries") from last_error
+
+
+
+def fetch_yahoo_league_teams(
+    access_token: str,
+    league_key: str,
+    *,
+    timeout_seconds: float = 8.0,
+    max_attempts: int = 3,
+    transport: httpx.BaseTransport | None = None,
+    sleep=time.sleep,
+) -> dict[str, Any]:
+    """Fetch the league's team directory through a fixed Yahoo HTTPS endpoint.
+
+    This is a read-only provider primitive. The caller must still bind the response
+    to an OAuth-authenticated tenant and a previously verified league profile.
+    """
+    safe_key = _validate_league_key(league_key)
+    return _fetch_user_collection(
+        access_token,
+        f"league/{safe_key}/teams",
+        timeout_seconds=timeout_seconds,
+        max_attempts=max_attempts,
+        transport=transport,
+        sleep=sleep,
+    )
 
 
 def fetch_yahoo_user_leagues(

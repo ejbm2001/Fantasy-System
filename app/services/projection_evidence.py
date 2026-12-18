@@ -143,7 +143,21 @@ def load_verified_player_projection(
             or deviation > 40
         ):
             raise ValueError("projection standard deviation must be finite and between 0 and 40")
-        usable.append((row, payload))
+        kickoff_raw = payload.get("kickoff_at")
+        kickoff_at = None
+        if kickoff_raw is not None:
+            if not isinstance(kickoff_raw, str):
+                raise ValueError("projection kickoff_at must be a timezone-aware ISO timestamp")
+            try:
+                kickoff_at = datetime.fromisoformat(kickoff_raw.replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise ValueError(
+                    "projection kickoff_at must be a timezone-aware ISO timestamp"
+                ) from exc
+            if kickoff_at.tzinfo is None or kickoff_at.utcoffset() is None:
+                raise ValueError("projection kickoff_at must include a timezone")
+            kickoff_at = _utc(kickoff_at)
+        usable.append((row, payload, kickoff_at))
 
     if not usable:
         raise ValueError(
@@ -151,20 +165,22 @@ def load_verified_player_projection(
             "week and scoring format"
         )
 
-    # Do not silently choose between providers that disagree on the same player/week.
+    # Provider disagreement about kickoff is as consequential as disagreement
+    # about points: never select a timestamp by silently preferring the newest row.
     projection_values = {
         (
             float(payload["projected_points"]),
             None
             if payload.get("standard_deviation") is None
             else float(payload["standard_deviation"]),
+            kickoff_at,
         )
-        for _, payload in usable
+        for _, payload, kickoff_at in usable
     }
     if len(projection_values) != 1:
-        raise ValueError("conflicting current projection evidence requires review")
+        raise ValueError("conflicting current projection or kickoff evidence requires review")
 
-    selected_row, selected_payload = max(
+    selected_row, selected_payload, kickoff_at = max(
         usable,
         key=lambda item: _utc(item[0].retrieved_at),
     )
@@ -175,4 +191,5 @@ def load_verified_player_projection(
         source=selected_row.provider,
         source_record_id=selected_row.provider_record_id,
         retrieved_at=_utc(selected_row.retrieved_at),
+        kickoff_at=kickoff_at,
     )

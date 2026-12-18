@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
@@ -36,6 +36,33 @@ def add_roster_player(
     retrieved_at=NOW,
 ):
     positions = eligible_positions or ["WR", "W/R/T"]
+    profile = session.scalar(
+        select(LeagueProfileRow).where(
+            LeagueProfileRow.owner_id == owner_id,
+            LeagueProfileRow.provider == "yahoo",
+            LeagueProfileRow.provider_league_id == league_id,
+            LeagueProfileRow.season == 2026,
+        )
+    )
+    if profile is None:
+        session.add(
+            LeagueProfileRow(
+                owner_id=owner_id,
+                provider="yahoo",
+                provider_user_id=f"yahoo-user-{owner_id}",
+                provider_league_id=league_id,
+                provider_team_id=f"team-{owner_id}",
+                season=2026,
+                configuration={"roster_positions": {
+                    "QB": 1, "RB": 1, "WR": 1, "TE": 1,
+                    "W/R/T": 1, "Q/W/R/T": 1, "K": 1, "DEF": 1,
+                }},
+                configuration_hash="a" * 64,
+                verification_state="verified",
+                retrieved_at=NOW,
+            )
+        )
+        session.flush()
     session.add(
         LeagueRosterPlayerRow(
             owner_id=owner_id,
@@ -160,7 +187,7 @@ def test_authenticated_roster_refresh_removes_players_no_longer_on_team(session)
         players=first_snapshot,
         retrieved_at=NOW,
     )
-    assert evaluate(session, player_id="nfl:player:2")["status"] == "allow"
+    assert evaluate(session, player_id="nfl:player:2", slot="WR")["status"] == "allow"
 
     persist_authenticated_yahoo_roster(
         session,
@@ -176,7 +203,7 @@ def test_authenticated_roster_refresh_removes_players_no_longer_on_team(session)
         league_id="league-a",
         season=2026,
         player_ids=["nfl:player:2"],
-        lineup_slot="FLEX",
+        lineup_slot="WR",
         now=NOW + timedelta(minutes=1),
     )
 
@@ -235,3 +262,136 @@ def test_superflex_must_be_configured_as_a_league_roster_slot():
 
     assert is_lineup_slot_configured(configuration, "SUPERFLEX")
     assert not is_lineup_slot_configured(configuration, "K")
+
+
+def test_missing_league_profile_blocks_even_when_roster_row_exists(session):
+    add_roster_player(session)
+    profile = session.scalar(select(LeagueProfileRow))
+    session.delete(profile)
+    session.flush()
+
+    result = evaluate(session)
+
+    assert result["status"] == "block"
+    assert "verified league profile is missing" in result["reasons"]
+
+
+def test_partial_league_profile_blocks_roster_eligibility(session):
+    add_roster_player(session)
+    profile = session.scalar(select(LeagueProfileRow))
+    profile.verification_state = "partial"
+    session.flush()
+
+    result = evaluate(session)
+
+    assert result["status"] == "block"
+    assert "league profile is not verified" in result["reasons"]
+
+
+def test_stale_league_profile_blocks_roster_eligibility(session):
+    add_roster_player(session)
+    profile = session.scalar(select(LeagueProfileRow))
+    profile.retrieved_at = NOW - timedelta(days=8)
+    session.flush()
+
+    result = evaluate(session)
+
+    assert result["status"] == "block"
+    assert "league profile is stale or future-dated" in result["reasons"]
+
+
+def test_provider_account_mismatch_blocks_roster_eligibility(session):
+    add_roster_player(session)
+    profile = session.scalar(select(LeagueProfileRow))
+    profile.provider_user_id = "different-yahoo-account"
+    session.flush()
+
+    result = evaluate(session)
+
+    assert result["status"] == "block"
+    assert "roster provider account does not match verified league profile" in result["reasons"]
+
+
+def test_unconfigured_league_slot_blocks_roster_eligibility(session):
+    add_roster_player(session)
+    profile = session.scalar(select(LeagueProfileRow))
+    profile.configuration = {"roster_positions": [{"position": "QB", "count": 1}]}
+    session.flush()
+
+    result = evaluate(session, slot="WR")
+
+    assert result["status"] == "block"
+    assert "lineup slot WR is not configured in league settings" in result["reasons"]
+
+def test_authenticated_roster_persistence_rejects_partial_league_profile(session):
+    profile = LeagueProfileRow(
+        owner_id="alice",
+        provider="yahoo",
+        provider_user_id="yahoo-user-alice",
+        provider_league_id="league-a",
+        provider_team_id="team-a",
+        season=2026,
+        configuration={"roster_positions": [{"position": "WR", "count": 1}]},
+        configuration_hash="a" * 64,
+        verification_state="partial",
+        retrieved_at=NOW,
+    )
+    session.add(profile)
+    session.flush()
+    player = YahooRosterPlayer(
+        provider_player_id="yahoo-1",
+        canonical_player_id="nfl:player:1",
+        full_name="Receiver One",
+        position="WR",
+        eligible_positions=("WR", "W/R/T"),
+        eligibility_state="provider_observed_unverified",
+    )
+
+    with pytest.raises(ValueError, match="verified Yahoo league profile"):
+        persist_authenticated_yahoo_roster(
+            session,
+            owner_id="alice",
+            profile=profile,
+            players=[player],
+            retrieved_at=NOW,
+        )
+
+    assert session.scalars(select(LeagueRosterPlayerRow)).all() == []
+
+
+
+def test_empty_authenticated_roster_refresh_does_not_erase_existing_snapshot(session):
+    profile = LeagueProfileRow(
+        owner_id="alice",
+        provider="yahoo",
+        provider_user_id="yahoo-user-alice",
+        provider_league_id="league-a",
+        provider_team_id="team-a",
+        season=2026,
+        configuration={"roster": {"WR": 1}},
+        configuration_hash="a" * 64,
+        verification_state="verified",
+        retrieved_at=NOW,
+    )
+    session.add(profile)
+    session.flush()
+    existing = YahooRosterPlayer(
+        provider_player_id="yahoo-1",
+        canonical_player_id="nfl:player:1",
+        full_name="Receiver One",
+        position="WR",
+        eligible_positions=("WR", "W/R/T"),
+        eligibility_state="provider_observed_unverified",
+    )
+    persist_authenticated_yahoo_roster(
+        session, owner_id="alice", profile=profile, players=[existing], retrieved_at=NOW
+    )
+
+    with pytest.raises(ValueError, match="roster snapshot cannot be empty"):
+        persist_authenticated_yahoo_roster(
+            session, owner_id="alice", profile=profile, players=[],
+            retrieved_at=NOW + timedelta(minutes=1)
+        )
+
+    rows = session.scalars(select(LeagueRosterPlayerRow)).all()
+    assert [row.canonical_player_id for row in rows] == ["nfl:player:1"]

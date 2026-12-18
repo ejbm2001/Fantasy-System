@@ -1,18 +1,21 @@
 import hmac
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.db.models import OAuthTokenRow
-from app.db.predictions import WaiverDecisionRow
+from app.db.models import OAuthTokenRow, SourceRegistryRow
+from app.db.predictions import PredictionOutcomeRow, PredictionRow, WaiverDecisionRow
 from app.db.repositories import get_league_profile
 from app.db.session import get_db_session
+from app.integrations.nflverse_results import ResultsFeedError
 from app.schemas.health import HealthResponse
 from app.schemas.identity import AuthenticatedUser
+from app.schemas.prediction import PredictionCaptureCreate, YahooDisconnectRequest
 from app.schemas.league import LeagueProfileResponse
 from app.schemas.start_sit import StartSitDecisionCreate, StartSitDecisionCreated
 from app.schemas.waiver import (
@@ -35,10 +38,22 @@ from app.services.decision_engine import (
 )
 from app.services.decision_gate import GateStatus, evaluate_persisted_player_evidence
 from app.services.oauth_state import InvalidOAuthState
-from app.services.oauth_token_vault import TokenVaultUnavailable, load_oauth_tokens
+from app.services.oauth_token_vault import (
+    TokenVaultUnavailable,
+    load_oauth_tokens,
+    revoke_oauth_tokens,
+)
 from app.services.projection_evidence import load_verified_player_projection
+from app.services.weekly_results_refresh import preview_weekly_results_refresh
+from app.services.prediction_ledger import record_prediction
+from app.services.prediction_calibration import prediction_calibration_report
+from app.services.probability_forecasts import (
+    probability_calibration_report,
+    record_probability_forecast,
+)
 from app.services.recommendation_explanation import build_recommendation_explanation
 from app.services.roster_eligibility import (
+    LEAGUE_PROFILE_MAX_AGE,
     evaluate_lineup_eligibility,
     is_lineup_slot_configured,
     persist_authenticated_yahoo_roster,
@@ -63,6 +78,7 @@ from app.services.waiver_accuracy import (
 from app.services.yahoo_api import (
     YahooAPIError,
     fetch_yahoo_league,
+    fetch_yahoo_league_teams,
     fetch_yahoo_team_roster,
     fetch_yahoo_user_leagues,
     fetch_yahoo_user_teams,
@@ -71,7 +87,7 @@ from app.services.yahoo_import import (
     extract_yahoo_league_refs,
     extract_yahoo_user_team_ids,
 )
-from app.services.yahoo_league_import import import_yahoo_league_snapshot
+from app.services.yahoo_league_import import import_authenticated_yahoo_league_snapshot
 from app.services.yahoo_oauth import (
     YahooOAuthError,
     build_yahoo_authorization_url,
@@ -80,6 +96,7 @@ from app.services.yahoo_oauth import (
     refresh_yahoo_access_token,
 )
 from app.services.yahoo_roster import parse_yahoo_roster_players
+from app.services.yahoo_team_rosters import ingest_yahoo_league_team_rosters
 
 settings = get_settings()
 app = FastAPI(
@@ -134,6 +151,61 @@ def register_sportsdataio_source(
         "supported_categories": source.supported_categories,
         "note": "Registration does not enable the source or validate a provider subscription.",
     }
+
+
+@app.post("/v1/operations/sportsdataio/source/enable", tags=["operations"])
+def enable_sportsdataio_source(
+    operations_key: str | None = Header(default=None, alias="X-DNA-Operations-Key"),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Explicitly enable the provider after an operator configures a subscription key."""
+    expected_key = settings.dna_operations_key
+    if not expected_key:
+        raise HTTPException(status_code=503, detail="Operations sync is not configured")
+    if not operations_key or not hmac.compare_digest(operations_key, expected_key):
+        raise HTTPException(status_code=403, detail="Operations authorization failed")
+    if not settings.sportsdataio_api_key:
+        raise HTTPException(status_code=503, detail="SportsDataIO API key is not configured")
+    try:
+        source = ensure_sportsdataio_source(session)
+        source.enabled = True
+        source.authority_notes = (
+            "SportsDataIO NFL provider explicitly enabled by an authenticated operator. "
+            "Provider subscription entitlement is still verified by the first feed request."
+        )
+        session.commit()
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Existing SportsDataIO source registration requires review",
+        ) from exc
+    return {
+        "provider": source.provider_key,
+        "enabled": source.enabled,
+        "note": "Provider access is not confirmed until a real NFL feed request succeeds.",
+    }
+
+
+@app.post("/v1/operations/sportsdataio/source/disable", tags=["operations"])
+def disable_sportsdataio_source(
+    operations_key: str | None = Header(default=None, alias="X-DNA-Operations-Key"),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Disable SportsDataIO evidence ingestion immediately."""
+    expected_key = settings.dna_operations_key
+    if not expected_key:
+        raise HTTPException(status_code=503, detail="Operations sync is not configured")
+    if not operations_key or not hmac.compare_digest(operations_key, expected_key):
+        raise HTTPException(status_code=403, detail="Operations authorization failed")
+    source = session.scalar(
+        select(SourceRegistryRow).where(SourceRegistryRow.provider_key == "sportsdataio")
+    )
+    if source is None:
+        return {"provider": "sportsdataio", "enabled": False, "status": "not_registered"}
+    source.enabled = False
+    session.commit()
+    return {"provider": source.provider_key, "enabled": False}
 
 
 @app.post("/v1/operations/sportsdataio/nfl/sync", tags=["operations"])
@@ -202,6 +274,33 @@ def start_yahoo_authorization(
         session.rollback()
         raise HTTPException(status_code=503, detail="Yahoo OAuth is not safely configured") from exc
     return RedirectResponse(authorization_url, status_code=302)
+
+
+@app.post("/v1/oauth/yahoo/disconnect", tags=["oauth"])
+def disconnect_yahoo_account(
+    payload: YahooDisconnectRequest,
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Revoke only the selected Yahoo identity owned by the authenticated tenant."""
+    try:
+        revoked = revoke_oauth_tokens(
+            session,
+            owner_id=user.user_id,
+            provider="yahoo",
+            provider_user_id=payload.provider_user_id,
+        )
+        session.commit()
+    except (TokenVaultUnavailable, ValueError) as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=503,
+            detail="Yahoo connection could not be safely disconnected",
+        ) from exc
+    return {
+        "provider": "yahoo",
+        "status": "disconnected" if revoked else "not_connected",
+    }
 
 
 @app.get("/v1/oauth/yahoo/callback", tags=["oauth"])
@@ -281,9 +380,14 @@ def import_authenticated_yahoo_leagues(
         if tokens is None:
             raise HTTPException(status_code=409, detail="Yahoo account is not connected")
         expires_at = tokens.get("expires_at")
-        if expires_at is not None and expires_at.tzinfo is None:
+        if expires_at is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Yahoo access-token expiry is missing; reconnect the account",
+            )
+        if expires_at.tzinfo is None:
             expires_at = expires_at.replace(tzinfo=UTC)
-        if expires_at is not None and expires_at <= datetime.now(UTC):
+        if expires_at <= datetime.now(UTC):
             tokens = refresh_yahoo_access_token(
                 session,
                 owner_id=user.user_id,
@@ -291,6 +395,19 @@ def import_authenticated_yahoo_leagues(
                 settings=settings,
             )
             session.commit()
+            expires_at = tokens.get("expires_at")
+            if expires_at is None:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Yahoo refresh did not return a valid token expiry; reconnect the account",
+                )
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=UTC)
+            if expires_at <= datetime.now(UTC):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Yahoo refresh returned an expired access token; reconnect the account",
+                )
         league_payload = fetch_yahoo_user_leagues(tokens["access_token"], game_key=game_key)
         team_payload = fetch_yahoo_user_teams(tokens["access_token"], game_key=game_key)
         league_refs = extract_yahoo_league_refs(league_payload)
@@ -300,10 +417,13 @@ def import_authenticated_yahoo_leagues(
             league_key = league_ref["league_key"]
             league_id = league_ref["league_id"]
             settings_payload = fetch_yahoo_league(tokens["access_token"], league_key)
-            profile = import_yahoo_league_snapshot(
+            profile = import_authenticated_yahoo_league_snapshot(
                 session,
                 owner_id=user.user_id,
+                authenticated_owner_id=user.user_id,
                 provider_user_id=provider_user_id,
+                authenticated_provider_user_id=token_rows[0].provider_user_id,
+                league_ref=league_ref,
                 payload=settings_payload,
                 retrieved_at=datetime.now(UTC),
                 provider_team_id=team_ids.get(league_id),
@@ -319,7 +439,30 @@ def import_authenticated_yahoo_leagues(
                 }
             )
         session.commit()
-    except (YahooOAuthError, YahooAPIError, TokenVaultUnavailable, ValueError) as exc:
+    except IntegrityError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Yahoo league import conflicted with another update; "
+                "refresh the league list and retry"
+            ),
+        ) from exc
+    except YahooAPIError as exc:
+        session.rollback()
+        message = str(exc)
+        safe_detail = (
+            message
+            if message.startswith(
+                (
+                    "Yahoo Fantasy Sports API access is not approved",
+                    "Yahoo rejected the access token",
+                )
+            )
+            else "Yahoo league discovery or import failed; no unverified data was promoted"
+        )
+        raise HTTPException(status_code=502, detail=safe_detail) from exc
+    except (YahooOAuthError, TokenVaultUnavailable, ValueError) as exc:
         session.rollback()
         raise HTTPException(
             status_code=502,
@@ -331,9 +474,14 @@ def import_authenticated_yahoo_leagues(
         "game_key": game_key,
         "imported_count": len(imported),
         "leagues": imported,
-        "verification_state": "partial",
+        "verification_state": (
+            "verified"
+            if imported and all(item["verification_state"] == "verified" for item in imported)
+            else "partial"
+        ),
         "note": (
-            "League settings are imported as partial until all required truth fields are verified."
+            "Verified profiles require an authenticated league reference, an owned team, "
+            "and complete validated league settings; incomplete imports remain partial."
         ),
     }
 
@@ -390,25 +538,64 @@ def read_yahoo_team_roster(
     )
     if profile is None:
         raise HTTPException(status_code=404, detail="Yahoo league profile not found")
+    if profile.verification_state != "verified":
+        raise HTTPException(
+            status_code=409,
+            detail="A verified Yahoo league profile is required before roster retrieval",
+        )
+    profile_now = datetime.now(UTC)
+    profile_retrieved_at = profile.retrieved_at
+    if profile_retrieved_at.tzinfo is None:
+        profile_retrieved_at = profile_retrieved_at.replace(tzinfo=UTC)
+    profile_age = profile_now - profile_retrieved_at
+    if profile_age < timedelta(0) or profile_age > LEAGUE_PROFILE_MAX_AGE:
+        raise HTTPException(
+            status_code=409,
+            detail="Yahoo league profile is stale or future-dated; refresh league settings before roster retrieval",
+        )
     if not profile.provider_team_id:
         raise HTTPException(
             status_code=409,
             detail="Yahoo team ID is missing from the league profile",
         )
 
-    tokens = load_oauth_tokens(
-        session,
-        owner_id=user.user_id,
-        provider="yahoo",
-        provider_user_id=profile.provider_user_id,
-    )
+    provenance = profile.configuration.get("_dna", {})
+    stored_league_key = provenance.get("league_key") if isinstance(provenance, dict) else None
+    stored_team_key = provenance.get("team_key") if isinstance(provenance, dict) else None
+    expected_league_key = f"{game_key}.l.{league_id}"
+    if (
+        stored_league_key != expected_league_key
+        or stored_team_key != f"{expected_league_key}.t.{profile.provider_team_id}"
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Yahoo game, league, or team identity does not match the verified league profile",
+        )
+
+    try:
+        tokens = load_oauth_tokens(
+            session,
+            owner_id=user.user_id,
+            provider="yahoo",
+            provider_user_id=profile.provider_user_id,
+        )
+    except (TokenVaultUnavailable, ValueError) as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Yahoo credentials could not be safely loaded; reconnect the account",
+        ) from exc
     if tokens is None:
         raise HTTPException(status_code=409, detail="Yahoo account is not connected")
     now = datetime.now(UTC)
     expires_at = tokens.get("expires_at")
-    if expires_at is not None and expires_at.tzinfo is None:
+    if expires_at is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Yahoo access-token expiry is missing; reconnect the account",
+        )
+    if expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=UTC)
-    if expires_at is not None and expires_at <= now:
+    if expires_at <= now:
         try:
             tokens = refresh_yahoo_access_token(
                 session,
@@ -417,12 +604,19 @@ def read_yahoo_team_roster(
                 settings=settings,
             )
             session.commit()
+            expires_at = tokens.get("expires_at")
+            if expires_at is None:
+                raise YahooOAuthError("Yahoo refresh did not return a token expiry")
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=UTC)
+            if expires_at <= datetime.now(UTC):
+                raise YahooOAuthError("Yahoo refresh returned an expired access token")
         except (YahooOAuthError, TokenVaultUnavailable, ValueError) as exc:
             session.rollback()
             raise HTTPException(
                 status_code=409,
                 detail=(
-                    "Yahoo access token expired and could not be refreshed; reconnect the account"
+                    "Yahoo access token expired or could not be refreshed; reconnect the account"
                 ),
             ) from exc
 
@@ -454,7 +648,18 @@ def read_yahoo_team_roster(
         raise HTTPException(status_code=422, detail="Yahoo roster data failed validation") from exc
     except YahooAPIError as exc:
         session.rollback()
-        raise HTTPException(status_code=502, detail="Yahoo roster request failed") from exc
+        message = str(exc)
+        safe_detail = (
+            message
+            if message.startswith(
+                (
+                    "Yahoo Fantasy Sports API access is not approved",
+                    "Yahoo rejected the access token",
+                )
+            )
+            else "Yahoo roster request failed"
+        )
+        raise HTTPException(status_code=502, detail=safe_detail) from exc
 
     persisted_by_player = {row.canonical_player_id: row for row in persisted}
     response_players = []
@@ -475,6 +680,431 @@ def read_yahoo_team_roster(
         "eligibility_state": "verified" if all_eligibility_verified else "partial",
         "players": response_players,
     }
+
+
+@app.post("/v1/leagues/yahoo/{league_id}/team-rosters/sync", tags=["leagues"])
+def sync_yahoo_league_team_rosters(
+    league_id: str,
+    game_key: str = Query(min_length=1, max_length=12),
+    season: int = Query(ge=2000, le=2100),
+    week: int = Query(ge=1, le=18),
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Fetch every roster for one verified league using only its tenant-bound Yahoo token.
+
+    This is read-only. Provider-parsed snapshots remain unverified until a separate
+    lineup/eligibility authority validates them; a roster is not a starting lineup.
+    """
+    profile = get_league_profile(
+        session,
+        owner_id=user.user_id,
+        provider="yahoo",
+        provider_league_id=league_id,
+        season=season,
+    )
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Yahoo league profile not found")
+    if profile.verification_state != "verified":
+        raise HTTPException(
+            status_code=409,
+            detail="A verified Yahoo league profile is required before team-roster retrieval",
+        )
+    now = datetime.now(UTC)
+    retrieved_at = profile.retrieved_at
+    if retrieved_at.tzinfo is None:
+        retrieved_at = retrieved_at.replace(tzinfo=UTC)
+    age = now - retrieved_at
+    if age < timedelta(0) or age > LEAGUE_PROFILE_MAX_AGE:
+        raise HTTPException(
+            status_code=409,
+            detail="Yahoo league profile is stale or future-dated; refresh league settings before team-roster retrieval",
+        )
+
+    provenance = profile.configuration.get("_dna", {})
+    expected_league_key = f"{game_key}.l.{league_id}"
+    expected_team_key = f"{expected_league_key}.t.{profile.provider_team_id}"
+    expected_team_count = profile.configuration.get("num_teams")
+    if (
+        not isinstance(provenance, dict)
+        or provenance.get("league_key") != expected_league_key
+        or provenance.get("team_key") != expected_team_key
+        or not profile.provider_team_id
+        or isinstance(expected_team_count, bool)
+        or not isinstance(expected_team_count, int)
+        or not 2 <= expected_team_count <= 20
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Verified league team count or Yahoo game/league/team identity is missing or inconsistent",
+        )
+
+    try:
+        tokens = load_oauth_tokens(
+            session,
+            owner_id=user.user_id,
+            provider="yahoo",
+            provider_user_id=profile.provider_user_id,
+        )
+    except (TokenVaultUnavailable, ValueError) as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Yahoo credentials could not be safely loaded; reconnect the account",
+        ) from exc
+    if tokens is None:
+        raise HTTPException(status_code=409, detail="Yahoo account is not connected")
+    expires_at = tokens.get("expires_at")
+    if expires_at is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Yahoo access-token expiry is missing; reconnect the account",
+        )
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=UTC)
+    if expires_at <= datetime.now(UTC):
+        try:
+            tokens = refresh_yahoo_access_token(
+                session,
+                owner_id=user.user_id,
+                provider_user_id=profile.provider_user_id,
+                settings=settings,
+            )
+            session.commit()
+            expires_at = tokens.get("expires_at")
+            if expires_at is None:
+                raise YahooOAuthError("Yahoo refresh did not return a token expiry")
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=UTC)
+            if expires_at <= datetime.now(UTC):
+                raise YahooOAuthError("Yahoo refresh returned an expired access token")
+        except (YahooOAuthError, TokenVaultUnavailable, ValueError) as exc:
+            session.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail="Yahoo access token expired or could not be refreshed; reconnect the account",
+            ) from exc
+
+    league_key = expected_league_key
+    access_token = tokens["access_token"]
+    try:
+        snapshots = ingest_yahoo_league_team_rosters(
+            session,
+            owner_id=user.user_id,
+            provider_user_id=profile.provider_user_id,
+            provider_league_id=profile.provider_league_id,
+            season=profile.season,
+            week=week,
+            league_key=league_key,
+            expected_team_count=expected_team_count,
+            authenticated_team_id=profile.provider_team_id,
+            fetch_team_directory=lambda: fetch_yahoo_league_teams(access_token, league_key),
+            fetch_team_roster=lambda team: fetch_yahoo_team_roster(
+                access_token, league_key, team.provider_team_id, week=week
+            ),
+            parse_roster_players=lambda payload: parse_yahoo_roster_players(session, payload),
+            retrieved_at=datetime.now(UTC),
+        )
+        session.commit()
+    except LookupError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="A Yahoo roster contains player IDs without canonical crosswalks",
+        ) from exc
+    except YahooAPIError as exc:
+        session.rollback()
+        message = str(exc)
+        safe_detail = (
+            message
+            if message.startswith(
+                (
+                    "Yahoo Fantasy Sports API access is not approved",
+                    "Yahoo rejected the access token",
+                )
+            )
+            else "Yahoo league team-roster retrieval failed; no partial snapshot set was committed"
+        )
+        raise HTTPException(status_code=502, detail=safe_detail) from exc
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=422,
+            detail="Yahoo league team-roster data failed validation; no partial snapshot set was committed",
+        ) from exc
+
+    return {
+        "provider": "yahoo",
+        "league_id": profile.provider_league_id,
+        "season": profile.season,
+        "week": week,
+        "team_count": len(snapshots),
+        "retrieved_at": snapshots[0].retrieved_at if snapshots else None,
+        "snapshot_state": "provider_response_parsed_unverified",
+        "lineup_state": "not_verified",
+        "teams": [
+            {
+                "team_id": snapshot.provider_team_id,
+                "team_key": snapshot.provider_team_key,
+                "player_count": snapshot.player_count,
+                "completeness_state": snapshot.completeness_state,
+            }
+            for snapshot in snapshots
+        ],
+        "note": (
+            "Yahoo roster responses were parsed and stored as immutable snapshots. "
+            "This does not verify active lineups, player eligibility, or matchup win probability."
+        ),
+    }
+
+
+@app.post("/v1/predictions/projections", tags=["predictions"])
+def capture_verified_projection(
+    payload: PredictionCaptureCreate,
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Capture a server-resolved, source-verified projection before kickoff."""
+    profile = get_league_profile(
+        session,
+        owner_id=user.user_id,
+        provider=payload.provider,
+        provider_league_id=payload.league_id,
+        season=payload.season,
+    )
+    if profile is None or profile.verification_state != "verified":
+        raise HTTPException(
+            status_code=409,
+            detail="A verified league truth profile is required before prediction capture",
+        )
+    if profile.configuration_hash != payload.league_configuration_hash:
+        raise HTTPException(
+            status_code=409,
+            detail="League configuration changed; refresh league truth before prediction capture",
+        )
+    configured_format = (
+        profile.configuration.get("scoring_format")
+        if isinstance(profile.configuration, dict)
+        else None
+    )
+    if configured_format != payload.scoring_format:
+        raise HTTPException(
+            status_code=409,
+            detail="The requested scoring format is not verified by the league profile",
+        )
+    issued_at = datetime.now(UTC)
+    try:
+        projection = load_verified_player_projection(
+            session,
+            player_id=payload.subject_id,
+            season=payload.season,
+            week=payload.week,
+            season_type=payload.season_type,
+            scoring_format=payload.scoring_format,
+            now=issued_at,
+        )
+        if projection.kickoff_at is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Verified projection evidence does not include authoritative kickoff time",
+            )
+        if issued_at >= projection.kickoff_at:
+            raise HTTPException(
+                status_code=409,
+                detail="Projection evidence is for a game that has already kicked off",
+            )
+        row = record_prediction(
+            session,
+            owner_id=user.user_id,
+            prediction_key=payload.prediction_key,
+            league_id=payload.league_id,
+            season=payload.season,
+            week=payload.week,
+            season_type=payload.season_type,
+            subject_type="player",
+            subject_id=payload.subject_id,
+            position=payload.position,
+            prediction_type="projection",
+            scoring_format=payload.scoring_format,
+            predicted_value=projection.projected_points,
+            confidence=payload.confidence,
+            model_version=payload.model_version,
+            evidence_snapshot={
+                "source": projection.source,
+                "source_record_id": projection.source_record_id,
+                "retrieved_at": projection.retrieved_at.isoformat(),
+                "standard_deviation": projection.standard_deviation,
+                "scoring_format": payload.scoring_format,
+                "league_configuration_hash": profile.configuration_hash,
+            },
+            issued_at=issued_at,
+            lock_at=projection.kickoff_at,
+            kickoff_at=projection.kickoff_at,
+        )
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Prediction key already exists for this account",
+        ) from exc
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {
+        "prediction_id": row.id,
+        "prediction_digest": row.prediction_digest,
+        "predicted_value": row.predicted_value,
+        "source": projection.source,
+        "source_record_id": projection.source_record_id,
+        "retrieved_at": projection.retrieved_at,
+        "issued_at": row.issued_at,
+        "lock_at": projection.kickoff_at,
+        "kickoff_at": projection.kickoff_at,
+        "status": "captured_pre_kickoff",
+    }
+
+
+@app.get("/v1/predictions", tags=["predictions"])
+def list_predictions(
+    season: int = Query(ge=2000, le=2100),
+    week: int | None = Query(default=None, ge=1, le=22),
+    league_id: str | None = Query(default=None, min_length=1, max_length=160),
+    limit: int = Query(default=50, ge=1, le=100),
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """List only the authenticated tenant's immutable prediction snapshots."""
+    statement = (
+        select(PredictionRow, PredictionOutcomeRow)
+        .outerjoin(
+            PredictionOutcomeRow,
+            PredictionOutcomeRow.prediction_id == PredictionRow.id,
+        )
+        .where(PredictionRow.owner_id == user.user_id, PredictionRow.season == season)
+        .order_by(PredictionRow.issued_at.desc(), PredictionRow.id)
+        .limit(limit)
+    )
+    if week is not None:
+        statement = statement.where(PredictionRow.week == week)
+    if league_id is not None:
+        statement = statement.where(PredictionRow.league_id == league_id)
+    rows = session.execute(statement).all()
+    return {
+        "count": len(rows),
+        "predictions": [
+            {
+                "prediction_id": prediction.id,
+                "league_id": prediction.league_id,
+                "season": prediction.season,
+                "week": prediction.week,
+                "season_type": prediction.season_type,
+                "subject_type": prediction.subject_type,
+                "subject_id": prediction.subject_id,
+                "position": prediction.position,
+                "prediction_type": prediction.prediction_type,
+                "scoring_format": prediction.scoring_format,
+                "predicted_value": prediction.predicted_value,
+                "confidence": prediction.confidence,
+                "model_version": prediction.model_version,
+                "evidence_snapshot": prediction.evidence_snapshot,
+                "prediction_digest": prediction.prediction_digest,
+                "issued_at": prediction.issued_at,
+                "lock_at": prediction.lock_at,
+                "kickoff_at": prediction.kickoff_at,
+                "outcome": (
+                    {
+                        "actual_value": outcome.actual_value,
+                        "actual_source": outcome.actual_source,
+                        "source_record_id": outcome.source_record_id,
+                        "retrieved_at": outcome.retrieved_at,
+                        "scored_at": outcome.scored_at,
+                    }
+                    if outcome is not None
+                    else None
+                ),
+            }
+            for prediction, outcome in rows
+        ],
+    }
+
+
+@app.get("/v1/predictions/{prediction_id}", tags=["predictions"])
+def read_prediction(
+    prediction_id: str,
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Read one prediction and optional outcome without disclosing other tenants."""
+    row = session.scalar(
+        select(PredictionRow).where(
+            PredictionRow.id == prediction_id,
+            PredictionRow.owner_id == user.user_id,
+        )
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Prediction not found")
+    outcome = session.scalar(
+        select(PredictionOutcomeRow).where(
+            PredictionOutcomeRow.prediction_id == row.id,
+        )
+    )
+    return {
+        "prediction_id": row.id,
+        "league_id": row.league_id,
+        "season": row.season,
+        "week": row.week,
+        "season_type": row.season_type,
+        "subject_type": row.subject_type,
+        "subject_id": row.subject_id,
+        "position": row.position,
+        "prediction_type": row.prediction_type,
+        "scoring_format": row.scoring_format,
+        "predicted_value": row.predicted_value,
+        "confidence": row.confidence,
+        "model_version": row.model_version,
+        "evidence_snapshot": row.evidence_snapshot,
+        "prediction_digest": row.prediction_digest,
+        "issued_at": row.issued_at,
+        "lock_at": row.lock_at,
+        "kickoff_at": row.kickoff_at,
+        "outcome": (
+            {
+                "actual_value": outcome.actual_value,
+                "actual_source": outcome.actual_source,
+                "source_record_id": outcome.source_record_id,
+                "retrieved_at": outcome.retrieved_at,
+                "scored_at": outcome.scored_at,
+            }
+            if outcome is not None
+            else None
+        ),
+    }
+
+
+@app.get("/v1/results/weekly/preview", tags=["results"])
+def preview_weekly_results(
+    season: int = Query(ge=1999, le=2100),
+    week: int = Query(ge=1, le=22),
+    season_type: str = Query(default="REG", pattern="^(REG|POST)$"),
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Preview trusted weekly NFL results for this tenant without scoring or writing."""
+    try:
+        return preview_weekly_results_refresh(
+            session,
+            owner_id=user.user_id,
+            season=season,
+            week=week,
+            season_type=season_type,
+        )
+    except ResultsFeedError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="The weekly results source is unavailable or invalid; no outcomes were scored",
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.get("/v1/accuracy/projections", tags=["accuracy"])
@@ -520,6 +1150,54 @@ def read_ranking_accuracy(
         league_id=league_id,
         position=position,
         top_k=top_k,
+    )
+
+
+@app.get("/v1/accuracy/probability-calibration", tags=["accuracy"])
+def read_probability_calibration(
+    event_type: str = Query(
+        pattern="^(matchup_win|start_sit_win|player_threshold|playoff_qualification)$"
+    ),
+    league_id: str | None = Query(default=None, min_length=1, max_length=160),
+    season: int | None = Query(default=None, ge=2000, le=2100),
+    week: int | None = Query(default=None, ge=1, le=22),
+    model_version: str | None = Query(default=None, min_length=1, max_length=80),
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Return explicit event-probability diagnostics for this authenticated tenant."""
+    return probability_calibration_report(
+        session,
+        owner_id=user.user_id,
+        event_type=event_type,
+        league_id=league_id,
+        season=season,
+        week=week,
+        model_version=model_version,
+    )
+
+
+@app.get("/v1/accuracy/prediction-calibration", tags=["accuracy"])
+def read_prediction_calibration(
+    season: int = Query(ge=2000, le=2100),
+    week: int | None = Query(default=None, ge=1, le=22),
+    season_type: str = Query(default="REG", pattern="^(REG|POST)$"),
+    league_id: str | None = Query(default=None, min_length=1, max_length=160),
+    position: str | None = Query(default=None, min_length=1, max_length=8),
+    model_version: str | None = Query(default=None, min_length=1, max_length=80),
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Return diagnostic calibration metrics from this authenticated tenant's ledger."""
+    return prediction_calibration_report(
+        session,
+        owner_id=user.user_id,
+        season=season,
+        week=week,
+        season_type=season_type,
+        league_id=league_id,
+        position=position,
+        model_version=model_version,
     )
 
 
@@ -679,6 +1357,18 @@ def create_start_sit_decision(
             scoring_format=scoring_format,
             now=checked_at,
         )
+        if candidate_a.kickoff_at is None or candidate_b.kickoff_at is None:
+            raise ValueError(
+                "verified projection evidence must include authoritative kickoff_at "
+                "for both start/sit candidates"
+            )
+        # Request timestamps are untrusted. Use provider-derived kickoff times and
+        # conservatively close the paired decision at the earlier candidate kickoff.
+        authoritative_lock_at = min(candidate_a.kickoff_at, candidate_b.kickoff_at)
+        if checked_at >= authoritative_lock_at:
+            raise ValueError(
+                "source-authoritative kickoff has already occurred; start/sit capture is closed"
+            )
         league_retrieved_at = profile.retrieved_at
         if league_retrieved_at.tzinfo is None or league_retrieved_at.utcoffset() is None:
             league_retrieved_at = league_retrieved_at.replace(tzinfo=UTC)
@@ -697,9 +1387,9 @@ def create_start_sit_decision(
                 decision_gate_passed=all(
                     result.status == GateStatus.ALLOW for result in safety_results.values()
                 ),
-                lock_at=payload.lock_at,
-                recommended_kickoff_at=payload.recommended_kickoff_at,
-                alternative_kickoff_at=payload.alternative_kickoff_at,
+                lock_at=authoritative_lock_at,
+                recommended_kickoff_at=candidate_a.kickoff_at,
+                alternative_kickoff_at=candidate_b.kickoff_at,
             ),
             now=checked_at,
         )
@@ -738,9 +1428,9 @@ def create_start_sit_decision(
                     alternative_points=candidate_b.projected_points,
                     alternative_standard_deviation=candidate_b.standard_deviation,
                 ),
-                lock_at=payload.lock_at,
-                recommended_kickoff_at=payload.recommended_kickoff_at,
-                alternative_kickoff_at=payload.alternative_kickoff_at,
+                lock_at=authoritative_lock_at,
+                recommended_kickoff_at=candidate_a.kickoff_at,
+                alternative_kickoff_at=candidate_b.kickoff_at,
             )
             scenario_analysis = analyze_start_sit_scenarios(
                 scenario_input,
@@ -767,14 +1457,14 @@ def create_start_sit_decision(
     if preferred_id == payload.recommended_player_id:
         selected_projection, alternative_projection = candidate_a, candidate_b
         selected_kickoff, alternative_kickoff = (
-            payload.recommended_kickoff_at,
-            payload.alternative_kickoff_at,
+            candidate_a.kickoff_at,
+            candidate_b.kickoff_at,
         )
     else:
         selected_projection, alternative_projection = candidate_b, candidate_a
         selected_kickoff, alternative_kickoff = (
-            payload.alternative_kickoff_at,
-            payload.recommended_kickoff_at,
+            candidate_b.kickoff_at,
+            candidate_a.kickoff_at,
         )
 
     try:
@@ -795,6 +1485,7 @@ def create_start_sit_decision(
                 "alternative_position": eligibility_results[alternative_projection.player_id][
                     "verified_position"
                 ],
+                "lock_at": authoritative_lock_at,
                 "recommended_kickoff_at": selected_kickoff,
                 "alternative_kickoff_at": alternative_kickoff,
                 "confidence": None,
@@ -854,6 +1545,37 @@ def create_start_sit_decision(
             league_truth_verified=True,
             **decision_payload,
         )
+        if scenario_analysis is not None:
+            record_probability_forecast(
+                session,
+                owner_id=user.user_id,
+                forecast_key=f"start-sit:{decision.id}",
+                league_id=profile.provider_league_id,
+                season=payload.season,
+                week=payload.week,
+                season_type=payload.season_type,
+                event_type="start_sit_win",
+                event_definition_version="start-sit-outscores-v1",
+                event_description=(
+                    f"Recommended player {decision.recommended_player_id} outscores "
+                    f"eligible alternative {decision.alternative_player_id} in "
+                    f"{payload.season} {payload.season_type} week {payload.week} "
+                    f"under {scoring_format.value} scoring"
+                ),
+                subject_type="start_sit_decision",
+                subject_id=decision.id,
+                probability=scenario_analysis["probability_recommended_outscores_alternative"],
+                model_version=scenario_analysis["model_version"],
+                evidence_snapshot={
+                    "decision_digest": decision.decision_digest,
+                    "scenario_analysis": scenario_analysis,
+                    "probability_basis": "bounded_projection_uncertainty_scenarios_uncalibrated",
+                    "tie_probability": scenario_analysis["probability_of_player_score_tie"],
+                },
+                issued_at=checked_at,
+                lock_at=authoritative_lock_at,
+                event_cutoff_at=max(candidate_a.kickoff_at, candidate_b.kickoff_at),
+            )
         session.commit()
     except ValueError as exc:
         session.rollback()

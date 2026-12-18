@@ -158,3 +158,57 @@ def test_distinct_yahoo_ids_cannot_duplicate_one_canonical_player(session):
     }
     with pytest.raises(ValueError, match="duplicate canonical player identities"):
         parse_yahoo_roster_players(session, payload)
+
+
+def test_yahoo_roster_preserves_selected_slot_and_does_not_infer_lock_state(session):
+    payload = {
+        "players": {
+            "player": [
+                {
+                    "player_id": "yahoo-123",
+                    "name": {"full": "Canonical Receiver"},
+                    "display_position": "WR",
+                    "eligible_positions": [{"position": "WR"}],
+                    "selected_position": [{"position": "W/R/T"}],
+                },
+                {
+                    "player_id": "yahoo-456",
+                    "name": {"full": "Bench Receiver"},
+                    "display_position": "WR",
+                    "eligible_positions": [{"position": "WR"}],
+                    "selected_position": {"position": "BN"},
+                },
+            ]
+        }
+    }
+    register_player_crosswalk(
+        session,
+        provider="yahoo",
+        provider_player_id="yahoo-456",
+        canonical_player_id="nfl:player:1",
+    )
+    # The same canonical identity cannot appear twice in one roster; test each slot
+    # independently so this fixture continues to enforce duplicate-identity safety.
+    payload["players"]["player"].pop()
+    starter = parse_yahoo_roster_players(session, payload)[0]
+    assert starter.selected_position == "W/R/T"
+    assert starter.lineup_slot_state == "assigned_non_bench_slot"
+    assert starter.lock_state == "unknown"
+
+    bench_payload = {
+        "players": {
+            "player": [
+                {
+                    "player_id": "yahoo-456",
+                    "name": {"full": "Bench Receiver"},
+                    "display_position": "WR",
+                    "eligible_positions": [{"position": "WR"}],
+                    "selected_position": {"position": "BN"},
+                }
+            ]
+        }
+    }
+    bench = parse_yahoo_roster_players(session, bench_payload)[0]
+    assert bench.selected_position == "BN"
+    assert bench.lineup_slot_state == "bench"
+    assert bench.lock_state == "unknown"

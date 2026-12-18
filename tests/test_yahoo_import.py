@@ -69,6 +69,7 @@ def test_parse_yahoo_league_envelope_and_nested_settings(yahoo_payload):
     ]
     assert result.configuration["scoring_categories"][0]["value"] == "6"
     assert result.configuration["playoff_start_week"] == "15"
+    assert result.configuration["num_teams"] == 12
     assert result.field_states["roster_positions"] == "unknown"
     assert "roster_positions" in result.observed_fields
     assert all(state == "unknown" for state in result.field_states.values())
@@ -204,3 +205,38 @@ def test_league_and_team_extractors_ignore_malformed_keys():
     }
     assert extract_yahoo_league_refs(payload) == []
     assert extract_yahoo_user_team_ids(payload) == {}
+
+
+def test_parse_yahoo_league_reads_top_level_team_count_and_normalizes_integer():
+    payload = {
+        "fantasy_content": {
+            "league": [
+                {
+                    "league_key": "470.l.131831",
+                    "league_id": "131831",
+                    "name": "Return of the Masters",
+                    "season": "2026",
+                    "num_teams": "12",
+                    "settings": {},
+                }
+            ]
+        }
+    }
+    result = parse_yahoo_league(payload, retrieved_at=NOW)
+    assert result.configuration["num_teams"] == 12
+    assert isinstance(result.configuration["num_teams"], int)
+
+
+@pytest.mark.parametrize("invalid_count", [True, 1, 21, 33, "not-a-number"])
+def test_parse_yahoo_league_rejects_invalid_team_count(invalid_count):
+    payload = {
+        "league": {
+            "league_id": "131831",
+            "name": "Return of the Masters",
+            "season": 2026,
+            "num_teams": invalid_count,
+            "settings": {},
+        }
+    }
+    with pytest.raises(ValueError, match="team count"):
+        parse_yahoo_league(payload, retrieved_at=NOW)

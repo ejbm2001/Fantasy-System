@@ -87,7 +87,7 @@ def test_authorize_route_redirects_to_yahoo_and_persists_tenant_state(client, da
     )
     assert response.status_code == 302
     query = parse_qs(urlparse(response.headers["location"]).query)
-    assert query["scope"] == ["openid"]
+    assert query["scope"] == ["openid fspt-r"]
     assert query["response_type"] == ["code"]
     row = database_session.scalar(select(OAuthStateRow))
     assert row is not None
@@ -96,6 +96,61 @@ def test_authorize_route_redirects_to_yahoo_and_persists_tenant_state(client, da
     assert row.redirect_uri == CALLBACK
     assert row.nonce_sha256 is not None
     assert row.code_verifier_ciphertext is not None
+
+
+def test_disconnect_route_revokes_only_the_authenticated_tenant_connection(
+    client, database_session
+):
+    oauth_token_vault.store_oauth_tokens(
+        database_session,
+        owner_id="alice",
+        provider="yahoo",
+        provider_user_id="yahoo-subject-123",
+        access_token="alice-access",
+        refresh_token="alice-refresh",
+    )
+    oauth_token_vault.store_oauth_tokens(
+        database_session,
+        owner_id="bob",
+        provider="yahoo",
+        provider_user_id="yahoo-subject-123",
+        access_token="bob-access",
+        refresh_token="bob-refresh",
+    )
+    database_session.commit()
+
+    response = client.post(
+        "/v1/oauth/yahoo/disconnect",
+        json={"provider_user_id": "yahoo-subject-123"},
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "disconnected"
+    assert (
+        oauth_token_vault.load_oauth_tokens(
+            database_session,
+            owner_id="alice",
+            provider="yahoo",
+            provider_user_id="yahoo-subject-123",
+        )
+        is None
+    )
+    bob_tokens = oauth_token_vault.load_oauth_tokens(
+        database_session,
+        owner_id="bob",
+        provider="yahoo",
+        provider_user_id="yahoo-subject-123",
+    )
+    assert bob_tokens["access_token"] == "bob-access"
+
+
+def test_disconnect_route_requires_authentication(client):
+    response = client.post(
+        "/v1/oauth/yahoo/disconnect",
+        json={"provider_user_id": "yahoo-subject-123"},
+    )
+    assert response.status_code == 401
 
 
 def test_callback_consumes_state_without_requiring_a_bearer_token(

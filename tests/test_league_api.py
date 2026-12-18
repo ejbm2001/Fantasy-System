@@ -5,7 +5,7 @@ import jwt
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
@@ -18,7 +18,12 @@ from app.db.models import (
     PlayerCrosswalkRow,
     SourceRegistryRow,
 )
-from app.db.predictions import StartSitDecisionRow, WaiverDecisionRow
+from app.db.predictions import (
+    ProbabilityForecastRow,
+    StartSitDecisionRow,
+    WaiverDecisionRow,
+)
+from app.services.probability_forecasts import record_probability_forecast
 from app.db.repositories import store_league_profile
 from app.db.session import get_db_session
 from app.main import app
@@ -137,6 +142,9 @@ def seed_player_decision_evidence(session: Session, player_ids: list[str]) -> No
                         "scoring_format": "ppr",
                         "projected_points": 18.5 if player_index == 0 else 15.0,
                         "standard_deviation": 4.0,
+                        "kickoff_at": (
+                            retrieved_at + timedelta(hours=2 if player_index == 0 else 5)
+                        ).isoformat(),
                     }
                 )
             elif category == "player_usage":
@@ -237,6 +245,44 @@ def seed_league_roster_eligibility(
     session.flush()
 
 
+def test_yahoo_roster_endpoint_does_not_disclose_another_tenant(
+    client, database_session, monkeypatch
+):
+    seed_profile(database_session, "bob", "2")
+
+    def must_not_load(*args, **kwargs):
+        pytest.fail("cross-tenant roster lookup must stop before token access")
+
+    monkeypatch.setattr("app.main.load_oauth_tokens", must_not_load)
+    response = client.get(
+        "/v1/leagues/yahoo/131831/roster?game_key=470&season=2026",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Yahoo league profile not found"
+
+
+def test_same_provider_league_id_isolated_between_tenants(client, database_session):
+    # Yahoo league IDs are provider-global; ownership and team snapshots remain tenant-local.
+    seed_profile(database_session, "alice", "8")
+    seed_profile(database_session, "bob", "2")
+
+    alice = client.get(
+        "/v1/leagues/yahoo/131831?season=2026",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+    bob = client.get(
+        "/v1/leagues/yahoo/131831?season=2026",
+        headers={"Authorization": f"Bearer {make_token('bob')}"},
+    )
+
+    assert alice.status_code == bob.status_code == 200
+    assert alice.json()["provider_team_id"] == "8"
+    assert bob.json()["provider_team_id"] == "2"
+    assert alice.json()["configuration_hash"] == bob.json()["configuration_hash"]
+
+
 def test_league_endpoint_uses_authenticated_tenant_not_query_owner(client, database_session):
     seed_profile(database_session, "alice", "8")
     seed_profile(database_session, "bob", "2")
@@ -332,7 +378,7 @@ def explanation_payload(recommendation_type: str) -> dict:
     }
 
 
-def seed_prediction(session, owner: str, key: str, actual: float) -> None:
+def seed_prediction(session, owner: str, key: str, actual: float) -> str:
     prediction = record_prediction(
         session,
         owner_id=owner,
@@ -356,6 +402,7 @@ def seed_prediction(session, owner: str, key: str, actual: float) -> None:
     retrieved = datetime(2026, 12, 10, 12, tzinfo=UTC)
     record_outcome(
         session,
+        owner_id=owner,
         prediction_id=prediction.id,
         actual_value=actual,
         actual_source="test-feed",
@@ -364,6 +411,7 @@ def seed_prediction(session, owner: str, key: str, actual: float) -> None:
         scored_at=retrieved,
     )
     session.commit()
+    return prediction.id
 
 
 def test_accuracy_endpoint_is_authenticated_and_tenant_scoped(client, database_session):
@@ -377,6 +425,162 @@ def test_accuracy_endpoint_is_authenticated_and_tenant_scoped(client, database_s
     assert response.json()["owner_id"] == "alice"
     assert response.json()["count"] == 1
     assert response.json()["mae"] == 5.0
+
+
+def test_prediction_list_and_detail_are_authenticated_and_tenant_scoped(
+    client, database_session
+):
+    alice_prediction_id = seed_prediction(
+        database_session, "alice", "alice-projection-ledger", 20.0
+    )
+    bob_prediction_id = seed_prediction(
+        database_session, "bob", "bob-projection-ledger", 100.0
+    )
+    headers = {"Authorization": f"Bearer {make_token('alice')}"}
+
+    listing = client.get(
+        "/v1/predictions?season=2026&week=14&league_id=league-accuracy",
+        headers=headers,
+    )
+    assert listing.status_code == 200
+    assert listing.json()["count"] == 1
+    assert listing.json()["predictions"][0]["prediction_id"] == alice_prediction_id
+    assert listing.json()["predictions"][0]["outcome"]["actual_value"] == 20.0
+
+    own_detail = client.get(f"/v1/predictions/{alice_prediction_id}", headers=headers)
+    foreign_detail = client.get(f"/v1/predictions/{bob_prediction_id}", headers=headers)
+    assert own_detail.status_code == 200
+    assert own_detail.json()["prediction_id"] == alice_prediction_id
+    assert foreign_detail.status_code == 404
+
+
+def test_prediction_capture_uses_server_verified_projection_and_is_idempotency_guarded(
+    client, database_session
+):
+    now = datetime.now(UTC)
+    database_session.add(
+        LeagueProfileRow(
+            owner_id="alice",
+            provider="yahoo",
+            provider_user_id="yahoo-user-alice",
+            provider_league_id="131831",
+            provider_team_id="8",
+            season=2027,
+            configuration={"scoring_format": "ppr"},
+            configuration_hash="c" * 64,
+            verification_state="verified",
+            retrieved_at=now,
+        )
+    )
+    database_session.add(
+        SourceRegistryRow(
+            provider_key="trusted-test-feed",
+            display_name="Trusted Test Feed",
+            source_type="test",
+            supported_categories=["projection"],
+            authority_notes="Enabled test-only projection source",
+            enabled=True,
+        )
+    )
+    database_session.add(
+        PlayerCrosswalkRow(
+            provider="trusted-test-feed",
+            provider_player_id="provider-player-1",
+            canonical_player_id="canonical-player-1",
+        )
+    )
+    database_session.add(
+        EvidenceRow(
+            entity_type="player",
+            entity_id="canonical-player-1",
+            category="projection",
+            value=json.dumps(
+                {
+                    "player_id": "canonical-player-1",
+                    "season": 2027,
+                    "week": 1,
+                    "season_type": "REG",
+                    "scoring_format": "ppr",
+                    "projected_points": 15.5,
+                    "standard_deviation": 4.0,
+                    "kickoff_at": (now + timedelta(hours=2)).isoformat(),
+                }
+            ),
+            provider="trusted-test-feed",
+            provider_record_id="projection:2027REG:1:provider-player-1",
+            state="verified",
+            retrieved_at=now,
+        )
+    )
+    database_session.commit()
+    payload = {
+        "prediction_key": "2027-week1-player1-projection",
+        "provider": "yahoo",
+        "league_id": "131831",
+        "league_configuration_hash": "c" * 64,
+        "season": 2027,
+        "week": 1,
+        "season_type": "REG",
+        "subject_id": "canonical-player-1",
+        "position": "RB",
+        "scoring_format": "ppr",
+        "confidence": 0.8,
+        "model_version": "dna-test-1",
+    }
+    headers = {"Authorization": f"Bearer {make_token('alice')}"}
+
+    response = client.post("/v1/predictions/projections", json=payload, headers=headers)
+    assert response.status_code == 200
+    assert response.json()["predicted_value"] == 15.5
+    assert response.json()["source"] == "trusted-test-feed"
+    assert response.json()["status"] == "captured_pre_kickoff"
+    assert datetime.fromisoformat(response.json()["kickoff_at"].replace("Z", "+00:00")) == (now + timedelta(hours=2))
+    assert response.json()["lock_at"] == response.json()["kickoff_at"]
+
+    caller_timed = {
+        **payload,
+        "lock_at": (now + timedelta(hours=1)).isoformat(),
+        "kickoff_at": (now + timedelta(hours=2)).isoformat(),
+    }
+    rejected_timing = client.post(
+        "/v1/predictions/projections", json=caller_timed, headers=headers
+    )
+    assert rejected_timing.status_code == 422
+
+    duplicate = client.post("/v1/predictions/projections", json=payload, headers=headers)
+    assert duplicate.status_code == 409
+
+
+def test_prediction_list_requires_authentication(client):
+    response = client.get("/v1/predictions?season=2026")
+    assert response.status_code == 401
+
+
+def test_prediction_capture_rejects_unverified_league_truth(client, database_session):
+    seed_profile(database_session, "alice", "8")
+    profile = database_session.scalar(
+        select(LeagueProfileRow).where(LeagueProfileRow.owner_id == "alice")
+    )
+    payload = {
+        "prediction_key": "week-16-player-123-projection-v1",
+        "provider": "yahoo",
+        "league_id": "131831",
+        "league_configuration_hash": profile.configuration_hash,
+        "season": 2026,
+        "week": 16,
+        "season_type": "REG",
+        "subject_id": "canonical-player-123",
+        "position": "RB",
+        "scoring_format": "ppr",
+        "model_version": "dna-test-1",
+    }
+    response = client.post(
+        "/v1/predictions/projections",
+        json=payload,
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+    assert response.status_code == 409
+    assert "verified league truth" in response.json()["detail"]
 
 
 def test_accuracy_endpoint_requires_authentication(client):
@@ -411,9 +615,10 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
         "roster_snapshot": {"eligible": ["canonical-player-a", "canonical-player-b"]},
         "evidence_snapshot": {"injury": "verified", "usage": "verified"},
         "explanation": explanation_payload("start_sit"),
-        "lock_at": (datetime.now(UTC) + timedelta(hours=2)).isoformat(),
-        "recommended_kickoff_at": (datetime.now(UTC) + timedelta(hours=2, minutes=5)).isoformat(),
-        "alternative_kickoff_at": (datetime.now(UTC) + timedelta(hours=5)).isoformat(),
+        # Deliberately later than source truth: these request timestamps must be ignored.
+        "lock_at": (datetime.now(UTC) + timedelta(hours=24)).isoformat(),
+        "recommended_kickoff_at": (datetime.now(UTC) + timedelta(hours=25)).isoformat(),
+        "alternative_kickoff_at": (datetime.now(UTC) + timedelta(hours=26)).isoformat(),
     }
     headers = {"Authorization": f"Bearer {make_token('alice')}"}
     blocked = client.post("/v1/decisions/start-sit", json=payload, headers=headers)
@@ -460,6 +665,28 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
         database_session,
         ["canonical-player-a", "canonical-player-b"],
     )
+    # A current projection without source-authoritative kickoff must never fall
+    # back to a caller-supplied timestamp.
+    candidate_b_projection = (
+        database_session.query(EvidenceRow)
+        .filter_by(entity_type="player", entity_id="canonical-player-b", category="projection")
+        .one()
+    )
+    candidate_b_payload = json.loads(candidate_b_projection.value)
+    source_kickoff_b = candidate_b_payload.pop("kickoff_at")
+    candidate_b_projection.value = json.dumps(candidate_b_payload)
+    database_session.flush()
+    missing_source_kickoff = client.post(
+        "/v1/decisions/start-sit",
+        json={**payload, "decision_key": "league-131831-week14-flex-missing-kickoff"},
+        headers=headers,
+    )
+    assert missing_source_kickoff.status_code == 409
+    assert "authoritative kickoff_at" in missing_source_kickoff.json()["detail"]["reason"]
+    candidate_b_payload["kickoff_at"] = source_kickoff_b
+    candidate_b_projection.value = json.dumps(candidate_b_payload)
+    database_session.flush()
+
     unconfigured_slot = client.post(
         "/v1/decisions/start-sit",
         json={**payload, "decision_key": "league-131831-week14-qb", "lineup_slot": "QB"},
@@ -472,6 +699,15 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
     assert response.json()["status"] == "captured_pre_kickoff"
     assert len(response.json()["decision_digest"]) == 64
     stored = database_session.query(StartSitDecisionRow).one()
+    probability_forecast = database_session.query(ProbabilityForecastRow).one()
+    assert probability_forecast.owner_id == "alice"
+    assert probability_forecast.event_type == "start_sit_win"
+    assert probability_forecast.subject_id == stored.id
+    assert probability_forecast.probability == 0.75
+    assert probability_forecast.event_definition_version == "start-sit-outscores-v1"
+    assert probability_forecast.event_cutoff_at == max(
+        stored.recommended_kickoff_at, stored.alternative_kickoff_at
+    )
     assert stored.owner_id == "alice"
     assert stored.league_id == "131831"
     assert stored.recommended_eligibility_verified is True
@@ -484,6 +720,26 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
     assert stored.alternative_projected_points == 15.0
     assert stored.confidence is None
     assert stored.model_version == "dna-start-sit-normal-v1"
+    source_a = json.loads(
+        database_session.query(EvidenceRow)
+        .filter_by(entity_type="player", entity_id="canonical-player-a", category="projection")
+        .one().value
+    )["kickoff_at"]
+    source_b = json.loads(
+        database_session.query(EvidenceRow)
+        .filter_by(entity_type="player", entity_id="canonical-player-b", category="projection")
+        .one().value
+    )["kickoff_at"]
+    authoritative_a = datetime.fromisoformat(source_a).astimezone(UTC)
+    authoritative_b = datetime.fromisoformat(source_b).astimezone(UTC)
+
+    def as_utc(value):
+        return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+    assert as_utc(stored.recommended_kickoff_at) == authoritative_a
+    assert as_utc(stored.alternative_kickoff_at) == authoritative_b
+    assert as_utc(stored.lock_at) == min(authoritative_a, authoritative_b)
+    assert as_utc(stored.lock_at) < datetime.now(UTC) + timedelta(hours=24)
     assert (
         stored.evidence_snapshot["server_generated_projection_comparison"]["preferred_player_id"]
         == "canonical-player-a"
@@ -536,6 +792,24 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
     incomplete = client.post("/v1/decisions/start-sit", json=incomplete_payload, headers=headers)
     assert incomplete.status_code == 422
     assert "weather" in incomplete.json()["detail"]["missing_categories"]
+    # A later caller-supplied time cannot reopen a decision after source kickoff.
+    for player_id in ("canonical-player-a", "canonical-player-b"):
+        projection_row = (
+            database_session.query(EvidenceRow)
+            .filter_by(entity_type="player", entity_id=player_id, category="projection")
+            .one()
+        )
+        projection_payload = json.loads(projection_row.value)
+        projection_payload["kickoff_at"] = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
+        projection_row.value = json.dumps(projection_payload)
+    database_session.flush()
+    after_kickoff = client.post(
+        "/v1/decisions/start-sit",
+        json={**payload, "decision_key": "league-131831-week14-flex-after-kickoff"},
+        headers=headers,
+    )
+    assert after_kickoff.status_code == 409
+    assert "source-authoritative kickoff" in after_kickoff.json()["detail"]["reason"]
     assert database_session.query(StartSitDecisionRow).count() == 1
 
 
@@ -819,3 +1093,251 @@ def test_decision_write_schemas_reject_caller_supplied_owner_id(schema):
         item["loc"] == ("owner_id",) and item["type"] == "extra_forbidden"
         for item in error.value.errors()
     )
+
+
+def test_weekly_results_preview_is_authenticated_tenant_scoped_and_read_only(
+    client, database_session, monkeypatch
+):
+    calls = {}
+
+    def fake_preview(session, **kwargs):
+        calls.update(kwargs)
+        return {
+            "status": "preview_only",
+            "owner_id": kwargs["owner_id"],
+            "season": kwargs["season"],
+            "week": kwargs["week"],
+            "season_type": kwargs["season_type"],
+            "scoring_performed": False,
+            "writes_performed": 0,
+        }
+
+    monkeypatch.setattr("app.main.preview_weekly_results_refresh", fake_preview)
+
+    unauthenticated = client.get("/v1/results/weekly/preview?season=2026&week=14")
+    assert unauthenticated.status_code == 401
+
+    response = client.get(
+        "/v1/results/weekly/preview?season=2026&week=14&season_type=REG",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+
+    assert response.status_code == 200
+    assert calls["owner_id"] == "alice"
+    assert response.json()["owner_id"] == "alice"
+    assert response.json()["status"] == "preview_only"
+    assert response.json()["scoring_performed"] is False
+    assert response.json()["writes_performed"] == 0
+
+
+def test_weekly_results_preview_rejects_invalid_season_type(client):
+    response = client.get(
+        "/v1/results/weekly/preview?season=2026&week=14&season_type=PRE",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+    assert response.status_code == 422
+
+
+def test_weekly_results_preview_maps_feed_failure_to_503(client, monkeypatch):
+    from app.integrations.nflverse_results import ResultsFeedError
+
+    def fail_preview(*args, **kwargs):
+        raise ResultsFeedError("private provider detail")
+
+    monkeypatch.setattr("app.main.preview_weekly_results_refresh", fail_preview)
+    response = client.get(
+        "/v1/results/weekly/preview?season=2026&week=14",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+
+    assert response.status_code == 503
+    assert "no outcomes were scored" in response.json()["detail"]
+    assert "private provider detail" not in response.text
+
+
+def test_weekly_results_preview_maps_validation_failure_to_422(client, monkeypatch):
+    def invalid_preview(*args, **kwargs):
+        raise ValueError("unsupported results scope")
+
+    monkeypatch.setattr("app.main.preview_weekly_results_refresh", invalid_preview)
+    response = client.get(
+        "/v1/results/weekly/preview?season=2026&week=14",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "unsupported results scope"
+
+
+def test_prediction_calibration_endpoint_is_authenticated_and_tenant_scoped(
+    client, database_session
+):
+    seed_prediction(database_session, "alice", "alice-calibration", 20.0)
+    seed_prediction(database_session, "bob", "bob-calibration", 100.0)
+
+    unauthorized = client.get("/v1/accuracy/prediction-calibration?season=2026")
+    assert unauthorized.status_code == 401
+
+    response = client.get(
+        "/v1/accuracy/prediction-calibration?season=2026&week=14&league_id=league-accuracy",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+    assert response.status_code == 200
+    report = response.json()
+    assert report["owner_id"] == "alice"
+    assert report["source"] == "durable_prediction_ledger"
+    assert report["forecast_count"] == 1
+    assert report["resolved_count"] == 1
+    assert report["numeric_metrics"]["mae"] == 5.0
+    assert report["calibration_status"] == "diagnostic_only"
+    assert report["probability_calibration_status"] == (
+        "not_available_no_stored_event_probabilities"
+    )
+
+
+
+def test_probability_calibration_endpoint_requires_authentication(client):
+    response = client.get("/v1/accuracy/probability-calibration?event_type=matchup_win")
+    assert response.status_code == 401
+
+
+def test_probability_calibration_endpoint_is_tenant_scoped(client, database_session):
+    issued = datetime(2026, 12, 16, 12, tzinfo=UTC)
+    lock = datetime(2026, 12, 17, 12, tzinfo=UTC)
+    cutoff = datetime(2026, 12, 17, 20, tzinfo=UTC)
+    for owner, key, probability in (
+        ("alice", "alice-win", 0.7),
+        ("bob", "bob-win", 0.99),
+    ):
+        record_probability_forecast(
+            database_session,
+            owner_id=owner,
+            forecast_key=key,
+            event_type="matchup_win",
+            event_definition_version="v1",
+            event_description="Team wins its fantasy matchup",
+            subject_type="fantasy_team",
+            subject_id=f"team-{owner}",
+            probability=probability,
+            model_version="dna-win-v1",
+            evidence_snapshot={"source": "test"},
+            issued_at=issued,
+            lock_at=lock,
+            event_cutoff_at=cutoff,
+            league_id="league-1",
+            season=2026,
+            week=15,
+            season_type="REG",
+        )
+    database_session.commit()
+
+    response = client.get(
+        "/v1/accuracy/probability-calibration?event_type=matchup_win",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+
+    assert response.status_code == 200
+    report = response.json()
+    assert report["forecast_count"] == 1
+    assert report["resolved_count"] == 0
+    assert report["calibration_status"] == "diagnostic_only"
+
+
+def test_probability_calibration_endpoint_requires_supported_event_type(client):
+    response = client.get(
+        "/v1/accuracy/probability-calibration?event_type=not-an-event",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+    assert response.status_code == 422
+
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "payload", "decision_model"),
+    [
+        (
+            "/v1/decisions/start-sit",
+            {
+                "decision_key": "cross-tenant-start-sit",
+                "provider": "yahoo",
+                "league_id": "131831",
+                "league_configuration_hash": "f" * 64,
+                "season": 2026,
+                "week": 16,
+                "lineup_slot": "FLEX",
+                "scoring_format": "ppr",
+                "recommended_player_id": "bob-player-a",
+                "alternative_player_id": "bob-player-b",
+                "recommended_eligibility_verified": True,
+                "alternative_eligibility_verified": True,
+                "recommended_projected_points": 20.0,
+                "alternative_projected_points": 10.0,
+                "model_version": "cross-tenant-test",
+                "roster_snapshot": {},
+                "evidence_snapshot": {},
+                "explanation": explanation_payload("start_sit"),
+                "lock_at": (datetime.now(UTC) + timedelta(hours=3)).isoformat(),
+                "recommended_kickoff_at": (datetime.now(UTC) + timedelta(hours=4)).isoformat(),
+                "alternative_kickoff_at": (datetime.now(UTC) + timedelta(hours=4)).isoformat(),
+            },
+            StartSitDecisionRow,
+        ),
+        (
+            "/v1/decisions/waiver",
+            {
+                "decision_key": "cross-tenant-waiver",
+                "provider": "yahoo",
+                "league_id": "131831",
+                "league_configuration_hash": "f" * 64,
+                "season": 2026,
+                "week": 16,
+                "add_player_id": "bob-waiver-add",
+                "drop_player_id": "bob-waiver-drop",
+                "move_intent": "temporary",
+                "short_term_weeks": 1,
+                "model_version": "cross-tenant-test",
+                "add_projected_points": 12.0,
+                "drop_projected_points": 4.0,
+                "roster_snapshot": {},
+                "evidence_snapshot": {},
+                "explanation": explanation_payload("waiver"),
+                "waiver_deadline_at": (datetime.now(UTC) + timedelta(hours=2)).isoformat(),
+            },
+            WaiverDecisionRow,
+        ),
+    ],
+)
+def test_decision_capture_cannot_use_another_tenants_same_yahoo_league(
+    client, database_session, endpoint, payload, decision_model
+):
+    # Bob owns this Yahoo league. Alice presents the identical provider league ID;
+    # the authenticated owner scope must prevent her from borrowing Bob's truth.
+    database_session.add(
+        LeagueProfileRow(
+            owner_id="bob",
+            provider="yahoo",
+            provider_user_id="yahoo-user-bob",
+            provider_league_id="131831",
+            provider_team_id="8",
+            season=2026,
+            configuration={
+                "roster": {"FLEX": 1},
+                "scoring": {"format": "ppr"},
+                "scoring_format": "ppr",
+            },
+            configuration_hash="f" * 64,
+            verification_state="verified",
+            retrieved_at=datetime.now(UTC),
+        )
+    )
+    database_session.commit()
+
+    response = client.post(
+        endpoint,
+        json=payload,
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+
+    assert response.status_code == 409
+    assert "verified league truth profile" in response.text
+    assert database_session.query(decision_model).count() == 0

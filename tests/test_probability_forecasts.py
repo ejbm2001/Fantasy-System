@@ -79,6 +79,10 @@ def test_binary_probability_forecast_and_outcome_calibrate(session):
     assert report["binary_metrics"]["log_loss"] is not None
     assert report["calibration_status"] == "diagnostic_only"
     assert report["source"] == "durable_probability_forecast_ledger"
+    assert report["by_model_version"]["dna-win-v1"]["count"] == 1
+    assert report["by_model_version"]["dna-win-v1"]["brier_score"] == 0.04
+    assert report["outcome_provenance"][0]["source_record_id"] == "official-matchup-14"
+    assert report["outcome_provenance"][0]["finality_policy"] == "provider_final_v1"
 
 
 def test_report_is_tenant_isolated_and_keeps_unresolved_forecasts(session):

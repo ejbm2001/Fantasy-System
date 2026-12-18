@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import Literal
 
 from .coaching_change import CoachingChangeAssessment, build_coaching_change_report
+from .team_storyline import TeamStorylineAssessment, build_team_storyline_report
 from .contextual_intelligence import FootballContextAssessment, build_context_report
 from .player_team_cascade import CascadeAssessment, build_cascade_report
 from .event_intelligence import FootballEvent, build_event_intake_report
@@ -89,6 +90,7 @@ class Recommendation:
     waiver_candidates_reviewed: bool = False
     waiver_activity_reviewed: bool = False
     coaching_change: CoachingChangeAssessment | None = None
+    team_storyline_assessments: tuple[TeamStorylineAssessment, ...] = ()
     context_assessments: tuple[FootballContextAssessment, ...] = ()
     cascade_assessments: tuple[CascadeAssessment, ...] = ()
     football_events: tuple[FootballEvent, ...] = ()
@@ -164,6 +166,17 @@ def build_decision_report(recommendation: Recommendation) -> dict:
             missing.extend(
                 f"coaching_change:{category}"
                 for category in coaching_report["coverage"]["missing_categories"]
+            )
+
+    team_storyline_reports = [
+        build_team_storyline_report(item)
+        for item in recommendation.team_storyline_assessments
+    ]
+    for storyline_report in team_storyline_reports:
+        if storyline_report["assessment_status"] != "ready_for_human_review":
+            missing.extend(
+                f"team_storyline:{storyline_report['team_id']}:{category}"
+                for category in storyline_report["coverage"]["missing_categories"]
             )
 
     context_reports = [build_context_report(item) for item in recommendation.context_assessments]
@@ -337,6 +350,7 @@ def build_decision_report(recommendation: Recommendation) -> dict:
         ],
         "evidence_summary": counts,
         "coaching_change_assessment": coaching_report,
+        "team_storyline_assessments": team_storyline_reports,
         "football_context_assessments": context_reports,
         "player_team_cascade_assessments": cascade_reports,
         "football_event_intake": event_report,

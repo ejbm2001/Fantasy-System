@@ -902,7 +902,7 @@ def read_ranking_accuracy(
 
 @app.get("/v1/accuracy/probability-calibration", tags=["accuracy"])
 def read_probability_calibration(
-    event_type: str | None = Query(default=None, min_length=1, max_length=48),
+    event_type: str = Query(min_length=1, max_length=48),
     league_id: str | None = Query(default=None, min_length=1, max_length=160),
     season: int | None = Query(default=None, ge=2000, le=2100),
     week: int | None = Query(default=None, ge=1, le=22),

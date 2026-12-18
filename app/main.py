@@ -526,6 +526,7 @@ def read_yahoo_team_roster(
     league_id: str,
     game_key: str = Query(min_length=1, max_length=12),
     season: int = Query(ge=2000, le=2100),
+    week: int = Query(ge=1, le=18),
     user: AuthenticatedUser = Depends(get_authenticated_user),
     session: Session = Depends(get_db_session),
 ) -> dict:

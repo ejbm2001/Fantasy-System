@@ -905,7 +905,9 @@ def read_ranking_accuracy(
 
 @app.get("/v1/accuracy/probability-calibration", tags=["accuracy"])
 def read_probability_calibration(
-    event_type: str = Query(pattern="^(matchup_win|start_sit_win|player_threshold|playoff_qualification)$"),
+    event_type: str = Query(
+        pattern="^(matchup_win|start_sit_win|player_threshold|playoff_qualification)$"
+    ),
     league_id: str | None = Query(default=None, min_length=1, max_length=160),
     season: int | None = Query(default=None, ge=2000, le=2100),
     week: int | None = Query(default=None, ge=1, le=22),
@@ -1312,9 +1314,7 @@ def create_start_sit_decision(
                 ),
                 subject_type="start_sit_decision",
                 subject_id=decision.id,
-                probability=scenario_analysis[
-                    "probability_recommended_outscores_alternative"
-                ],
+                probability=scenario_analysis["probability_recommended_outscores_alternative"],
                 model_version=scenario_analysis["model_version"],
                 evidence_snapshot={
                     "decision_digest": decision.decision_digest,

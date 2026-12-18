@@ -10,7 +10,7 @@ from sqlalchemy.pool import StaticPool
 from app.core.config import Settings
 from app.db.base import Base
 from app.db.models import LeagueRosterPlayerRow, NFLPlayerRow
-from app.db.repositories import store_league_profile
+from app.db.repositories import store_authenticated_yahoo_league_profile
 from app.db.session import get_db_session
 from app.main import app
 from app.services import auth
@@ -84,16 +84,18 @@ def seed_yahoo_profile(session: Session, owner: str = "alice") -> None:
         provider_player_id="yahoo-123",
         canonical_player_id="nfl:player:1",
     )
-    store_league_profile(
+    store_authenticated_yahoo_league_profile(
         session,
         owner_id=owner,
-        provider="yahoo",
+        authenticated_owner_id=owner,
         provider_user_id="yahoo-user-1",
+        authenticated_provider_user_id="yahoo-user-1",
         provider_league_id="131831",
         provider_team_id="8",
+        league_key="470.l.131831",
+        team_key="470.l.131831.t.8",
         season=2026,
         configuration={"roster_positions": [{"position": "WR", "count": 2}]},
-        verification_state="imported_unverified",
         retrieved_at=NOW,
     )
     session.commit()

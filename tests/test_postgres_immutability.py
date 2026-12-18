@@ -47,6 +47,7 @@ def test_postgres_migrations_install_working_immutability_triggers():
             "flaim_yahoo_league_snapshots",
             "source_claims",
             "source_claim_relations",
+            "source_forecast_evaluations",
         ],
     )
     now = datetime.now(UTC)
@@ -99,6 +100,7 @@ def test_postgres_migrations_install_working_immutability_triggers():
             "dna_flaim_yahoo_league_snapshots_immutable",
             "dna_source_claims_immutable",
             "dna_source_claim_relations_immutable",
+            "dna_source_forecast_evaluations_immutable",
         }
 
         connection.execute(

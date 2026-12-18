@@ -42,6 +42,7 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
         "nfl_teams",
         "source_claims",
         "source_claim_relations",
+        "source_forecast_evaluations",
     }.issubset(tables)
     evidence_indexes = {index["name"]: index for index in inspector.get_indexes("evidence_records")}
     assert bool(evidence_indexes["uq_evidence_provider_record_scope"]["unique"])
@@ -206,6 +207,11 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
             connection.execute(text("UPDATE source_claims SET claim_text='changed' WHERE id='claim-test-row'"))
         with pytest.raises(DBAPIError, match="append-only"):
             connection.execute(text("DELETE FROM source_claims WHERE id='claim-test-row'"))
+        connection.execute(text("""INSERT INTO source_forecast_evaluations (id, claim_id, source_key, publisher_name, author_name, category, horizon_bucket, forecast_probability, baseline_probability, actual_outcome, outcome_definition_version, target_at, resolved_at, recorded_at) VALUES ('source-evaluation-test','claim-test-row','claim-test','Claim Test','Reporter','team_news','2-7d',0.75,0.60,1,'test-v1','2026-12-20T10:00:00+00:00','2026-12-20T11:00:00+00:00','2026-12-20T11:00:00+00:00')"""))
+        with pytest.raises(DBAPIError, match="append-only"):
+            connection.execute(text("UPDATE source_forecast_evaluations SET actual_outcome=0 WHERE id='source-evaluation-test'"))
+        with pytest.raises(DBAPIError, match="append-only"):
+            connection.execute(text("DELETE FROM source_forecast_evaluations WHERE id='source-evaluation-test'"))
 
     command.downgrade(config, "base")
     remaining = set(inspect(engine).get_table_names())
@@ -226,6 +232,7 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
     assert "nfl_teams" not in remaining
     assert "source_claims" not in remaining
     assert "source_claim_relations" not in remaining
+    assert "source_forecast_evaluations" not in remaining
     engine.dispose()
     get_settings.cache_clear()
 

@@ -364,3 +364,26 @@ class SourceClaimRelationRow(Base):
     related_claim_id: Mapped[str] = mapped_column(String(36), ForeignKey("source_claims.id", ondelete="RESTRICT"), nullable=False)
     relation_type: Mapped[str] = mapped_column(String(24), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False)
+
+
+class SourceForecastEvaluationRow(Base):
+    """Append-only resolved outcome for a probability claim, with attribution intact."""
+    __tablename__ = "source_forecast_evaluations"
+    __table_args__ = (
+        UniqueConstraint("claim_id", name="uq_source_forecast_evaluation_claim"),
+        Index("ix_source_forecast_scorecard", "source_key", "author_name", "category", "horizon_bucket", "resolved_at"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    claim_id: Mapped[str] = mapped_column(String(36), ForeignKey("source_claims.id", ondelete="RESTRICT"), nullable=False)
+    source_key: Mapped[str] = mapped_column(String(80), nullable=False)
+    publisher_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    author_name: Mapped[str | None] = mapped_column(String(160))
+    category: Mapped[str] = mapped_column(String(80), nullable=False)
+    horizon_bucket: Mapped[str] = mapped_column(String(24), nullable=False)
+    forecast_probability: Mapped[float] = mapped_column(nullable=False)
+    baseline_probability: Mapped[float | None] = mapped_column()
+    actual_outcome: Mapped[bool] = mapped_column(nullable=False)
+    outcome_definition_version: Mapped[str] = mapped_column(String(80), nullable=False)
+    target_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    resolved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False)

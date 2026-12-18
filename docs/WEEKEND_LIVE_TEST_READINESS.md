@@ -13,14 +13,14 @@ Prepare the current D.N.A. integration branch for a controlled test window this 
 - Working branch: integration/phase0-intelligence-reconciliation-2026-12-17
 - Keep PR #9 draft and unmerged.
 - Do not deploy or write lineup/transaction changes.
-- Latest completed code verification: commit `931a25e823284e9f6d4c521c19feab8806d9103b`; GitHub Actions push run [50214583338](https://github.com/ejbm2001/Fantasy-System/actions/runs/50214583338) passed all four jobs. Python 3.11 and 3.12 each reported **760 passed, 8 skipped, 5 warnings, and 15 subtests**. Ruff lint/format passed. PostgreSQL 16 migrations, immutable proof triggers, backup/restore parity and dependency audit passed. This is automated CI evidence, not a manual API smoke test or live-provider test.
+- Latest exact-head verification: commit `0276223fd2bffa003d87de7288a3c5a620040297`; both the push run [50215078785](https://github.com/ejbm2001/Fantasy-System/actions/runs/50215078785) and PR run [50215087628](https://github.com/ejbm2001/Fantasy-System/actions/runs/50215087628) completed successfully on this exact SHA. All four jobs passed in each run: Python 3.11, Python 3.12, dependency audit, and PostgreSQL immutability/backup/restore. Each Python job reported **760 passed, 8 skipped, 5 warnings, and 15 subtests passed**. Ruff lint/format passed; dependency audit found no known vulnerabilities; PostgreSQL 16 migrations, immutable proof triggers, and backup/restore parity passed. This is automated CI evidence, not a manual API smoke test or live-provider test.
 - Prediction timestamps are required to come from verified projection evidence. Caller-supplied lock_at and kickoff_at fields are rejected. A source record without an aware kickoff_at cannot be captured as a pre-kickoff prediction.
 - Start/sit requires authoritative source kickoff timestamps for both candidates, ignores caller-supplied lock/kickoff times, and derives the conservative paired decision lock from the earlier kickoff. Missing kickoff evidence blocks capture.
 - Projection ingestion rejects timezone-naive kickoff values and rejects conflicting provider kickoff times rather than silently choosing one provider's timestamp.
 - Prediction history and detail endpoints derive ownership from the authenticated token. Prediction outcome service requires the owning tenant ID.
 - Yahoo disconnect is tenant-scoped. OAuth outage and revoked-refresh-grant tests check that failed refresh does not overwrite stored credentials.
 - Migration 0011 adds immutable binary probability forecasts/outcomes. Start/sit capture records an explicit, uncalibrated outscore probability; the authenticated report requires an event type and isolates tenants. Outcome writes require tenant ownership and source/finality metadata, but authoritative final-results ingestion is not yet connected.
-- The probability report measures start/sit event reliability only; no lineup-level matchup win probability is generated yet.
+- The authenticated probability report currently measures start/sit outscore-event reliability only. A service-level matchup scenario evaluator and tests now exist: it requires complete verified user/opponent lineups and complete joint player-outcome scenarios, and calculates win/tie/loss probabilities without inventing distributions. It is not yet connected to an authenticated API route or a production scenario/distribution generator, so D.N.A. does not yet produce end-to-end matchup win probabilities.
 
 ## Yahoo API policy boundary
 
@@ -51,11 +51,11 @@ If any blocker remains, run only the synthetic/API acceptance track and label it
 
 ### Gate 0 — exact-head CI
 
-- [x] Confirm code-verification SHA `931a25e823284e9f6d4c521c19feab8806d9103b` on `integration/phase0-intelligence-reconciliation-2026-12-17`.
-- [x] Confirm completed green GitHub Actions run on that exact SHA: [run 50214583338](https://github.com/ejbm2001/Fantasy-System/actions/runs/50214583338).
-- [x] Confirm all four jobs pass: Python 3.11, Python 3.12, dependency audit, PostgreSQL immutability/backup/restore.
+- [x] Confirm exact branch head `0276223fd2bffa003d87de7288a3c5a620040297` on `integration/phase0-intelligence-reconciliation-2026-12-17`.
+- [x] Confirm completed green push and PR workflows on that exact SHA: [push run 50215078785](https://github.com/ejbm2001/Fantasy-System/actions/runs/50215078785) and [PR run 50215087628](https://github.com/ejbm2001/Fantasy-System/actions/runs/50215087628).
+- [x] Confirm all four jobs pass in both runs: Python 3.11, Python 3.12, dependency audit, PostgreSQL immutability/backup/restore.
 - [x] Confirm Ruff lint/format and migrations are included in the Python jobs.
-- [x] Review reported job steps: each Python version reported 760 passed, 8 skipped, 5 warnings, and 15 subtests passed; migrations, Ruff lint/format, dependency audit, PostgreSQL immutability, and backup/restore checks completed successfully. Skips and warnings are not counted as passes.
+- [x] Review exact-head job logs: each Python version reported 760 passed, 8 skipped, 5 warnings, and 15 subtests passed; migrations, Ruff lint/format, dependency audit, PostgreSQL immutability, and backup/restore checks completed successfully. Skips and warnings are not counted as passes.
 - [x] Verify missing source kickoff, timezone-naive kickoff, caller-supplied future timestamps, post-kickoff capture, and conflicting provider kickoff timestamps are covered by regression tests.
 
 ### Gate 1 — isolated local/API smoke test

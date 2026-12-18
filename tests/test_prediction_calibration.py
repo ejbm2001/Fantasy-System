@@ -151,10 +151,10 @@ def test_report_is_empty_not_zero_error_when_no_outcomes_exist(session):
         as_of=datetime(2026, 12, 17, 20, tzinfo=UTC),
     )
 
-    assert report["forecast_count"] == 0
+    assert report["forecast_count"] == 1
     assert report["resolved_count"] == 0
     assert report["numeric_metrics"]["mae"] is None
-    assert report["unresolved_forecast_ids"] == []
+    assert report["unresolved_forecast_ids"] == ["unresolved"]
 
 
 def test_report_requires_timezone_aware_as_of(session):

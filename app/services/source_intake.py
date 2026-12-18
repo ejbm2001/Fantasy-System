@@ -249,6 +249,28 @@ def ingest_feed_item_as_claim(
         raise SourceIntakeRejected("conflicting_relations", "Cannot be correction and republication.")
     if correction_of_claim_id:
         evidence_class = "correction"
+    # Check the durable claim ledger, not just this poll's in-memory batch.
+    # The source key is part of the fingerprint, so syndication by another
+    # publisher remains a separate attributed claim.
+    existing = session.scalar(
+        select(SourceClaimRow).where(
+            SourceClaimRow.source_key == item.source_key,
+            SourceClaimRow.metadata_json["feed_item_fingerprint"].as_string() == item.fingerprint,
+        )
+    )
+    if existing is not None:
+        if correction_of_claim_id:
+            relate_source_claims(
+                session, claim_id=existing.id,
+                related_claim_id=correction_of_claim_id, relation_type="corrects",
+            )
+        if republished_from_claim_id:
+            relate_source_claims(
+                session, claim_id=existing.id,
+                related_claim_id=republished_from_claim_id, relation_type="republishes",
+            )
+        return existing
+
     metadata = {
         "intake_method": "rss_atom",
         "feed_url": item.feed_url,

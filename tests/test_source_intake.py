@@ -188,6 +188,21 @@ def test_exact_duplicates_removed_but_other_publishers_kept():
     assert result.duplicates == (duplicate,)
 
 
+def test_feed_ingestion_is_idempotent_across_repeated_polls(session):
+    approve_source(session)
+    item = parse_one()
+    first = ingest_feed_item_as_claim(
+        session, item, category="roster", subject_type="team",
+        subject_id="nfl_team:kc", claim_type="depth_chart",
+    )
+    second = ingest_feed_item_as_claim(
+        session, item, category="roster", subject_type="team",
+        subject_id="nfl_team:kc", claim_type="depth_chart",
+    )
+    assert second.id == first.id
+    assert len(session.scalars(select(SourceClaimRow)).all()) == 1
+
+
 def test_correction_marker_is_review_cue_and_explicit_target_is_linked(session):
     approve_source(session)
     original = ingest_registered_claim(session, **claim_args())

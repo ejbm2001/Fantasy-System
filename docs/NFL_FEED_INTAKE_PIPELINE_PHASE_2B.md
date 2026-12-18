@@ -6,7 +6,7 @@
 - Preserves registered source key, publisher, feed URL, original item ID, article URL, author, publication time, capture time, title, summary, and stable fingerprint.
 - Rejects malformed XML, DTD/entity declarations, oversized payloads, unsupported feed types, invalid URLs, and invalid capture timestamps.
 - Bounds feed size and entry count. Entries with missing/invalid publication timestamps or invalid links are reported as skipped; capture time is never substituted for publication time.
-- Deduplicates exact same-source feed entries while preserving first-seen order. Different publishers are never merged merely because content may be syndicated.
+- Deduplicates exact same-source feed entries within a poll and checks the persisted source-claim ledger across later polls. Repeated intake returns the original claim instead of creating a second claim. Different publishers are never merged merely because content may be syndicated.
 - Flags correction, retraction, clarification, and update wording for review. A correction target is never guessed; a reviewer must explicitly link the target claim.
 - Converts reviewed feed items into the append-only source-claim ledger only when the source is registered, enabled, and approved for the category.
 - Records feed provenance in claim metadata. Explicit correction and republication links are retained as claim relations.
@@ -23,4 +23,4 @@
 
 ## Verification
 
-Tests cover RSS/Atom parsing, attribution and timestamps, unsafe XML, missing/future timestamps, exact duplicate handling, preservation of separate publisher provenance, source approval, and explicit correction linking. Full CI is the release gate.
+Tests cover RSS/Atom parsing, attribution and timestamps, unsafe XML, missing/future timestamps, in-batch and persisted duplicate handling, preservation of separate publisher provenance, source approval, and explicit correction linking. Full CI is the release gate.

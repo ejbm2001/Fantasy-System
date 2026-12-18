@@ -1,4 +1,4 @@
-"""Sync authoritative GSIS player records and the fantasy ID crosswalk bridge.
+"""Sync GSIS player records and the exact fantasy-platform ID bridge.
 
 Run against a staging database after migrations:
     python scripts/sync_nflverse_player_directory.py
@@ -20,18 +20,17 @@ from app.integrations.nflverse_player_directory import (
 
 
 def main() -> int:
-    # Fetch both complete feeds before opening the DB transaction.
+    # Fetch complete sources before opening the database transaction.
     players = fetch_nflverse_player_directory()
     provider_ids = fetch_ffverse_player_id_bridge()
     factory = build_session_factory(get_settings().database_url)
     with factory() as session:
         with session.begin():
-            timestamp = datetime.now(UTC)
             player_counts = import_nflverse_player_directory(
-                session, players, retrieved_at=timestamp
+                session, players, retrieved_at=datetime.now(UTC)
             )
             bridge_counts = import_ffverse_player_id_bridge(session, provider_ids)
-    report = {
+    print(json.dumps({
         "status": "completed",
         "sources": ["nflverse_player_directory", "dynastyprocess_ffverse_player_ids"],
         "player_records_received": len(players),
@@ -41,8 +40,7 @@ def main() -> int:
         "identity_join_policy": "exact_gsis_and_provider_ids_only",
         "name_based_matching": False,
         "sportsdataio_playerid_inferred_from_fantasy_data_id": False,
-    }
-    print(json.dumps(report, indent=2, sort_keys=True))
+    }, indent=2, sort_keys=True))
     return 0
 
 

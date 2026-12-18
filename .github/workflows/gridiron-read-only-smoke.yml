@@ -1,0 +1,87 @@
+name: GridIron read-only smoke test
+
+on:
+  workflow_dispatch:
+    inputs:
+      season:
+        description: NFL season
+        required: true
+        type: number
+        default: 2026
+      week:
+        description: Regular-season week (free tier may restrict this to the current week)
+        required: true
+        type: number
+        default: 16
+      scoring:
+        description: Provider scoring format
+        required: true
+        type: choice
+        options:
+          - ppr
+          - half
+          - standard
+        default: half
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gridiron-read-only-smoke-test
+  cancel-in-progress: false
+
+jobs:
+  read-only-projection-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install project dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+      - name: Fetch and validate provider response (read-only)
+        env:
+          GRIDIRONDATA_API_KEY: ${{ secrets.GRIDIRONDATA_API_KEY }}
+          NFL_SEASON: ${{ inputs.season }}
+          NFL_WEEK: ${{ inputs.week }}
+          NFL_SCORING: ${{ inputs.scoring }}
+        run: |
+          python - <<'PY'
+          import os
+          from app.services.gridiron_data_api import GridIronDataClient, GridIronDataError
+
+          api_key = os.environ.get("GRIDIRONDATA_API_KEY", "")
+          if not api_key.strip():
+              raise SystemExit(
+                  "GRIDIRONDATA_API_KEY GitHub Actions secret is not configured."
+              )
+
+          try:
+              rows = GridIronDataClient(api_key, timeout_seconds=8, max_attempts=1).fetch_weekly_projections(
+                  int(os.environ["NFL_WEEK"]),
+                  season=int(os.environ["NFL_SEASON"]),
+                  scoring=os.environ["NFL_SCORING"],
+                  source="gridiron",
+              )
+          except (GridIronDataError, ValueError) as exc:
+              raise SystemExit(f"GridIron read-only smoke test failed: {exc}") from None
+
+          valid_ids = sum(
+              isinstance(row.get("espn_player_id"), int)
+              and not isinstance(row.get("espn_player_id"), bool)
+              for row in rows
+          )
+          model_rows = sum(isinstance(row.get("gridiron_projection"), dict) for row in rows)
+          print("GridIron read-only smoke test: HTTP response and projection envelope validated.")
+          print(f"Season/week/scoring: {os.environ['NFL_SEASON']}/{os.environ['NFL_WEEK']}/{os.environ['NFL_SCORING']}")
+          print(f"Rows received: {len(rows)}")
+          print(f"Rows with numeric ESPN IDs: {valid_ids}")
+          print(f"Rows with GridIron model payload: {model_rows}")
+          print("No player payloads, credentials, database writes, or league actions were emitted.")
+          PY

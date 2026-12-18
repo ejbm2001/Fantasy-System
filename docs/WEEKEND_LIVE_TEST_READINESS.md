@@ -22,6 +22,10 @@ Prepare the current D.N.A. integration branch for a controlled test window this 
 - Migration 0011 adds immutable binary probability forecasts/outcomes. Start/sit capture records an explicit, uncalibrated outscore probability; the authenticated report requires an event type and isolates tenants. Outcome writes require tenant ownership and source/finality metadata, but authoritative final-results ingestion is not yet connected.
 - The probability report measures start/sit event reliability only; no lineup-level matchup win probability is generated yet.
 
+## Yahoo API policy boundary
+
+Yahoo's current access program states that Fantasy Sports API access is read-only. D.N.A.'s initial Yahoo integration must remain read-only: do not attempt lineup, waiver, trade, or roster writes. Any product screen displaying Yahoo-sourced data must show the required “Fantasy data provided by Yahoo Fantasy” attribution, the official Yahoo Fantasy logo without alteration, and a link to Yahoo Fantasy. OAuth consent does not prove API entitlement. See https://sports.yahoo.com/developer/access/ and https://sports.yahoo.com/developer/.
+
 ## Hard blockers to a true live fantasy test
 
 1. **Yahoo developer entitlement:** The registered Yahoo app must have Fantasy Sports API access approved. OAuth consent alone is insufficient if Yahoo denies the API scope. Yahoo's current access application describes the API as read-only; product UI displaying Yahoo data must include “Fantasy data provided by Yahoo Fantasy,” the official Yahoo Fantasy logo, and a link back to Yahoo Fantasy.
@@ -51,10 +55,38 @@ If any blocker remains, run only the synthetic/API acceptance track and label it
 - [x] Confirm completed green GitHub Actions run on that exact SHA: [run 50213215573](https://github.com/ejbm2001/Fantasy-System/actions/runs/50213215573).
 - [x] Confirm all four jobs pass: Python 3.11, Python 3.12, dependency audit, PostgreSQL immutability/backup/restore.
 - [x] Confirm Ruff lint/format and migrations are included in the Python jobs.
-- [x] Review reported job steps: each Python version reported 756 passed, 8 skipped, 5 warnings, and 15 subtests passed; migrations, Ruff lint/format, dependency audit, PostgreSQL immutability, and backup/restore checks completed successfully. Skips and warnings are not counted as passes.
+- [x] Review reported job steps: each Python version reported 760 passed, 8 skipped, 5 warnings, and 15 subtests passed; migrations, Ruff lint/format, dependency audit, PostgreSQL immutability, and backup/restore checks completed successfully. Skips and warnings are not counted as passes.
 - [x] Verify missing source kickoff, timezone-naive kickoff, caller-supplied future timestamps, post-kickoff capture, and conflicting provider kickoff timestamps are covered by regression tests.
 
 ### Gate 1 — isolated local/API smoke test
+
+Use a disposable checkout/database and a local `.env`; never point these commands at production. Generate fresh local-only secrets, do not copy real credentials into shell history or commit them.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -e ".[dev]"
+```
+
+Populate `.env` from `.env.example` with a unique local `JWT_SECRET` (at least 32 characters) and a fresh `OAUTH_TOKEN_ENCRYPTION_KEY` generated with the command shown in `.env.example`. Leave Yahoo and SportsDataIO credentials blank for the synthetic-only pass.
+
+```bash
+export DATABASE_URL="sqlite:///./dna_smoke.db"
+alembic upgrade head
+alembic current
+uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+In a second terminal:
+
+```bash
+curl --fail http://127.0.0.1:8000/health
+curl --fail http://127.0.0.1:8000/openapi.json -o /tmp/dna-openapi.json
+pytest
+```
+
+Then execute the tenant/authentication checks below against the disposable database. Stop the local server and discard the smoke database after the run.
 
 - [ ] Use a disposable local/test database, never production data.
 - [ ] Run migrations from an empty database and verify current Alembic head.
@@ -71,7 +103,7 @@ If any blocker remains, run only the synthetic/API acceptance track and label it
 
 ### Automated acceptance coverage confirmed in the latest CI run
 
-The following test coverage exists in the repository and was included in the 724-pass Python test runs on both Python versions. This is automated test evidence, not a substitute for manually running the disposable-environment smoke sequence above.
+The following test coverage exists in the repository and was included in the 760-pass Python test runs on both Python versions. This is automated test evidence, not a substitute for manually running the disposable-environment smoke sequence above.
 
 - [x] Process health endpoint returns the expected status and integrity-policy version (tests/test_health.py).
 - [x] Prediction list/detail authentication and tenant scoping; unauthenticated prediction list rejected; prediction capture requires verified league truth (tests/test_league_api.py).

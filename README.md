@@ -91,3 +91,7 @@ alembic upgrade head
 
 
 **Yahoo API policy boundary:** Yahoo's current access application describes the Fantasy Sports API as read-only. Product surfaces that display Yahoo-sourced fantasy data must include the required “Fantasy data provided by Yahoo Fantasy” attribution, official Yahoo Fantasy logo treatment, and a link back to Yahoo Fantasy. Approval is reviewed by Yahoo; OAuth consent alone does not establish API entitlement. See [Yahoo's access application](https://sports.yahoo.com/developer/access/) and [developer requirements](https://sports.yahoo.com/developer/).
+
+## NFL Storyline & Team Dominance Intelligence
+
+The point-in-time preseason storyline engine records all 32 teams against a common cutoff, including QB, coaching/scheme, offensive line, skill positions, defense, roster continuity, injuries, schedule/travel, performance trends and market expectations. It rejects evidence first known after the preseason cutoff and keeps verified facts separate from projections and assumptions. The assessment is integrated into the standard D.N.A. decision report. It currently reports evidence coverage only; a calibrated dominance ranking/probability model and live provider feeds are not yet implemented. See [NFL Storyline & Team Dominance Intelligence](docs/NFL_STORYLINE_TEAM_DOMINANCE_INTELLIGENCE.md).

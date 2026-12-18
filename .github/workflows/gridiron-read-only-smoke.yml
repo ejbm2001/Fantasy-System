@@ -53,6 +53,7 @@ jobs:
           NFL_SCORING: ${{ inputs.scoring }}
         run: |
           python - <<'PY'
+          import math
           import os
           from app.services.gridiron_data_api import GridIronDataClient, GridIronDataError
 
@@ -84,11 +85,17 @@ jobs:
               isinstance(row.get("gridiron_projection"), dict)
               and isinstance(row["gridiron_projection"].get("projected_points"), (int, float))
               and not isinstance(row["gridiron_projection"].get("projected_points"), bool)
+              and math.isfinite(row["gridiron_projection"]["projected_points"])
+              and row["gridiron_projection"]["projected_points"] >= 0
               for row in rows
           )
+          if valid_ids == 0:
+              raise SystemExit(
+                  "GridIron returned no rows with numeric ESPN player IDs; smoke test cannot pass."
+              )
           if model_rows == 0:
               raise SystemExit(
-                  "GridIron returned rows but no usable GridIron model projections; smoke test cannot pass."
+                  "GridIron returned rows but no finite, nonnegative GridIron model projections; smoke test cannot pass."
               )
 
           print("GridIron read-only smoke test: HTTP response and model projection payloads validated.")

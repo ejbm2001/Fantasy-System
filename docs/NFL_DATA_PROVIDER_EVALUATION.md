@@ -115,10 +115,10 @@ Do not blend provider projections as independent evidence without measuring sour
 
 ## Immediate next actions
 - [ ] Keep synthetic/API acceptance moving.
-- [ ] Inspect existing NFL ingestion and source-registry contracts before implementing an adapter.
+- [x] Inspect existing NFL ingestion and source-registry contracts: GridIron client is kept separate from `ingest_nfl_claim`; source registration is explicit and disabled by default.
 - [x] Define initial provider-neutral projection/game contract and contract tests (CI-verified on commit `8564348d55ed27f0a1d14bc7a1b46d9c0ed14781`).
-- [ ] Obtain free/test credentials only after user accepts provider terms.
-- [ ] Run read-only sample requests and record payloads, latency, coverage and timestamps.
+- [ ] Obtain free/test credentials only after user accepts provider terms. No credentials are configured or available to this work.
+- [ ] Run read-only sample requests and record payloads, latency, coverage and timestamps. The bounded GridIron HTTP client and mocked transport tests are implemented; no real request has been made.
 - [ ] Compare candidates on the same player/game/week sample.
 - [ ] Confirm written commercial rights before production selection.
 - [ ] Keep Yahoo integration separately gated; provider choice does not replace Yahoo approval or verified league settings.
@@ -132,3 +132,36 @@ Prototype evaluation order: GridIron Data → MySportsFeeds → Statyx → Tank0
 - No production deployment, merge, or real league write actions.
 - Synthetic fixtures remain labeled and excluded from live accuracy metrics.
 - Never claim real-world forecast accuracy without pre-kickoff predictions and independently sourced outcomes.
+
+## GridIron read-only client checkpoint
+
+The research branch now contains `app/services/gridiron_data_api.py` and
+`tests/test_gridiron_data_api.py`. The client is intentionally narrow:
+- Sends the key only in the documented `x-api-key` header.
+- Fetches one explicitly scoped week/season/scoring combination.
+- Requests `source=gridiron` rather than the vendor's consensus `projected_points`
+  field, which the provider documents as internal-benchmark only.
+- Uses bounded retries for rate limits/transient HTTP errors, a strict response
+  envelope check, no redirects, and sanitized errors that omit response bodies.
+- Does not create player crosswalks, write evidence, register/enable a source,
+  or assert that a response is licensed for user display.
+
+The existing integration point is `ingest_nfl_claim` in
+`app/services/nfl_ingestion.py`; it requires an enabled source, category
+authorization, known canonical player identity, freshness and structured
+projection scope. `register_source` in `app/db/repositories.py` defaults
+sources to disabled. The existing SportsDataIO adapter is a separate,
+provider-specific implementation and must not be copied blindly.
+
+GridIron's published endpoint does not provide a verified schedule/game-finality
+feed on the free tier. Therefore this client is a projection transport only, not
+a complete implementation of `NFLProviderAdapter`; it cannot by itself satisfy
+pre-kickoff capture or independent result settlement. Player IDs are vendor
+name keys, so a verified ESPN/GSIS/PFR crosswalk must be resolved explicitly
+before evidence ingestion. The vendor's own projections require its stated
+Pro + Commercial license for user-facing display. No commercial license or paid
+plan has been purchased or assumed.
+
+Implementation status: client and mocked tests added on the research branch;
+CI execution pending; no API key, real HTTP call, provider entitlement, player
+crosswalk, source activation, or production use verified.

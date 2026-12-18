@@ -87,10 +87,12 @@ def parse_nflverse_player_directory(
             name = (raw.get("display_name") or "").strip()
             if not name:
                 name = " ".join(
-                    part for part in (
+                    part
+                    for part in (
                         (raw.get("first_name") or "").strip(),
                         (raw.get("last_name") or "").strip(),
-                    ) if part
+                    )
+                    if part
                 )
             position = (raw.get("position") or "").strip().upper()
             # The upstream historical directory includes GSIS-linked rows for

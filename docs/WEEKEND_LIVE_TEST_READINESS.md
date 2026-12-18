@@ -22,6 +22,23 @@ Prepare the current D.N.A. integration branch for a controlled test window this 
 - Migration 0011 adds immutable binary probability forecasts/outcomes. Start/sit capture records an explicit, uncalibrated outscore probability; the authenticated report requires an event type and isolates tenants. Outcome writes require tenant ownership and source/finality metadata, but authoritative final-results ingestion is not yet connected.
 - The authenticated probability report currently measures start/sit outscore-event reliability only. A service-level matchup scenario evaluator and tests now exist: it requires complete verified user/opponent lineups and complete joint player-outcome scenarios, and calculates win/tie/loss probabilities without inventing distributions. It is not yet connected to an authenticated API route or a production scenario/distribution generator, so D.N.A. does not yet produce end-to-end matchup win probabilities.
 
+### Matchup integration — verified opponent roster gate
+
+The service-level matchup scenario evaluator is not a live matchup service. The current authenticated Yahoo roster route fetches and persists only the authenticated user's own team roster. Its persistence model, `LeagueRosterPlayerRow`, is keyed by owner/provider/league/season/player and does not include a Yahoo team ID or a distinct team-roster snapshot identity. It therefore cannot safely represent multiple teams' copies of a player in the same league, and must not be reused as an opponent-roster store.
+
+The existing Yahoo API client can request a roster by a numeric Yahoo team ID, but the current route only supplies the user's own team ID from the verified league profile. No authenticated league-wide team discovery plus opponent roster ingestion/persistence workflow has been verified in this branch. Do not assume that an arbitrary team roster is accessible under the app's current Yahoo entitlement; confirm this only after developer approval and a real authorized API request.
+
+**Required implementation before an authenticated matchup endpoint:**
+- Fetch league team metadata from the authenticated Yahoo league resource; validate that every returned team key belongs to the exact verified game/league key and that the user's own team is present exactly once.
+- Fetch each opponent roster through the fixed Yahoo team-roster endpoint; treat provider authorization failures as blockers, not as empty rosters.
+- Persist immutable or versioned team-roster snapshots keyed by tenant, provider, league, season, Yahoo team ID, retrieval timestamp and source record identity. Do not overload the current own-team roster table.
+- Resolve every player through exact Yahoo player IDs and canonical crosswalks; validate player position and provider-observed eligible positions. Preserve unknown/partial eligibility rather than promoting it.
+- Require complete, fresh, same-league snapshots for both teams, the verified league configuration hash, and authoritative lineup/lock state before assembling active lineups. A roster is not itself a starting lineup.
+- Fail closed on missing teams, partial pagination, stale snapshots, duplicate team/player identities, mismatched league keys, ambiguous matchups, or missing eligibility. Never accept caller-supplied claims of opponent ownership or eligibility as authoritative.
+- Only then connect the stored evidence to the joint-outcome generator and matchup evaluator. Keep its output explicitly uncalibrated until real, pre-kickoff matchup forecasts and independently sourced final outcomes support calibration.
+
+Until these requirements are implemented and tested, the authenticated matchup API and live win-probability feature remain blocked. The safe current capability is the offline synthetic evaluator only.
+
 ## Yahoo API policy boundary
 
 Yahoo's current access program states that Fantasy Sports API access is read-only. D.N.A.'s initial Yahoo integration must remain read-only: do not attempt lineup, waiver, trade, or roster writes. Any product screen displaying Yahoo-sourced data must show the required “Fantasy data provided by Yahoo Fantasy” attribution, the official Yahoo Fantasy logo without alteration, and a link to Yahoo Fantasy. OAuth consent does not prove API entitlement. See https://sports.yahoo.com/developer/access/ and https://sports.yahoo.com/developer/.
@@ -106,7 +123,7 @@ Then execute the tenant/authentication checks below against the disposable datab
 
 - [x] CI launches Uvicorn and uses `scripts/ci_api_smoke.py` to verify HTTP health response fields, healthy process status, OpenAPI 3.x metadata, API title, and required `/` and `/health` paths. This is a disposable CI runtime check, not provider connectivity or the separate manual local smoke sequence.
 
-The following test coverage exists in the repository and was included in the 760-pass Python test runs on both Python versions. This is automated test evidence, not a substitute for manually running the disposable-environment smoke sequence above.
+The following test coverage exists in the repository and was included in the 769-pass Python test runs on both Python versions. This is automated test evidence, not a substitute for manually running the disposable-environment smoke sequence above.
 
 - [x] Process health endpoint returns the expected status and integrity-policy version (tests/test_health.py).
 - [x] Prediction list/detail authentication and tenant scoping; unauthenticated prediction list rejected; prediction capture requires verified league truth (tests/test_league_api.py).
@@ -136,6 +153,9 @@ Still not executed as a manual Gate 1 run: a clean disposable database migration
 - [ ] Confirm no recommendation is issued for a played, ruled-out, bye-week or unavailable player.
 
 ### Gate 3 — live Yahoo/NFL test (only if every external prerequisite is satisfied)
+
+- [ ] Implement and test authenticated league team discovery plus tenant-scoped opponent roster snapshots as specified above; verify access against Yahoo only after app entitlement is approved.
+- [ ] Verify both sides' complete roster snapshots and starting-lineup/eligibility evidence before exposing any matchup endpoint.
 
 - [ ] Obtain successful Yahoo developer entitlement and real user consent.
 - [ ] Confirm the Yahoo identity and token are bound to the correct D.N.A. tenant.

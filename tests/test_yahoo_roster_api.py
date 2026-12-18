@@ -609,3 +609,54 @@ def test_authenticated_team_roster_sync_does_not_expose_another_tenants_profile(
     )
     assert response.status_code == 404
     assert database_session.query(YahooTeamRosterSnapshotRow).count() == 0
+
+
+
+def test_authenticated_team_roster_sync_provider_outage_returns_safe_error_and_writes_no_snapshots(
+    client, database_session, monkeypatch
+):
+    from app import main
+    from app.db.models import YahooTeamRosterSnapshotRow
+    from app.services.yahoo_api import YahooAPIError
+
+    seed_yahoo_profile(database_session)
+    monkeypatch.setattr(
+        main,
+        "load_oauth_tokens",
+        lambda session, **kwargs: {
+            "access_token": "tenant-private-token",
+            "expires_at": datetime.now(UTC) + timedelta(hours=1),
+        },
+    )
+    monkeypatch.setattr(
+        main,
+        "fetch_yahoo_league_teams",
+        lambda token, league_key: {
+            "teams": {
+                "team": [
+                    {"team_key": "470.l.131831.t.8"},
+                    {"team_key": "470.l.131831.t.9"},
+                ]
+            }
+        },
+    )
+    calls = []
+
+    def fetch_roster(token, league_key, team_id):
+        calls.append(team_id)
+        if team_id == "9":
+            raise YahooAPIError("simulated provider outage with private details")
+        return _team_roster_payload(team_id)
+
+    monkeypatch.setattr(main, "fetch_yahoo_team_roster", fetch_roster)
+    response = client.post(
+        "/v1/leagues/yahoo/131831/team-rosters/sync?season=2026&game_key=470",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == (
+        "Yahoo league team-roster retrieval failed; no partial snapshot set was committed"
+    )
+    assert calls == ["8", "9"]
+    assert database_session.query(YahooTeamRosterSnapshotRow).count() == 0

@@ -1,14 +1,16 @@
 from datetime import UTC, datetime
 
 import pytest
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
 from app.db.models import NFLPlayerRow, PlayerCrosswalkRow
 from app.integrations.nflverse_player_directory import (
     PlayerDirectoryError,
+    import_ffverse_player_id_bridge,
     import_nflverse_player_directory,
+    parse_ffverse_player_id_bridge,
     parse_nflverse_player_directory,
 )
 from app.services.player_identity import resolve_canonical_player_id
@@ -25,10 +27,11 @@ def session():
     engine.dispose()
 
 
-def test_directory_parser_uses_gsis_and_preserves_exact_provider_ids():
+def test_nflverse_directory_parser_requires_gsis_and_ignores_non_gsis_rows():
     rows = parse_nflverse_player_directory(
-        "gsis_id,display_name,position,team,status,yahoo_id,espn_id,sleeper_id\n"
-        "00-0039999,Test Receiver,WR,BUF,Active,12345,67890,abcde\n",
+        "gsis_id,display_name,position,latest_team,status\n"
+        "00-0039999,Test Receiver,WR,BUF,ACT\n"
+        "NA,College Prospect,WR,NA,NA\n",
         retrieved_at=NOW,
     )
     assert rows == [{
@@ -36,14 +39,11 @@ def test_directory_parser_uses_gsis_and_preserves_exact_provider_ids():
         "full_name": "Test Receiver",
         "position": "WR",
         "team": "BUF",
-        "status": "active",
-        "yahoo_id": "12345",
-        "espn_id": "67890",
-        "sleeper_id": "abcde",
+        "status": "act",
     }]
 
 
-def test_directory_parser_rejects_missing_columns_and_duplicate_gsis_ids():
+def test_nflverse_directory_rejects_missing_columns_and_duplicate_gsis_ids():
     with pytest.raises(PlayerDirectoryError, match="missing required columns"):
         parse_nflverse_player_directory("display_name,position\nPlayer,WR\n")
     duplicate = (
@@ -55,45 +55,92 @@ def test_directory_parser_rejects_missing_columns_and_duplicate_gsis_ids():
         parse_nflverse_player_directory(duplicate)
 
 
-def test_import_creates_canonical_players_and_exact_provider_crosswalks(session):
-    rows = [{
+def test_ffverse_bridge_parser_keeps_provider_ids_as_strings_and_skips_na():
+    columns = (
+        "gsis_id,sportradar_id,fantasypros_id,gsis_id,pff_id,sleeper_id,nfl_id,"
+        "espn_id,yahoo_id,fleaflicker_id,cbs_id,pfr_id,cfbref_id,rotowire_id,"
+        "rotoworld_id,ktc_id,stats_id,stats_global_id,fantasy_data_id,swish_id,"
+        "name,merge_name,position,team,birthdate,age,draft_year,draft_round,"
+        "draft_pick,draft_ovr,twitter_username,height,weight,college,db_season\n"
+    )
+    # Header is a fixed external schema; build a small valid sample with unique names.
+    sample = (
+        "mfl_id,sportradar_id,fantasypros_id,gsis_id,pff_id,sleeper_id,nfl_id,"
+        "espn_id,yahoo_id,fleaflicker_id,cbs_id,pfr_id,cfbref_id,rotowire_id,"
+        "rotoworld_id,ktc_id,stats_id,stats_global_id,fantasy_data_id,swish_id,"
+        "name,merge_name,position,team,birthdate,age,draft_year,draft_round,"
+        "draft_pick,draft_ovr,twitter_username,height,weight,college,db_season\n"
+        "1,uuid-1,NA,gsis-1,NA,00406,NA,000123,000045,NA,NA,NA,NA,NA,NA,"
+        "NA,NA,NA,56789,NA,Test Player,test player,WR,BUF,NA,NA,NA,NA,NA,NA,"
+        "NA,NA,NA,NA,2026\n"
+    )
+    parsed = parse_ffverse_player_id_bridge(sample)
+    assert parsed == [{
         "gsis_id": "gsis-1",
-        "full_name": "Test Receiver",
-        "position": "WR",
-        "team": "BUF",
-        "status": "active",
-        "yahoo_id": "yahoo-1",
-        "espn_id": "espn-1",
-        "sleeper_id": "sleeper-1",
+        "sportradar_id": "uuid-1",
+        "sleeper_id": "00406",
+        "espn_id": "000123",
+        "yahoo_id": "000045",
+        "fantasy_data_id": "56789",
     }]
-    counts = import_nflverse_player_directory(session, rows, retrieved_at=NOW)
+    assert columns  # documents the full upstream schema in this fixture
+
+
+def test_directory_import_creates_gsis_canonical_player(session):
+    counts = import_nflverse_player_directory(
+        session,
+        [{
+            "gsis_id": "gsis-1", "full_name": "Test Receiver",
+            "position": "WR", "team": "BUF", "status": "active",
+        }],
+        retrieved_at=NOW,
+    )
     assert counts == {
-        "players_created": 1,
-        "players_updated": 0,
-        "crosswalks_created": 4,
+        "players_created": 1, "players_updated": 0, "crosswalks_created": 1
     }
     assert resolve_canonical_player_id(
         session, provider="nflverse", provider_player_id="gsis-1"
     ) == "gsis:gsis-1"
+
+
+def test_ffverse_bridge_imports_yahoo_and_sportsradar_ids_by_exact_gsis(session):
+    import_nflverse_player_directory(
+        session,
+        [{
+            "gsis_id": "gsis-1", "full_name": "Test Receiver",
+            "position": "WR", "team": "BUF",
+        }],
+        retrieved_at=NOW,
+    )
+    counts = import_ffverse_player_id_bridge(
+        session,
+        [{
+            "gsis_id": "gsis-1",
+            "yahoo_id": "yahoo-1",
+            "sportradar_id": "uuid-1",
+            "fantasy_data_id": "fantasydata-1",
+        }],
+    )
+    assert counts == {
+        "crosswalks_created": 3, "unmatched_gsis_rows": 0, "provider_ids_seen": 3
+    }
     assert resolve_canonical_player_id(
         session, provider="yahoo", provider_player_id="yahoo-1"
     ) == "gsis:gsis-1"
     assert resolve_canonical_player_id(
-        session, provider="espn", provider_player_id="espn-1"
+        session, provider="sportradar", provider_player_id="uuid-1"
     ) == "gsis:gsis-1"
-    assert resolve_canonical_player_id(
-        session, provider="sleeper", provider_player_id="sleeper-1"
-    ) == "gsis:gsis-1"
+    # FantasyData's numeric ID is not assumed to equal SportsDataIO's PlayerID.
+    with pytest.raises(LookupError):
+        resolve_canonical_player_id(
+            session, provider="sportsdataio", provider_player_id="fantasydata-1"
+        )
 
 
-def test_import_is_idempotent_and_refreshes_directory_metadata(session):
+def test_directory_import_is_idempotent_and_refreshes_metadata(session):
     initial = {
-        "gsis_id": "gsis-1",
-        "full_name": "Test Receiver",
-        "position": "WR",
-        "team": "BUF",
-        "status": "active",
-        "yahoo_id": "yahoo-1",
+        "gsis_id": "gsis-1", "full_name": "Test Receiver",
+        "position": "WR", "team": "BUF", "status": "active",
     }
     import_nflverse_player_directory(session, [initial], retrieved_at=NOW)
     updated = {**initial, "team": "PIT", "status": "practice squad"}
@@ -102,67 +149,46 @@ def test_import_is_idempotent_and_refreshes_directory_metadata(session):
     )
     player = session.get(NFLPlayerRow, "gsis:gsis-1")
     assert counts == {
-        "players_created": 0,
-        "players_updated": 1,
-        "crosswalks_created": 0,
+        "players_created": 0, "players_updated": 1, "crosswalks_created": 0
     }
     assert player.current_team == "PIT"
     assert player.roster_status == "practice squad"
-    assert session.query(PlayerCrosswalkRow).count() == 2
+    assert session.query(PlayerCrosswalkRow).count() == 1
 
 
-def test_import_rejects_conflicting_identity_and_rolls_back_batch(session):
+def test_identity_conflict_rolls_back_entire_directory_batch(session):
     original = {
-        "gsis_id": "gsis-1",
-        "full_name": "Test Receiver",
-        "position": "WR",
-        "team": "BUF",
+        "gsis_id": "gsis-1", "full_name": "Test Receiver",
+        "position": "WR", "team": "BUF",
     }
     import_nflverse_player_directory(session, [original], retrieved_at=NOW)
-    conflicting = {**original, "full_name": "Different Person"}
-    new_player = {
-        "gsis_id": "gsis-2",
-        "full_name": "New Player",
-        "position": "RB",
-        "team": "NYJ",
-    }
     with pytest.raises(ValueError, match="conflicts with existing canonical name"):
         import_nflverse_player_directory(
-            session, [new_player, conflicting], retrieved_at=NOW
+            session,
+            [
+                {"gsis_id": "gsis-2", "full_name": "New Player", "position": "RB"},
+                {**original, "full_name": "Different Person"},
+            ],
+            retrieved_at=NOW,
         )
     assert session.get(NFLPlayerRow, "gsis:gsis-2") is None
 
 
-def test_import_never_uses_name_to_resolve_an_unprovided_provider_id(session):
-    row = {
-        "gsis_id": "gsis-1",
-        "full_name": "Same Name",
-        "position": "WR",
-        "team": "BUF",
-    }
-    import_nflverse_player_directory(session, [row], retrieved_at=NOW)
-    with pytest.raises(LookupError, match="no canonical crosswalk"):
-        resolve_canonical_player_id(
-            session, provider="sportsdataio", provider_player_id="sdi-unknown"
+def test_bridge_rejects_provider_id_remapping(session):
+    import_nflverse_player_directory(
+        session,
+        [
+            {"gsis_id": "gsis-1", "full_name": "Player One", "position": "WR"},
+            {"gsis_id": "gsis-2", "full_name": "Player Two", "position": "RB"},
+        ],
+        retrieved_at=NOW,
+    )
+    with pytest.raises(ValueError, match="conflicting GSIS"):
+        import_ffverse_player_id_bridge(
+            session,
+            [
+                {"gsis_id": "gsis-1", "yahoo_id": "shared"},
+                {"gsis_id": "gsis-2", "yahoo_id": "shared"},
+            ],
         )
-
-
-def test_import_rejects_crosswalk_remapping(session):
-    first = {
-        "gsis_id": "gsis-1",
-        "full_name": "Player One",
-        "position": "WR",
-        "team": "BUF",
-        "yahoo_id": "shared-yahoo-id",
-    }
-    second = {
-        "gsis_id": "gsis-2",
-        "full_name": "Player Two",
-        "position": "RB",
-        "team": "NYJ",
-        "yahoo_id": "shared-yahoo-id",
-    }
-    import_nflverse_player_directory(session, [first], retrieved_at=NOW)
-    with pytest.raises(ValueError, match="already mapped"):
-        import_nflverse_player_directory(session, [second], retrieved_at=NOW)
-    assert session.get(NFLPlayerRow, "gsis:gsis-2") is None
+    assert session.query(PlayerCrosswalkRow).filter_by(provider="yahoo").count() == 0

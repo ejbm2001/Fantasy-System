@@ -212,7 +212,7 @@ def _configuration_digest(configuration: dict) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def store_league_profile(
+def _store_league_profile(
     session: Session,
     *,
     owner_id: str,
@@ -225,16 +225,13 @@ def store_league_profile(
     verification_state: str,
     retrieved_at: datetime,
 ) -> LeagueProfileRow:
-    """Create/update a league only inside the caller-supplied owner scope."""
+    """Internal tenant-scoped league upsert; caller enforces verification authority."""
     if not all(
         value.strip() for value in (owner_id, provider, provider_user_id, provider_league_id)
     ):
         raise ValueError("owner, provider, provider user and league identifiers are required")
-    if verification_state not in {"unknown", "partial", "imported_unverified"}:
-        raise ValueError(
-            "unsupported league verification state; authenticated provider verification "
-            "is not implemented"
-        )
+    if verification_state not in {"unknown", "partial", "imported_unverified", "verified"}:
+        raise ValueError("unsupported league verification state")
     if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
         raise ValueError("league retrieval timestamp must include a timezone")
     normalized_provider = provider.strip().lower()
@@ -273,6 +270,76 @@ def store_league_profile(
     session.flush()
     return row
 
+
+def store_league_profile(
+    session: Session,
+    *,
+    owner_id: str,
+    provider: str,
+    provider_user_id: str,
+    provider_league_id: str,
+    provider_team_id: str | None,
+    season: int,
+    configuration: dict,
+    verification_state: str,
+    retrieved_at: datetime,
+) -> LeagueProfileRow:
+    """Persist unverified league data; callers cannot self-assert verification."""
+    if verification_state == "verified":
+        raise ValueError(
+            "unsupported league verification state; authenticated provider verification "
+            "is not implemented"
+        )
+    return _store_league_profile(
+        session,
+        owner_id=owner_id,
+        provider=provider,
+        provider_user_id=provider_user_id,
+        provider_league_id=provider_league_id,
+        provider_team_id=provider_team_id,
+        season=season,
+        configuration=configuration,
+        verification_state=verification_state,
+        retrieved_at=retrieved_at,
+    )
+
+
+def store_authenticated_yahoo_league_profile(
+    session: Session,
+    *,
+    owner_id: str,
+    authenticated_owner_id: str,
+    provider_user_id: str,
+    authenticated_provider_user_id: str,
+    provider_league_id: str,
+    provider_team_id: str,
+    league_key: str,
+    team_key: str,
+    season: int,
+    configuration: dict,
+    retrieved_at: datetime,
+) -> LeagueProfileRow:
+    """Persist a verified Yahoo profile only with explicit OAuth-route identity evidence."""
+    if owner_id != authenticated_owner_id:
+        raise ValueError("authenticated owner does not match league owner")
+    if provider_user_id != authenticated_provider_user_id:
+        raise ValueError("authenticated Yahoo identity does not match league identity")
+    if not provider_team_id or team_key != f"{league_key}.t.{provider_team_id}":
+        raise ValueError("authenticated Yahoo team key does not match league/team identity")
+    if league_key.rsplit(".", 1)[-1] != provider_league_id:
+        raise ValueError("authenticated Yahoo league key does not match league identity")
+    return _store_league_profile(
+        session,
+        owner_id=owner_id,
+        provider="yahoo",
+        provider_user_id=provider_user_id,
+        provider_league_id=provider_league_id,
+        provider_team_id=provider_team_id,
+        season=season,
+        configuration=configuration,
+        verification_state="verified",
+        retrieved_at=retrieved_at,
+    )
 
 def get_league_profile(
     session: Session, *, owner_id: str, provider: str, provider_league_id: str, season: int

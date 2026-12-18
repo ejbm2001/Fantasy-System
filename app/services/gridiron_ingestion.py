@@ -34,35 +34,38 @@ def ingest_gridiron_projections(
     current = current.astimezone(UTC)
 
     stored: list[EvidenceRow] = []
-    for projection in projections:
-        payload = {
-            "player_id": projection.canonical_player_id,
-            "season": projection.season,
-            "season_type": projection.season_type,
-            "week": projection.week,
-            "scoring_format": projection.scoring_format,
-            "projected_points": str(projection.projected_points),
-            "standard_deviation": None,
-            "published_at": projection.published_at.isoformat(),
-            "kickoff_at": (
-                projection.kickoff_at.isoformat() if projection.kickoff_at else None
-            ),
-            "provider_version": projection.provider_version,
-        }
-        claim = NFLClaim(
-            canonical_player_id=projection.canonical_player_id,
-            category=EvidenceCategory.PROJECTION,
-            value=json.dumps(payload, sort_keys=True, separators=(",", ":")),
-            provider_record_id=projection.provider_record_id,
-            state=EvidenceState.INFERRED,
-            retrieved_at=projection.retrieved_at,
-        )
-        stored.append(
-            ingest_nfl_claim(
-                session,
-                source_key=source_key,
-                claim=claim,
-                now=current,
+    # A provider batch is one logical unit: a bad row must not leave earlier
+    # projections committed in the caller's still-open transaction.
+    with session.begin_nested():
+        for projection in projections:
+            payload = {
+                "player_id": projection.canonical_player_id,
+                "season": projection.season,
+                "season_type": projection.season_type,
+                "week": projection.week,
+                "scoring_format": projection.scoring_format,
+                "projected_points": str(projection.projected_points),
+                "standard_deviation": None,
+                "published_at": projection.published_at.isoformat(),
+                "kickoff_at": (
+                    projection.kickoff_at.isoformat() if projection.kickoff_at else None
+                ),
+                "provider_version": projection.provider_version,
+            }
+            claim = NFLClaim(
+                canonical_player_id=projection.canonical_player_id,
+                category=EvidenceCategory.PROJECTION,
+                value=json.dumps(payload, sort_keys=True, separators=(",", ":")),
+                provider_record_id=projection.provider_record_id,
+                state=EvidenceState.INFERRED,
+                retrieved_at=projection.retrieved_at,
             )
-        )
+            stored.append(
+                ingest_nfl_claim(
+                    session,
+                    source_key=source_key,
+                    claim=claim,
+                    now=current,
+                )
+            )
     return stored

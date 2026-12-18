@@ -205,8 +205,8 @@ def test_reverse_line_movement_uses_handle_majority_separately_from_ticket_major
     result = evaluate_sportsbook_market_intelligence([opening, current], now=NOW)
     assert "reverse_line_movement_against_over_handle_majority" in result["signals"]
     assert "reverse_line_movement_against_home_handle_majority" in result["signals"]
-    assert "reverse_line_movement_against_under_ticket_majority" in result["signals"]
-    assert "reverse_line_movement_against_away_ticket_majority" in result["signals"]
+    assert "reverse_line_movement_against_under_ticket_majority" not in result["signals"]
+    assert "reverse_line_movement_against_away_ticket_majority" not in result["signals"]
 
 
 def test_reports_market_specific_handle_and_clearly_labeled_derived_side_amounts():

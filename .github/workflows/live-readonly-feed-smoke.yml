@@ -47,7 +47,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo "JWT_SECRET=$(python -c 'import secrets; print(secrets.token_urlsafe(48))')" >> "$GITHUB_ENV"
+          secret="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+          echo "::add-mask::$secret"
+          echo "JWT_SECRET=$secret" >> "$GITHUB_ENV"
 
       - name: Apply migrations to disposable database
         run: alembic upgrade head
@@ -67,4 +69,8 @@ jobs:
 
           python scripts/ci_api_smoke.py
           export DNA_LIVE_TEST_JWT="$(python -c 'import os; from scripts.ci_api_smoke import make_smoke_token; print(make_smoke_token(os.environ["JWT_SECRET"]))')"
+          python scripts/live_results_preview_smoke.py
+
+          export DNA_LIVE_TEST_SEASON=2026
+          export DNA_LIVE_TEST_WEEK=15
           python scripts/live_results_preview_smoke.py

@@ -731,7 +731,7 @@ def sync_yahoo_league_team_rosters(
         or not profile.provider_team_id
         or isinstance(expected_team_count, bool)
         or not isinstance(expected_team_count, int)
-        or not 2 <= expected_team_count <= 32
+        or not 2 <= expected_team_count <= 20
     ):
         raise HTTPException(
             status_code=409,

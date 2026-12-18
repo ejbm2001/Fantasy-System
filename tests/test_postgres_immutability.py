@@ -103,6 +103,43 @@ def test_postgres_migrations_install_working_immutability_triggers():
             "dna_source_forecast_evaluations_immutable",
         }
 
+        connection.execute(text("""
+            INSERT INTO source_registry (
+                id, provider_key, display_name, source_type, supported_categories,
+                authority_notes, enabled, created_at
+            ) VALUES (
+                'scorecard-source-test', 'scorecard-test', 'Scorecard Test', 'publisher',
+                '["team_news"]', '', TRUE, :now
+            )
+        """), {"now": now})
+        connection.execute(text("""
+            INSERT INTO source_claims (
+                id, fingerprint, source_key, publisher_name, publisher_url, author_name,
+                subject_type, subject_id, claim_type, evidence_class, claim_text,
+                published_at, captured_at, forecast_probability, metadata_json, created_at
+            ) VALUES (
+                'scorecard-claim-test', 'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd',
+                'scorecard-test', 'Scorecard Test', 'https://example.com/score', 'Analyst',
+                'team', 'nfl_team:kc', 'team_win', 'projection', 'Team will win',
+                :now, :now, 0.72, '{"intake_category":"team_outcome"}', :now
+            )
+        """), {"now": now})
+        connection.execute(text("""
+            INSERT INTO source_forecast_evaluations (
+                id, claim_id, source_key, publisher_name, author_name, category,
+                horizon_bucket, forecast_probability, baseline_probability,
+                actual_outcome, outcome_definition_version, target_at, resolved_at, recorded_at
+            ) VALUES (
+                'scorecard-evaluation-test', 'scorecard-claim-test', 'scorecard-test',
+                'Scorecard Test', 'Analyst', 'team_outcome', '2-7d', 0.72, 0.55,
+                TRUE, 'team-win-v1', :target, :resolved, :resolved
+            )
+        """), {"target": now + timedelta(days=2), "resolved": now + timedelta(days=2, hours=1)})
+        with pytest.raises(DBAPIError, match="append-only"):
+            connection.execute(text("UPDATE source_forecast_evaluations SET actual_outcome=FALSE WHERE id='scorecard-evaluation-test'"))
+        with pytest.raises(DBAPIError, match="append-only"):
+            connection.execute(text("DELETE FROM source_forecast_evaluations WHERE id='scorecard-evaluation-test'"))
+
         connection.execute(
             metadata.tables["prediction_records"]
             .insert()

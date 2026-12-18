@@ -184,3 +184,66 @@ def test_persists_observations_idempotently_and_rejects_source_record_reuse():
         stored = session.scalar(select(SportsbookMarketSnapshotRow))
         assert stored.snapshot["over_handle_pct"] == 65.0
         assert len(stored.snapshot_sha256) == 64
+
+
+
+def test_reverse_line_movement_uses_handle_majority_separately_from_ticket_majority():
+    opening = observation("opening", game_total_points=51.5, home_spread=-4.5)
+    current = observation(
+        "current",
+        game_total_points=48.5,
+        home_spread=-2.5,
+        over_ticket_pct=40.0,
+        under_ticket_pct=60.0,
+        over_handle_pct=70.0,
+        under_handle_pct=30.0,
+        home_spread_ticket_pct=40.0,
+        away_spread_ticket_pct=60.0,
+        home_spread_handle_pct=75.0,
+        away_spread_handle_pct=25.0,
+    )
+    result = evaluate_sportsbook_market_intelligence([opening, current], now=NOW)
+    assert "reverse_line_movement_against_over_handle_majority" in result["signals"]
+    assert "reverse_line_movement_against_home_handle_majority" in result["signals"]
+    assert "reverse_line_movement_against_under_ticket_majority" in result["signals"]
+    assert "reverse_line_movement_against_away_ticket_majority" in result["signals"]
+
+
+def test_reports_market_specific_handle_and_clearly_labeled_derived_side_amounts():
+    item = observation(
+        over_under_market_handle_usd=200000.0,
+        over_under_handle_basis="reported",
+        spread_market_handle_usd=150000.0,
+        spread_handle_basis="reported",
+    )
+    result = evaluate_sportsbook_market_intelligence([item], now=NOW)
+    splits = result["sportsbooks"][0]["betting_splits"]
+    assert splits["derived_side_handle_usd"]["over"] == 130000.0
+    assert splits["derived_side_handle_usd"]["under"] == 70000.0
+    assert splits["derived_side_handle_usd"]["home_spread"] == 90000.0
+    assert splits["derived_side_handle_usd"]["away_spread"] == 60000.0
+    assert "derived_estimate" in splits["derived_side_handle_usd"]["basis"]
+
+
+def test_market_specific_estimated_handle_requires_method():
+    with pytest.raises(ValueError, match="estimation method"):
+        observation(
+            over_under_market_handle_usd=10000.0,
+            over_under_handle_basis="estimated",
+        )
+
+
+def test_divergence_checks_both_sides_of_totals_and_spreads():
+    item = observation(
+        over_handle_pct=80.0,
+        under_handle_pct=20.0,
+        over_ticket_pct=65.0,
+        under_ticket_pct=35.0,
+        home_spread_handle_pct=20.0,
+        away_spread_handle_pct=80.0,
+        home_spread_ticket_pct=35.0,
+        away_spread_ticket_pct=65.0,
+    )
+    result = evaluate_sportsbook_market_intelligence([item], now=NOW)
+    assert "under_handle_ticket_divergence" in result["signals"]
+    assert "away_spread_handle_ticket_divergence" in result["signals"]

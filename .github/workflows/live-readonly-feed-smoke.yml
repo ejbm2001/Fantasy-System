@@ -2,6 +2,7 @@ name: Read-only live nflverse smoke
 # Re-run historical and current-season read-only feed checks on the latest integration head.
 
 on:
+  workflow_dispatch:
   push:
     branches: ["integration/**"]
     paths:
@@ -54,6 +55,9 @@ jobs:
 
       - name: Apply migrations to disposable database
         run: alembic upgrade head
+
+      - name: Import live authoritative player catalogs into disposable database
+        run: python scripts/sync_nflverse_player_directory.py
 
       - name: Start isolated API and run authenticated live feed preview
         shell: bash

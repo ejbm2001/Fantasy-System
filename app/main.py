@@ -1054,6 +1054,18 @@ def create_start_sit_decision(
             scoring_format=scoring_format,
             now=checked_at,
         )
+        if candidate_a.kickoff_at is None or candidate_b.kickoff_at is None:
+            raise ValueError(
+                "verified projection evidence must include authoritative kickoff_at "
+                "for both start/sit candidates"
+            )
+        # Request timestamps are untrusted. Use provider-derived kickoff times and
+        # conservatively close the paired decision at the earlier candidate kickoff.
+        authoritative_lock_at = min(candidate_a.kickoff_at, candidate_b.kickoff_at)
+        if checked_at >= authoritative_lock_at:
+            raise ValueError(
+                "source-authoritative kickoff has already occurred; start/sit capture is closed"
+            )
         league_retrieved_at = profile.retrieved_at
         if league_retrieved_at.tzinfo is None or league_retrieved_at.utcoffset() is None:
             league_retrieved_at = league_retrieved_at.replace(tzinfo=UTC)
@@ -1072,9 +1084,9 @@ def create_start_sit_decision(
                 decision_gate_passed=all(
                     result.status == GateStatus.ALLOW for result in safety_results.values()
                 ),
-                lock_at=payload.lock_at,
-                recommended_kickoff_at=payload.recommended_kickoff_at,
-                alternative_kickoff_at=payload.alternative_kickoff_at,
+                lock_at=authoritative_lock_at,
+                recommended_kickoff_at=candidate_a.kickoff_at,
+                alternative_kickoff_at=candidate_b.kickoff_at,
             ),
             now=checked_at,
         )
@@ -1113,9 +1125,9 @@ def create_start_sit_decision(
                     alternative_points=candidate_b.projected_points,
                     alternative_standard_deviation=candidate_b.standard_deviation,
                 ),
-                lock_at=payload.lock_at,
-                recommended_kickoff_at=payload.recommended_kickoff_at,
-                alternative_kickoff_at=payload.alternative_kickoff_at,
+                lock_at=authoritative_lock_at,
+                recommended_kickoff_at=candidate_a.kickoff_at,
+                alternative_kickoff_at=candidate_b.kickoff_at,
             )
             scenario_analysis = analyze_start_sit_scenarios(
                 scenario_input,
@@ -1142,14 +1154,14 @@ def create_start_sit_decision(
     if preferred_id == payload.recommended_player_id:
         selected_projection, alternative_projection = candidate_a, candidate_b
         selected_kickoff, alternative_kickoff = (
-            payload.recommended_kickoff_at,
-            payload.alternative_kickoff_at,
+            candidate_a.kickoff_at,
+            candidate_b.kickoff_at,
         )
     else:
         selected_projection, alternative_projection = candidate_b, candidate_a
         selected_kickoff, alternative_kickoff = (
-            payload.alternative_kickoff_at,
-            payload.recommended_kickoff_at,
+            candidate_b.kickoff_at,
+            candidate_a.kickoff_at,
         )
 
     try:
@@ -1170,6 +1182,7 @@ def create_start_sit_decision(
                 "alternative_position": eligibility_results[alternative_projection.player_id][
                     "verified_position"
                 ],
+                "lock_at": authoritative_lock_at,
                 "recommended_kickoff_at": selected_kickoff,
                 "alternative_kickoff_at": alternative_kickoff,
                 "confidence": None,

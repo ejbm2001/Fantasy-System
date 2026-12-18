@@ -1,0 +1,96 @@
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from app.services.matchup_scenarios import (
+    MODEL_VERSION,
+    MatchupScenarioInput,
+    analyze_matchup_scenarios,
+)
+
+NOW = datetime(2026, 12, 17, 20, 0, tzinfo=UTC)
+
+
+def assignment(player_id):
+    return {"player_id": player_id, "eligible_slots": ["QB"], "eligibility_verified": True}
+
+
+def payload(**changes):
+    value = {
+        "league_id": "league-a",
+        "league_configuration_hash": "a" * 64,
+        "league_truth_verified": True,
+        "scoring_format": "ppr",
+        "slot_counts": {"QB": 1},
+        "user_lineup": {"QB": [assignment("u-qb")]},
+        "opponent_lineup": {"QB": [assignment("o-qb")]},
+        "scenarios": [
+            {"label": "user-ahead", "probability": 0.6,
+             "player_points": {"u-qb": 25.0, "o-qb": 20.0}},
+            {"label": "opponent-ahead", "probability": 0.4,
+             "player_points": {"u-qb": 15.0, "o-qb": 21.0}},
+        ],
+        "issued_at": NOW - timedelta(minutes=5),
+        "lock_at": NOW + timedelta(hours=1),
+        "event_cutoff_at": NOW + timedelta(hours=4),
+    }
+    value.update(changes)
+    return value
+
+
+def test_joint_scenarios_produce_full_matchup_win_tie_loss_probabilities():
+    result = analyze_matchup_scenarios(payload(), now=NOW)
+    assert result["model_version"] == MODEL_VERSION
+    assert result["event_type"] == "matchup_win"
+    assert result["user_win_probability"] == 0.6
+    assert result["opponent_win_probability"] == 0.4
+    assert result["tie_probability"] == 0
+    assert result["expected_point_margin"] == pytest.approx(2.6)
+    assert result["is_calibrated"] is False
+
+
+def test_ties_are_reported_separately_not_as_wins():
+    data = payload(scenarios=[
+        {"label": "tie", "probability": 0.25, "player_points": {"u-qb": 20, "o-qb": 20}},
+        {"label": "win", "probability": 0.75, "player_points": {"u-qb": 24, "o-qb": 20}},
+    ])
+    result = analyze_matchup_scenarios(data, now=NOW)
+    assert result["user_win_probability"] == 0.75
+    assert result["tie_probability"] == 0.25
+    assert result["opponent_win_probability"] == 0
+
+
+@pytest.mark.parametrize(("changes", "message"), [
+    ({"league_truth_verified": False}, "verified league truth"),
+    ({"opponent_lineup": {"QB": [assignment("u-qb")]}}, "multiple slots or both sides"),
+    ({"user_lineup": {"QB": [{"player_id": "u-qb", "eligible_slots": ["RB"], "eligibility_verified": True}]}}, "not eligible"),
+    ({"user_lineup": {"QB": [{"player_id": "u-qb", "eligible_slots": ["QB"], "eligibility_verified": False}]}}, "unverified player eligibility"),
+    ({"user_lineup": {"QB": []}}, "incomplete or overfilled"),
+    ({"slot_counts": {"QB": 2}}, "incomplete or overfilled"),
+])
+def test_invalid_or_incomplete_matchups_fail_closed(changes, message):
+    with pytest.raises(ValueError, match=message):
+        MatchupScenarioInput.model_validate(payload(**changes))
+
+
+def test_every_joint_scenario_must_cover_exactly_both_complete_lineups():
+    data = payload(scenarios=[
+        {"label": "a", "probability": 0.5, "player_points": {"u-qb": 20}},
+        {"label": "b", "probability": 0.5, "player_points": {"u-qb": 10, "o-qb": 20}},
+    ])
+    with pytest.raises(ValueError, match="exactly every player"):
+        MatchupScenarioInput.model_validate(data)
+
+
+def test_scenario_probabilities_must_sum_to_one():
+    data = payload(scenarios=[
+        {"label": "a", "probability": 0.4, "player_points": {"u-qb": 20, "o-qb": 10}},
+        {"label": "b", "probability": 0.4, "player_points": {"u-qb": 10, "o-qb": 20}},
+    ])
+    with pytest.raises(ValueError, match="probabilities must sum"):
+        MatchupScenarioInput.model_validate(data)
+
+
+def test_matchup_must_be_issued_before_lineup_lock():
+    with pytest.raises(ValueError, match="before lineup lock"):
+        MatchupScenarioInput.model_validate(payload(issued_at=NOW + timedelta(hours=2)))

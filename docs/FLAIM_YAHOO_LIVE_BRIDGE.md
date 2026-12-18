@@ -101,7 +101,23 @@ No paid hosting is required for this test. From the repository root:
    secret is sufficiently strong. It is for localhost testing only, not production
    login or deployment.
 
-5. Save each normalized adapter output as a private JSON file and upload it:
+5. Save the five successful Flaim responses for each league in a private JSON
+   export with these keys: `league_id`, `season`, `retrieved_at`,
+   `league_info`, `own_roster`, `all_teams`, `available_players`, and
+   `standings`. Keep the five response objects intact. `retrieved_at` must be
+   the timezone-aware collection timestamp. Normalize each export:
+
+   ```bash
+   python scripts/normalize_flaim_yahoo_snapshot.py \
+     --input ./return-of-the-masters-flaim.json \
+     --output ./return-of-the-masters.json
+
+   python scripts/normalize_flaim_yahoo_snapshot.py \
+     --input ./house-of-pain-flaim.json \
+     --output ./house-of-pain.json
+   ```
+
+   Then upload the normalized files:
 
    ```bash
    python scripts/upload_flaim_yahoo_snapshot.py \

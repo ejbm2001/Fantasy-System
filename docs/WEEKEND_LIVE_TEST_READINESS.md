@@ -13,7 +13,7 @@ Prepare the current D.N.A. integration branch for a controlled test window this 
 - Working branch: integration/phase0-intelligence-reconciliation-2026-12-17
 - Keep PR #9 draft and unmerged.
 - Do not deploy or write lineup/transaction changes.
-- Latest completed code verification: commit `3fc84efdd9435cc106d1276b2835b562ad485740`; GitHub Actions run [50204543228](https://github.com/ejbm2001/Fantasy-System/actions/runs/50204543228) passed all four jobs. Python 3.11 and 3.12 each reported **724 passed, 8 skipped, 5 warnings, and 15 subtests**. Ruff lint/format passed. PostgreSQL 16 migration, eight immutable proof triggers, backup/restore parity and dependency audit passed. This is automated CI evidence, not a manual API smoke test or live-provider test.
+- Latest completed code verification: commit `57f6d3e4b43282d099cd6ec87cd29ae963c84030`; GitHub Actions run [50204886725](https://github.com/ejbm2001/Fantasy-System/actions/runs/50204886725) passed all four jobs. Python 3.11 and 3.12 each reported **724 passed, 8 skipped, 5 warnings, and 15 subtests**. Ruff lint/format passed. PostgreSQL 16 migration, eight immutable proof triggers, backup/restore parity and dependency audit passed. This is automated CI evidence, not a manual API smoke test or live-provider test.
 - Prediction timestamps are required to come from verified projection evidence. Caller-supplied lock_at and kickoff_at fields are rejected. A source record without an aware kickoff_at cannot be captured as a pre-kickoff prediction.
 - Start/sit requires authoritative source kickoff timestamps for both candidates, ignores caller-supplied lock/kickoff times, and derives the conservative paired decision lock from the earlier kickoff. Missing kickoff evidence blocks capture.
 - Projection ingestion rejects timezone-naive kickoff values and rejects conflicting provider kickoff times rather than silently choosing one provider's timestamp.
@@ -47,8 +47,8 @@ If any blocker remains, run only the synthetic/API acceptance track and label it
 
 ### Gate 0 — exact-head CI
 
-- [x] Confirm code-verification SHA `3fc84efdd9435cc106d1276b2835b562ad485740` on `integration/phase0-intelligence-reconciliation-2026-12-17`.
-- [x] Confirm completed green GitHub Actions run on that exact SHA: [run 50204543228](https://github.com/ejbm2001/Fantasy-System/actions/runs/50204543228).
+- [x] Confirm code-verification SHA `57f6d3e4b43282d099cd6ec87cd29ae963c84030` on `integration/phase0-intelligence-reconciliation-2026-12-17`.
+- [x] Confirm completed green GitHub Actions run on that exact SHA: [run 50204886725](https://github.com/ejbm2001/Fantasy-System/actions/runs/50204886725).
 - [x] Confirm all four jobs pass: Python 3.11, Python 3.12, dependency audit, PostgreSQL immutability/backup/restore.
 - [x] Confirm Ruff lint/format and migrations are included in the Python jobs.
 - [x] Review reported job steps: each Python version reported 724 passed, 8 skipped, 5 warnings, and 15 subtests passed; migrations, Ruff lint/format, dependency audit, PostgreSQL immutability, and backup/restore checks completed successfully. Skips and warnings are not counted as passes.

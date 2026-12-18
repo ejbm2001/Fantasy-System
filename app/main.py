@@ -88,6 +88,7 @@ from app.services.yahoo_import import (
     extract_yahoo_user_team_ids,
 )
 from app.services.yahoo_league_import import import_authenticated_yahoo_league_snapshot
+from app.services.yahoo_league_targets import select_configured_yahoo_leagues
 from app.services.yahoo_oauth import (
     YahooOAuthError,
     build_yahoo_authorization_url,
@@ -349,7 +350,7 @@ def finish_yahoo_authorization(
 
 @app.post("/v1/yahoo/leagues/import", tags=["leagues"])
 def import_authenticated_yahoo_leagues(
-    game_key: str = Query(default="nfl", min_length=1, max_length=12),
+    game_key: str = Query(default="470", min_length=1, max_length=12),
     user: AuthenticatedUser = Depends(get_authenticated_user),
     session: Session = Depends(get_db_session),
 ) -> dict:
@@ -412,8 +413,13 @@ def import_authenticated_yahoo_leagues(
         team_payload = fetch_yahoo_user_teams(tokens["access_token"], game_key=game_key)
         league_refs = extract_yahoo_league_refs(league_payload)
         team_ids = extract_yahoo_user_team_ids(team_payload)
+        configured_league_refs = select_configured_yahoo_leagues(
+            league_refs,
+            team_ids=team_ids,
+            game_key=game_key,
+        )
         imported = []
-        for league_ref in league_refs:
+        for league_ref in configured_league_refs:
             league_key = league_ref["league_key"]
             league_id = league_ref["league_id"]
             settings_payload = fetch_yahoo_league(tokens["access_token"], league_key)

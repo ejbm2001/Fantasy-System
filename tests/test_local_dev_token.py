@@ -1,3 +1,5 @@
+import time
+
 import jwt
 import pytest
 
@@ -11,7 +13,7 @@ def test_local_dev_token_has_scoped_subject_and_one_hour_expiry():
         issuer="dna-auth",
         audience="dna-api",
         subject="dna-local-test-user",
-        now=1_800_000_000,
+        now=int(time.time()),
     )
     claims = jwt.decode(
         token,

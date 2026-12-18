@@ -223,6 +223,46 @@ def test_exact_provider_record_replay_is_idempotent(session):
     assert session.query(EvidenceRow).count() == 1
 
 
+def test_projection_replay_is_idempotent_when_retrieved_again_later(session):
+    add_source(session, enabled=True, categories=[EvidenceCategory.PROJECTION])
+    projection_value = json.dumps(
+        {
+            "player_id": "nfl:player:1",
+            "season": 2026,
+            "season_type": "REG",
+            "week": 14,
+            "scoring_format": "ppr",
+            "projected_points": 12.5,
+            "standard_deviation": 4.0,
+            "published_at": NOW.isoformat(),
+        }
+    )
+    first = ingest_nfl_claim(
+        session,
+        source_key="trusted-feed",
+        claim=claim(
+            category=EvidenceCategory.PROJECTION,
+            value=projection_value,
+            retrieved_at=NOW,
+        ),
+        now=NOW,
+    )
+    later_retrieval = NOW + timedelta(minutes=5)
+    replay = ingest_nfl_claim(
+        session,
+        source_key="trusted-feed",
+        claim=claim(
+            category=EvidenceCategory.PROJECTION,
+            value=projection_value,
+            retrieved_at=later_retrieval,
+        ),
+        now=later_retrieval,
+    )
+
+    assert replay.id == first.id
+    assert session.query(EvidenceRow).count() == 1
+
+
 def test_provider_record_id_reuse_with_changed_content_is_rejected(session):
     add_source(session, enabled=True)
     ingest_nfl_claim(session, source_key="trusted-feed", claim=claim(), now=NOW)

@@ -13,7 +13,7 @@ Prepare the current D.N.A. integration branch for a controlled test window this 
 - Working branch: integration/phase0-intelligence-reconciliation-2026-12-17
 - Keep PR #9 draft and unmerged.
 - Do not deploy or write lineup/transaction changes.
-- Latest code verification before this documentation refresh: PR head `86e7fcf5164df506b165a9d4ac94f2210cc34315`; GitHub Actions run [50200469264](https://github.com/ejbm2001/Fantasy-System/actions/runs/50200469264) completed successfully with all four jobs passing. Python 3.11 and 3.12 each reported 695 passed, 8 skipped, 4 subtests passed; Ruff checks passed. PostgreSQL immutability tests reported 8 passed, and the workflow verified backup/restore preserved the Alembic version, proof-row counts and six immutability triggers. Dependency audit completed successfully. The documentation-only update now being committed will trigger a fresh CI run; update this checkpoint after that run.
+- Latest completed exact-head code verification: commit `900f114b54fb6665c810f4c5bf870d95fab53686`; GitHub Actions run [50200859882](https://github.com/ejbm2001/Fantasy-System/actions/runs/50200859882) completed successfully with all four jobs passing. Python 3.11 and 3.12 each reported 695 passed, 8 skipped, 5 warnings, and 4 subtests passed. Ruff lint passed and the checked files were already formatted. PostgreSQL immutability tests reported 8 passed; backup/restore compared Alembic version, six proof-table row counts and six immutability triggers. Dependency audit completed successfully. This is automated CI evidence, not a manual API smoke test or live-provider test.
 - Prediction timestamps are now required to come from verified projection evidence. Caller-supplied lock_at and kickoff_at fields are rejected. A source record without an aware kickoff_at cannot be captured as a pre-kickoff prediction.
 - Prediction history and detail endpoints derive ownership from the authenticated token. Prediction outcome service requires the owning tenant ID.
 - Yahoo disconnect is tenant-scoped. OAuth outage and revoked-refresh-grant tests check that failed refresh does not overwrite stored credentials.
@@ -43,11 +43,11 @@ If any blocker remains, run only the synthetic/API acceptance track and label it
 
 ### Gate 0 — exact-head CI
 
-- [x] Confirm code-verification SHA `86e7fcf5164df506b165a9d4ac94f2210cc34315` on `integration/phase0-intelligence-reconciliation-2026-12-17`.
-- [x] Confirm completed green GitHub Actions run on that exact SHA: [run 50200469264](https://github.com/ejbm2001/Fantasy-System/actions/runs/50200469264).
+- [x] Confirm code-verification SHA `900f114b54fb6665c810f4c5bf870d95fab53686` on `integration/phase0-intelligence-reconciliation-2026-12-17`.
+- [x] Confirm completed green GitHub Actions run on that exact SHA: [run 50200859882](https://github.com/ejbm2001/Fantasy-System/actions/runs/50200859882).
 - [x] Confirm all four jobs pass: Python 3.11, Python 3.12, dependency audit, PostgreSQL immutability/backup/restore.
 - [x] Confirm Ruff lint/format and migrations are included in the Python jobs.
-- [x] Review reported job steps: 695 tests passed and 8 skipped on each Python version; migrations, Ruff lint/format, dependency audit, 8 PostgreSQL immutability tests, and backup/restore checks completed successfully. Eight skipped tests are reported separately and must not be counted as executed passes.
+- [x] Review reported job steps: each Python version reported 695 passed, 8 skipped, 5 warnings, and 4 subtests passed; migrations, Ruff lint/format, dependency audit, 8 PostgreSQL immutability tests, and backup/restore checks completed successfully. Skips and warnings are not counted as passes.
 
 ### Gate 1 — isolated local/API smoke test
 
@@ -63,6 +63,21 @@ If any blocker remains, run only the synthetic/API acceptance track and label it
 - [ ] Verify Yahoo disconnect removes only the authenticated tenant's selected Yahoo connection.
 - [ ] Verify refresh outage and invalid_grant do not overwrite stored credentials.
 - [ ] Verify league IDs and settings remain isolated across tenants and across multiple leagues owned by one tenant.
+
+### Automated acceptance coverage confirmed in the latest CI run
+
+The following test coverage exists in the repository and was included in the 695-pass Python test runs on both Python versions. This is automated test evidence, not a substitute for manually running the disposable-environment smoke sequence above.
+
+- [x] Process health endpoint returns the expected status and integrity-policy version (tests/test_health.py).
+- [x] Prediction list/detail authentication and tenant scoping; unauthenticated prediction list rejected; prediction capture requires verified league truth (tests/test_league_api.py).
+- [x] Same provider league ID remains isolated across tenants; two leagues owned by one tenant retain separate team/configuration identities (tests/test_league_api.py).
+- [x] Yahoo disconnect is authenticated and revokes only the authenticated tenant's connection; Yahoo OAuth authorize requires authentication (tests/test_yahoo_oauth_api.py).
+- [x] OAuth tokens are encrypted at rest and tenant-scoped on lookup/revocation (tests/test_oauth_token_vault.py).
+- [x] Projection evidence rejects stale/future, wrong-scoring-format, unavailable-week, unverified/disabled-source, identity-mismatched and conflicting records (tests/test_projection_evidence.py).
+- [x] SportsDataIO source registration is disabled by default; enable/disable are explicit operator actions; sync is gated by credentials and source state (tests/test_sportsdataio_operations.py).
+- [x] Synthetic football explanation scenarios cover role changes, kicker weather/health, D/ST matchup evidence, waiver context, assumptions and stale availability (tests/test_synthetic_football_scenarios.py).
+
+Still not executed as a manual Gate 1 run: a clean disposable database migration/smoke session against a running API, two-user API requests against that running instance, and end-to-end refresh/disconnect against a real Yahoo account. Those remain separate checklist items and must not be marked complete from unit tests alone.
 
 ### Gate 2 — synthetic football decision test
 

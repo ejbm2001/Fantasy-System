@@ -103,7 +103,8 @@ Report results by season, week, team, player role, scenario type, and forecast h
 | Work item | Status |
 |---|---|
 | Permanent product requirement recorded | Complete |
-| Repository specification committed to feature branch | Pending |
+| Repository specification committed to feature branch | Complete |
+| Hype-versus-reality and source track-record specification | Complete (design only; runtime not implemented) |
 | Runtime implementation | Not started |
 | Automated tests | Not started |
 | Executed verification | Not started |

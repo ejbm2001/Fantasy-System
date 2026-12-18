@@ -193,3 +193,26 @@ def test_rejects_player_identity_mismatch_and_conflicting_sources(session):
 def test_missing_standard_deviation_is_preserved_not_invented(session):
     add_projection(session, standard_deviation=None)
     assert load(session).standard_deviation is None
+
+
+def test_kickoff_timestamp_must_be_timezone_aware_when_present(session):
+    add_projection(session)
+    row = session.query(EvidenceRow).one()
+    payload = json.loads(row.value)
+    payload["kickoff_at"] = "2026-12-13T13:00:00"
+    row.value = json.dumps(payload)
+    session.flush()
+
+    with pytest.raises(ValueError, match="kickoff_at must include a timezone"):
+        load(session)
+
+
+def test_kickoff_timestamp_is_normalized_to_utc(session):
+    add_projection(session)
+    row = session.query(EvidenceRow).one()
+    payload = json.loads(row.value)
+    payload["kickoff_at"] = "2026-12-13T08:00:00-05:00"
+    row.value = json.dumps(payload)
+    session.flush()
+
+    assert load(session).kickoff_at == datetime(2026, 12, 13, 13, 0, tzinfo=UTC)

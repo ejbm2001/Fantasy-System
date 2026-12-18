@@ -5,8 +5,10 @@ from pydantic import ValidationError
 
 from app.services.nfl_provider_contract import (
     NFLProviderCapabilities,
+    NormalizedNFLAvailability,
     NormalizedNFLGame,
     NormalizedNFLProjection,
+    NormalizedNFLTransaction,
 )
 
 
@@ -100,3 +102,89 @@ def test_capability_declaration_defaults_to_unverified_absence():
     assert not caps.supports_projections
     assert not caps.supports_final_status
     assert not caps.supports_corrections
+
+def test_availability_contract_normalizes_status_and_timestamps():
+    row = NormalizedNFLAvailability.model_validate(
+        {
+            "canonical_player_id": "nfl:player:123",
+            "provider_record_id": "injury-2026-16-123",
+            "status": " QUESTIONABLE ",
+            "practice_status": "limited",
+            "published_at": datetime(2026, 12, 17, 12, tzinfo=UTC),
+            "retrieved_at": NOW,
+            "expected_return_at": datetime(2026, 12, 24, 18, tzinfo=UTC),
+        }
+    )
+    assert row.status == "questionable"
+    assert row.practice_status == "LIMITED"
+    assert row.retrieved_at == NOW
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"status": "maybe"},
+        {"practice_status": "PARTICIPATED"},
+        {"published_at": datetime(2026, 12, 17, 12)},
+        {"published_at": datetime(2026, 12, 17, 16, tzinfo=UTC)},
+    ],
+)
+def test_availability_contract_rejects_invalid_status_or_provenance(overrides):
+    payload = {
+        "canonical_player_id": "nfl:player:123",
+        "provider_record_id": "injury-1",
+        "status": "questionable",
+        "published_at": datetime(2026, 12, 17, 12, tzinfo=UTC),
+        "retrieved_at": NOW,
+    }
+    payload.update(overrides)
+    with pytest.raises(ValidationError):
+        NormalizedNFLAvailability.model_validate(payload)
+
+
+def test_transaction_contract_normalizes_completed_trade():
+    row = NormalizedNFLTransaction.model_validate(
+        {
+            "canonical_player_id": "nfl:player:123",
+            "provider_record_id": "transaction-1",
+            "transaction_type": "TRADED",
+            "state": "completed",
+            "team_from": "KC",
+            "team_to": "PIT",
+            "occurred_at": datetime(2026, 12, 16, 18, tzinfo=UTC),
+            "published_at": datetime(2026, 12, 17, 12, tzinfo=UTC),
+            "retrieved_at": NOW,
+        }
+    )
+    assert row.transaction_type == "traded"
+    assert row.team_from == "KC"
+    assert row.team_to == "PIT"
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"transaction_type": "waiver_claim"},
+        {"state": "confirmed-ish"},
+        {"team_from": "NOT_A_TEAM"},
+        {"occurred_at": datetime(2026, 12, 18, 12, tzinfo=UTC)},
+        {"team_from": None, "team_to": None},
+        {"transaction_type": "traded", "team_from": "KC", "team_to": "KC"},
+    ],
+)
+def test_transaction_contract_rejects_invalid_event_or_provenance(overrides):
+    payload = {
+        "canonical_player_id": "nfl:player:123",
+        "provider_record_id": "transaction-1",
+        "transaction_type": "signed",
+        "state": "reported",
+        "team_from": None,
+        "team_to": "PIT",
+        "occurred_at": datetime(2026, 12, 16, 18, tzinfo=UTC),
+        "published_at": datetime(2026, 12, 17, 12, tzinfo=UTC),
+        "retrieved_at": NOW,
+    }
+    payload.update(overrides)
+    with pytest.raises(ValidationError):
+        NormalizedNFLTransaction.model_validate(payload)
+

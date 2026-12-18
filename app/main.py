@@ -85,7 +85,10 @@ from app.services.yahoo_import import (
     extract_yahoo_league_refs,
     extract_yahoo_user_team_ids,
 )
-from app.services.yahoo_league_import import import_authenticated_yahoo_league_snapshot
+from app.services.yahoo_league_import import (
+    import_authenticated_yahoo_league_snapshot,
+    import_yahoo_league_snapshot,
+)
 from app.services.yahoo_oauth import (
     YahooOAuthError,
     build_yahoo_authorization_url,

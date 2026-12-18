@@ -4,7 +4,6 @@ import httpx
 import pytest
 
 from app.services.gridiron_data_api import (
-    GRIDIRON_DATA_API,
     GridIronDataClient,
     GridIronDataError,
 )

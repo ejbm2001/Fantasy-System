@@ -1,6 +1,6 @@
 # D.N.A. Weekend Live-Test Readiness
 
-Last reviewed: 2026-12-18
+Last reviewed: 2026-12-17
 
 ## Goal
 
@@ -13,7 +13,7 @@ Prepare the current D.N.A. integration branch for a controlled test window this 
 - Working branch: integration/phase0-intelligence-reconciliation-2026-12-17
 - Keep PR #9 draft and unmerged.
 - Do not deploy or write lineup/transaction changes.
-- Latest exact-head verification: commit `4f2defe43cf07d919cd3014d4887d0363c4adea2`; push run [50218622319](https://github.com/ejbm2001/Fantasy-System/actions/runs/50218622319) and PR run [50218627865](https://github.com/ejbm2001/Fantasy-System/actions/runs/50218627865) both completed successfully on this exact SHA. All four jobs passed in each run: Python 3.11, Python 3.12, dependency audit, and PostgreSQL immutability/backup/restore. Each Python job reported **760 passed, 8 skipped, 5 warnings, and 15 subtests passed**. The CI workflow also starts the FastAPI process and verifies live HTTP `/health` and `/openapi.json` responses on both Python versions. Ruff lint/format passed; dependency audit found no known vulnerabilities; PostgreSQL 16 migrations, immutable proof triggers, and backup/restore parity passed. This is automated disposable-environment API smoke evidence, not a manual local smoke test or live-provider test.
+- Latest exact-head verification: commit `e33e014bdae6e8468291b5a9de1debd978c2a494`; push run [50219555372](https://github.com/ejbm2001/Fantasy-System/actions/runs/50219555372) and PR run [50219558364](https://github.com/ejbm2001/Fantasy-System/actions/runs/50219558364) both completed successfully on this exact SHA. All four jobs passed in each run: Python 3.11, Python 3.12, dependency audit, and PostgreSQL immutability/backup/restore. Each Python job reported **762 passed, 8 skipped, 5 warnings, and 15 subtests passed**. The CI workflow starts the FastAPI process and verifies live HTTP `/health` and `/openapi.json` responses on both Python versions. Ruff lint/format passed; dependency audit completed successfully; PostgreSQL 16 migrations, immutable proof triggers, and backup/restore parity passed. This is automated disposable-environment API smoke evidence, not a manual local smoke test or live-provider test.
 - Prediction timestamps are required to come from verified projection evidence. Caller-supplied lock_at and kickoff_at fields are rejected. A source record without an aware kickoff_at cannot be captured as a pre-kickoff prediction.
 - Start/sit requires authoritative source kickoff timestamps for both candidates, ignores caller-supplied lock/kickoff times, and derives the conservative paired decision lock from the earlier kickoff. Missing kickoff evidence blocks capture.
 - Projection ingestion rejects timezone-naive kickoff values and rejects conflicting provider kickoff times rather than silently choosing one provider's timestamp.
@@ -51,12 +51,12 @@ If any blocker remains, run only the synthetic/API acceptance track and label it
 
 ### Gate 0 — exact-head CI
 
-- [x] Confirm exact branch head `4f2defe43cf07d919cd3014d4887d0363c4adea2` on `integration/phase0-intelligence-reconciliation-2026-12-17`.
-- [x] Confirm completed green push and PR workflows on that exact SHA: [push run 50218622319](https://github.com/ejbm2001/Fantasy-System/actions/runs/50218622319) and [PR run 50218627865](https://github.com/ejbm2001/Fantasy-System/actions/runs/50218627865).
+- [x] Confirm exact branch head `e33e014bdae6e8468291b5a9de1debd978c2a494` on `integration/phase0-intelligence-reconciliation-2026-12-17`.
+- [x] Confirm completed green push and PR workflows on that exact SHA: [push run 50219555372](https://github.com/ejbm2001/Fantasy-System/actions/runs/50219555372) and [PR run 50219558364](https://github.com/ejbm2001/Fantasy-System/actions/runs/50219558364).
 - [x] Confirm all four jobs pass in both runs: Python 3.11, Python 3.12, dependency audit, PostgreSQL immutability/backup/restore.
 - [x] Confirm CI starts the API with disposable SQLite settings and validates live `/health` and `/openapi.json` responses on both Python versions.
 - [x] Confirm Ruff lint/format and migrations are included in the Python jobs.
-- [x] Review exact-head job logs: each Python version reported 760 passed, 8 skipped, 5 warnings, and 15 subtests passed; migrations, Ruff lint/format, dependency audit, PostgreSQL immutability, and backup/restore checks completed successfully. Skips and warnings are not counted as passes.
+- [x] Review exact-head job logs: each Python version reported 762 passed, 8 skipped, 5 warnings, and 15 subtests passed; migrations, Ruff lint/format, dependency audit, PostgreSQL immutability, and backup/restore checks completed successfully. Skips and warnings are not counted as passes.
 - [x] Verify missing source kickoff, timezone-naive kickoff, caller-supplied future timestamps, post-kickoff capture, and conflicting provider kickoff timestamps are covered by regression tests.
 
 ### Gate 1 — isolated local/API smoke test
@@ -118,6 +118,7 @@ The following test coverage exists in the repository and was included in the 760
 - [x] Authenticated probability calibration report requires a supported event type and returns only the authenticated tenant's forecasts; start/sit capture records its explicit outscore probability (tests/test_probability_forecasts.py, tests/test_league_api.py).
 - [x] SportsDataIO source registration is disabled by default; enable/disable are explicit operator actions; sync is gated by credentials and source state (tests/test_sportsdataio_operations.py).
 - [x] Synthetic football explanation scenarios cover role changes, kicker weather/health, D/ST matchup evidence, waiver context, assumptions and stale availability (tests/test_synthetic_football_scenarios.py).
+- [x] New offline synthetic decision-flow acceptance composes verified synthetic league truth, server-side roster eligibility, start/sit comparison and joint-scenario matchup evaluation; it verifies the uncalibrated probability boundary and fail-closed behavior for partial roster verification (tests/test_synthetic_decision_flow.py).
 - [x] Yahoo roster API enforces tenant ownership, verified profile state, stored Yahoo game/league/team identity, fresh league-profile timestamps, encrypted-token availability, exact canonical player crosswalks, and non-empty atomic roster refresh (tests/test_yahoo_roster_api.py, tests/test_roster_eligibility.py).
 - [x] Yahoo league import and roster retrieval reject tokens with missing expiry and reject refresh responses that do not provide a valid future expiry (tests/test_yahoo_league_endpoint.py, tests/test_yahoo_roster_api.py).
 

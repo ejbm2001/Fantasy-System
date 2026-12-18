@@ -120,7 +120,7 @@ def test_yahoo_roster_api_uses_tenant_token_and_canonical_crosswalk(
         "load_oauth_tokens",
         lambda session, **kwargs: {
             "access_token": "tenant-private-token",
-            "expires_at": None,
+            "expires_at": datetime.now(UTC) + timedelta(hours=1),
         },
     )
 
@@ -292,4 +292,30 @@ def test_yahoo_roster_api_handles_unavailable_token_vault_safely(
     assert response.status_code == 503
     assert response.json()["detail"] == (
         "Yahoo credentials could not be safely loaded; reconnect the account"
+    )
+
+
+def test_yahoo_roster_api_rejects_token_without_expiry_before_provider_call(
+    client, database_session, monkeypatch
+):
+    from app import main
+
+    seed_yahoo_profile(database_session)
+    monkeypatch.setattr(
+        main,
+        "load_oauth_tokens",
+        lambda session, **kwargs: {"access_token": "token-without-expiry"},
+    )
+    monkeypatch.setattr(
+        main,
+        "fetch_yahoo_team_roster",
+        lambda *args, **kwargs: pytest.fail("token without expiry must fail before provider call"),
+    )
+    response = client.get(
+        "/v1/leagues/yahoo/131831/roster?season=2026&game_key=470",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Yahoo access-token expiry is missing; reconnect the account"
     )

@@ -77,6 +77,8 @@ def persist_authenticated_yahoo_roster(
         raise ValueError("roster retrieval timestamp must include a timezone")
 
     retrieved = retrieved_at.astimezone(UTC)
+    if not players:
+        raise ValueError("Yahoo roster snapshot cannot be empty")
     scope = (
         LeagueRosterPlayerRow.owner_id == owner_id,
         LeagueRosterPlayerRow.provider == "yahoo",

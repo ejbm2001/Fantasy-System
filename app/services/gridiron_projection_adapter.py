@@ -7,6 +7,7 @@ returned separately for review and are never fuzzy-matched or ingested.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from hashlib import sha256
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -92,7 +93,11 @@ def normalize_gridiron_projections(
         model_version = projection.get("model_version")
         if model_version is not None and not isinstance(model_version, str):
             raise GridIronNormalizationError("model_version must be a string")
-        provider_record_id = f"projection:{season}{season_type}:{week}:espn:{raw_espn_id}"
+        revision_material = f"{published_at.astimezone(UTC).isoformat()}|{model_version or ''}"
+        revision_id = sha256(revision_material.encode("utf-8")).hexdigest()[:16]
+        provider_record_id = (
+            f"projection:{season}{season_type}:{week}:espn:{raw_espn_id}:rev:{revision_id}"
+        )
         normalized.append(
             NormalizedNFLProjection(
                 canonical_player_id=canonical_id,

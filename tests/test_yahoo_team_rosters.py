@@ -132,6 +132,7 @@ def test_persists_separate_append_only_snapshots_for_different_teams(session):
         provider_user_id="yahoo-user",
         provider_league_id="131831",
         season=2026,
+        week=17,
         team=teams[0],
         players=[player("yahoo-123", "nfl:player:123")],
         source_record_id="yahoo:470.l.131831.t.8:2026-12-18T12:00:00Z",
@@ -158,6 +159,7 @@ def test_persists_separate_append_only_snapshots_for_different_teams(session):
     assert all(row.owner_id == "tenant-a" for row in snapshots)
     assert all(row.completeness_state == "provider_response_parsed" for row in snapshots)
     assert all(row.eligibility_state == "provider_observed_unverified" for row in rows)
+    assert all(snapshot.week == 17 for snapshot in snapshots)
 
 
 def test_empty_or_duplicate_player_roster_is_rejected(session):

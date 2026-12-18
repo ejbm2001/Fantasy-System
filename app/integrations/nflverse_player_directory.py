@@ -96,7 +96,7 @@ def parse_nflverse_player_directory(
             # The upstream historical directory includes GSIS-linked rows for
             # non-player/placeholder records with no usable position. Preserve
             # strict player identity requirements without failing the full sync.
-            if not name or not position:
+            if _is_missing(name) or _is_missing(position):
                 continue
             records.append(
                 {

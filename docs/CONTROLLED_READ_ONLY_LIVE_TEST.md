@@ -26,7 +26,7 @@ Repository: https://github.com/ejbm2001/Fantasy-System
 
 Branch: `integration/phase0-intelligence-reconciliation-2026-12-17`
 
-Latest code commit before this runbook: `e9828d2b06298e5ace5124ecd22f15ba68a7f97a`
+Latest helper commit: `e9828d2b06298e5ace5124ecd22f15ba68a7f97a`\n\nLive-feed workflow commit: `27426de048f489a12a927571758a742c7d77ba90`.
 
 - [Push workflow 50287766584](https://github.com/ejbm2001/Fantasy-System/actions/runs/50287766584): all four jobs passed.
 - [Pull-request workflow 50287773620](https://github.com/ejbm2001/Fantasy-System/actions/runs/50287773620): all four jobs passed.

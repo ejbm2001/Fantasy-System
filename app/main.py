@@ -47,7 +47,10 @@ from app.services.projection_evidence import load_verified_player_projection
 from app.services.weekly_results_refresh import preview_weekly_results_refresh
 from app.services.prediction_ledger import record_prediction
 from app.services.prediction_calibration import prediction_calibration_report
-from app.services.probability_forecasts import probability_calibration_report
+from app.services.probability_forecasts import (
+    probability_calibration_report,
+    record_probability_forecast,
+)
 from app.services.recommendation_explanation import build_recommendation_explanation
 from app.services.roster_eligibility import (
     evaluate_lineup_eligibility,
@@ -1290,6 +1293,39 @@ def create_start_sit_decision(
             league_truth_verified=True,
             **decision_payload,
         )
+        if scenario_analysis is not None:
+            record_probability_forecast(
+                session,
+                owner_id=user.user_id,
+                forecast_key=f"start-sit:{decision.id}",
+                league_id=profile.provider_league_id,
+                season=payload.season,
+                week=payload.week,
+                season_type=payload.season_type,
+                event_type="start_sit_win",
+                event_definition_version="start-sit-outscores-v1",
+                event_description=(
+                    f"Recommended player {decision.recommended_player_id} outscores "
+                    f"eligible alternative {decision.alternative_player_id} in "
+                    f"{payload.season} {payload.season_type} week {payload.week} "
+                    f"under {scoring_format.value} scoring"
+                ),
+                subject_type="start_sit_decision",
+                subject_id=decision.id,
+                probability=scenario_analysis[
+                    "probability_recommended_outscores_alternative"
+                ],
+                model_version=scenario_analysis["model_version"],
+                evidence_snapshot={
+                    "decision_digest": decision.decision_digest,
+                    "scenario_analysis": scenario_analysis,
+                    "probability_basis": "bounded_projection_uncertainty_scenarios_uncalibrated",
+                    "tie_probability": scenario_analysis["probability_of_player_score_tie"],
+                },
+                issued_at=checked_at,
+                lock_at=authoritative_lock_at,
+                event_cutoff_at=max(candidate_a.kickoff_at, candidate_b.kickoff_at),
+            )
         session.commit()
     except ValueError as exc:
         session.rollback()

@@ -56,6 +56,7 @@ def projection(
     player_id="nfl:player:123",
     retrieved_at=NOW,
     published_at=None,
+    projected_points=Decimal("15.25"),
 ):
     return NormalizedNFLProjection(
         canonical_player_id=player_id,
@@ -64,7 +65,7 @@ def projection(
         season_type="REG",
         week=16,
         scoring_format="half_ppr",
-        projected_points=Decimal("15.25"),
+        projected_points=projected_points,
         published_at=published_at or retrieved_at - timedelta(minutes=30),
         retrieved_at=retrieved_at,
         kickoff_at=NOW + timedelta(days=3),
@@ -128,3 +129,27 @@ def test_gridiron_projection_rejects_publication_timestamp_after_retrieval():
             retrieved_at=NOW - timedelta(hours=1),
             published_at=NOW,
         )
+
+
+
+def test_gridiron_projection_exact_replay_is_idempotent(session):
+    add_gridiron_source(session)
+    first = ingest_gridiron_projections(session, [projection()], now=NOW)
+    replay = ingest_gridiron_projections(session, [projection()], now=NOW)
+
+    assert replay[0].id == first[0].id
+    assert session.query(EvidenceRow).count() == 1
+
+
+def test_gridiron_projection_record_id_reuse_with_changed_content_is_rejected(session):
+    add_gridiron_source(session)
+    ingest_gridiron_projections(session, [projection()], now=NOW)
+
+    with pytest.raises(ValueError, match="reused with different claim content"):
+        ingest_gridiron_projections(
+            session,
+            [projection(projected_points=Decimal("18.75"))],
+            now=NOW,
+        )
+
+    assert session.query(EvidenceRow).count() == 1

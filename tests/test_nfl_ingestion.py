@@ -573,3 +573,28 @@ def test_structured_ingestion_rejects_unknown_canonical_player(session):
             session, source_key="trusted-feed", availability=evidence, now=NOW
         )
 
+def test_structured_injury_claim_rejects_provider_record_identity_mismatch(session):
+    from app.services.nfl_provider_contract import NormalizedNFLAvailability
+
+    add_source(session, enabled=True, categories=["injury"])
+    evidence = NormalizedNFLAvailability.model_validate(
+        {
+            "canonical_player_id": "nfl:player:1",
+            "provider_record_id": "injury-record-inside-payload",
+            "status": "questionable",
+            "published_at": NOW - timedelta(minutes=5),
+            "retrieved_at": NOW,
+        }
+    )
+    with pytest.raises(ValueError, match="identity or retrieval metadata"):
+        ingest_nfl_claim(
+            session,
+            source_key="trusted-feed",
+            claim=claim(
+                category=EvidenceCategory.INJURY,
+                value=json.dumps(evidence.model_dump(mode="json")),
+                provider_record_id="different-outer-record-id",
+            ),
+            now=NOW,
+        )
+

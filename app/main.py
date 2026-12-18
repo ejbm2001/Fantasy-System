@@ -45,6 +45,10 @@ from app.services.oauth_token_vault import (
     revoke_oauth_tokens,
 )
 from app.services.projection_evidence import load_verified_player_projection
+from app.services.point_in_time_evidence import (
+    PointInTimeEvidence,
+    build_point_in_time_snapshot,
+)
 from app.services.weekly_results_refresh import preview_weekly_results_refresh
 from app.services.prediction_ledger import record_prediction
 from app.services.prediction_calibration import prediction_calibration_report
@@ -991,6 +995,34 @@ def capture_verified_projection(
                 status_code=409,
                 detail="Projection evidence is for a game that has already kicked off",
             )
+        point_in_time_snapshot = build_point_in_time_snapshot(
+            [
+                PointInTimeEvidence(
+                    evidence_id=f"projection:{projection.source}:{projection.source_record_id}",
+                    category="player_projection",
+                    status="verified",
+                    source=projection.source,
+                    source_record_id=projection.source_record_id,
+                    observed_at=projection.retrieved_at,
+                    available_at=projection.retrieved_at,
+                    availability_basis="provider_retrieved_at",
+                    retrieved_at=projection.retrieved_at,
+                    value={
+                        "player_id": projection.player_id,
+                        "projected_points": projection.projected_points,
+                        "scoring_format": payload.scoring_format,
+                    },
+                    confidence=payload.confidence,
+                )
+            ],
+            issued_at=issued_at,
+            required_categories=("player_projection",),
+        )
+        if point_in_time_snapshot["readiness"] != "ready_for_review":
+            raise HTTPException(
+                status_code=409,
+                detail="Point-in-time evidence validation blocked prediction capture",
+            )
         row = record_prediction(
             session,
             owner_id=user.user_id,
@@ -1014,6 +1046,7 @@ def capture_verified_projection(
                 "standard_deviation": projection.standard_deviation,
                 "scoring_format": payload.scoring_format,
                 "league_configuration_hash": profile.configuration_hash,
+                "point_in_time_snapshot": point_in_time_snapshot,
             },
             issued_at=issued_at,
             lock_at=projection.kickoff_at,
@@ -1040,6 +1073,7 @@ def capture_verified_projection(
         "lock_at": projection.kickoff_at,
         "kickoff_at": projection.kickoff_at,
         "status": "captured_pre_kickoff",
+        "point_in_time_snapshot_id": point_in_time_snapshot["snapshot_id"],
     }
 
 
@@ -1617,6 +1651,39 @@ def create_start_sit_decision(
                 else None
             ),
         }
+        point_in_time_snapshot = build_point_in_time_snapshot(
+            [
+                PointInTimeEvidence(
+                    evidence_id=f"projection:{selected_projection.source}:{selected_projection.source_record_id}",
+                    category="player_projection",
+                    status="verified",
+                    source=selected_projection.source,
+                    source_record_id=selected_projection.source_record_id,
+                    observed_at=selected_projection.retrieved_at,
+                    available_at=selected_projection.retrieved_at,
+                    availability_basis="provider_retrieved_at",
+                    retrieved_at=selected_projection.retrieved_at,
+                    value=selected_projection.model_dump(mode="json"),
+                ),
+                PointInTimeEvidence(
+                    evidence_id=f"projection:{alternative_projection.source}:{alternative_projection.source_record_id}",
+                    category="player_projection",
+                    status="verified",
+                    source=alternative_projection.source,
+                    source_record_id=alternative_projection.source_record_id,
+                    observed_at=alternative_projection.retrieved_at,
+                    available_at=alternative_projection.retrieved_at,
+                    availability_basis="provider_retrieved_at",
+                    retrieved_at=alternative_projection.retrieved_at,
+                    value=alternative_projection.model_dump(mode="json"),
+                ),
+            ],
+            issued_at=checked_at,
+            required_categories=("player_projection",),
+        )
+        if point_in_time_snapshot["readiness"] != "ready_for_review":
+            raise ValueError("point-in-time evidence validation blocked start/sit capture")
+        decision_payload["evidence_snapshot"]["point_in_time_snapshot"] = point_in_time_snapshot
         decision = record_start_sit_decision(
             session,
             owner_id=user.user_id,
@@ -1647,6 +1714,7 @@ def create_start_sit_decision(
                 model_version=scenario_analysis["model_version"],
                 evidence_snapshot={
                     "decision_digest": decision.decision_digest,
+                    "point_in_time_snapshot_id": point_in_time_snapshot["snapshot_id"],
                     "scenario_analysis": scenario_analysis,
                     "probability_basis": "bounded_projection_uncertainty_scenarios_uncalibrated",
                     "tie_probability": scenario_analysis["probability_of_player_score_tie"],

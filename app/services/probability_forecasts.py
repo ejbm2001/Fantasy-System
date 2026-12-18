@@ -164,8 +164,7 @@ def probability_calibration_report(
         select(ProbabilityForecastRow, ProbabilityOutcomeRow)
         .outerjoin(ProbabilityOutcomeRow,
                    ProbabilityOutcomeRow.forecast_id == ProbabilityForecastRow.id)
-        .where(ProbabilityForecastRow.owner_id == owner_id)
-    )
+        .where(ProbabilityForecastRow.owner_id == owner_id,\n               ProbabilityForecastRow.issued_at <= report_time)\n    )
     for column, value in (
         (ProbabilityForecastRow.event_type, event_type),
         (ProbabilityForecastRow.league_id, league_id),

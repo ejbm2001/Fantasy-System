@@ -125,9 +125,12 @@ Use neutral labels such as “below benchmark in this category” or “insuffic
 | Work item | Status |
 |---|---|
 | Permanent product requirement recorded | Complete |
-| Repository design specification | Added on feature branch; not runtime code |
+| Repository design specification | Committed on feature branch |
+| Pure-Python source scoring primitives | Implemented (not yet connected to API/database) |
+| Unit tests and isolated CI workflow | Added; first run queued, not yet executed |
 | Data-source/licensing audit | Not started |
-| Runtime implementation | Not started |
+| API/database persistence and source collection | Not started |
+| Runtime integration and dashboard | Not started |
 | Automated tests | Not started |
 | Executed verification | Not started |
 | Live monitoring | Not started |

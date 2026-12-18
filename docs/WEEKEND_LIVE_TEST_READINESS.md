@@ -1,6 +1,6 @@
 # D.N.A. Weekend Live-Test Readiness
 
-Last reviewed: 2026-12-17
+Last reviewed: 2026-12-18
 
 ## Goal
 
@@ -13,12 +13,14 @@ Prepare the current D.N.A. integration branch for a controlled test window this 
 - Working branch: integration/phase0-intelligence-reconciliation-2026-12-17
 - Keep PR #9 draft and unmerged.
 - Do not deploy or write lineup/transaction changes.
-- Latest completed exact-head code verification: commit `c17452ede10021389518da6b739b7c1c68fda8ea`; GitHub Actions run [50201878219](https://github.com/ejbm2001/Fantasy-System/actions/runs/50201878219) completed successfully with all four jobs passing. Python 3.11 and 3.12 each reported 698 passed, 8 skipped, 5 warnings, and 4 subtests passed. Ruff lint/format passed. PostgreSQL immutability and backup/restore passed; dependency audit passed. This is automated CI evidence, not a manual API smoke test or live-provider test.
+- Latest completed code verification: commit `3fc84efdd9435cc106d1276b2835b562ad485740`; GitHub Actions run [50204543228](https://github.com/ejbm2001/Fantasy-System/actions/runs/50204543228) passed all four jobs. Python 3.11 and 3.12 each reported **724 passed, 8 skipped, 5 warnings, and 15 subtests**. Ruff lint/format passed. PostgreSQL 16 migration, eight immutable proof triggers, backup/restore parity and dependency audit passed. This is automated CI evidence, not a manual API smoke test or live-provider test.
 - Prediction timestamps are required to come from verified projection evidence. Caller-supplied lock_at and kickoff_at fields are rejected. A source record without an aware kickoff_at cannot be captured as a pre-kickoff prediction.
 - Start/sit requires authoritative source kickoff timestamps for both candidates, ignores caller-supplied lock/kickoff times, and derives the conservative paired decision lock from the earlier kickoff. Missing kickoff evidence blocks capture.
 - Projection ingestion rejects timezone-naive kickoff values and rejects conflicting provider kickoff times rather than silently choosing one provider's timestamp.
 - Prediction history and detail endpoints derive ownership from the authenticated token. Prediction outcome service requires the owning tenant ID.
 - Yahoo disconnect is tenant-scoped. OAuth outage and revoked-refresh-grant tests check that failed refresh does not overwrite stored credentials.
+- Migration 0011 adds immutable binary probability forecasts/outcomes. Start/sit capture records an explicit, uncalibrated outscore probability; the authenticated report requires an event type and isolates tenants. Outcome writes require tenant ownership and source/finality metadata, but authoritative final-results ingestion is not yet connected.
+- The probability report measures start/sit event reliability only; no lineup-level matchup win probability is generated yet.
 
 ## Hard blockers to a true live fantasy test
 
@@ -45,11 +47,11 @@ If any blocker remains, run only the synthetic/API acceptance track and label it
 
 ### Gate 0 — exact-head CI
 
-- [x] Confirm code-verification SHA `c17452ede10021389518da6b739b7c1c68fda8ea` on `integration/phase0-intelligence-reconciliation-2026-12-17`.
-- [x] Confirm completed green GitHub Actions run on that exact SHA: [run 50201878219](https://github.com/ejbm2001/Fantasy-System/actions/runs/50201878219).
+- [x] Confirm code-verification SHA `3fc84efdd9435cc106d1276b2835b562ad485740` on `integration/phase0-intelligence-reconciliation-2026-12-17`.
+- [x] Confirm completed green GitHub Actions run on that exact SHA: [run 50204543228](https://github.com/ejbm2001/Fantasy-System/actions/runs/50204543228).
 - [x] Confirm all four jobs pass: Python 3.11, Python 3.12, dependency audit, PostgreSQL immutability/backup/restore.
 - [x] Confirm Ruff lint/format and migrations are included in the Python jobs.
-- [x] Review reported job steps: each Python version reported 698 passed, 8 skipped, 5 warnings, and 4 subtests passed; migrations, Ruff lint/format, dependency audit, PostgreSQL immutability, and backup/restore checks completed successfully. Skips and warnings are not counted as passes.
+- [x] Review reported job steps: each Python version reported 724 passed, 8 skipped, 5 warnings, and 15 subtests passed; migrations, Ruff lint/format, dependency audit, PostgreSQL immutability, and backup/restore checks completed successfully. Skips and warnings are not counted as passes.
 - [x] Verify missing source kickoff, timezone-naive kickoff, caller-supplied future timestamps, post-kickoff capture, and conflicting provider kickoff timestamps are covered by regression tests.
 
 ### Gate 1 — isolated local/API smoke test
@@ -69,7 +71,7 @@ If any blocker remains, run only the synthetic/API acceptance track and label it
 
 ### Automated acceptance coverage confirmed in the latest CI run
 
-The following test coverage exists in the repository and was included in the 695-pass Python test runs on both Python versions. This is automated test evidence, not a substitute for manually running the disposable-environment smoke sequence above.
+The following test coverage exists in the repository and was included in the 724-pass Python test runs on both Python versions. This is automated test evidence, not a substitute for manually running the disposable-environment smoke sequence above.
 
 - [x] Process health endpoint returns the expected status and integrity-policy version (tests/test_health.py).
 - [x] Prediction list/detail authentication and tenant scoping; unauthenticated prediction list rejected; prediction capture requires verified league truth (tests/test_league_api.py).
@@ -77,6 +79,8 @@ The following test coverage exists in the repository and was included in the 695
 - [x] Yahoo disconnect is authenticated and revokes only the authenticated tenant's connection; Yahoo OAuth authorize requires authentication (tests/test_yahoo_oauth_api.py).
 - [x] OAuth tokens are encrypted at rest and tenant-scoped on lookup/revocation (tests/test_oauth_token_vault.py).
 - [x] Projection evidence rejects stale/future, wrong-scoring-format, unavailable-week, unverified/disabled-source, identity-mismatched and conflicting records (tests/test_projection_evidence.py).
+- [x] Probability forecast migration creates immutable forecast/outcome tables; PostgreSQL tests verify both new proof tables reject update/delete and backup/restore preserves all eight proof-table triggers.
+- [x] Authenticated probability calibration report requires a supported event type and returns only the authenticated tenant's forecasts; start/sit capture records its explicit outscore probability (tests/test_probability_forecasts.py, tests/test_league_api.py).
 - [x] SportsDataIO source registration is disabled by default; enable/disable are explicit operator actions; sync is gated by credentials and source state (tests/test_sportsdataio_operations.py).
 - [x] Synthetic football explanation scenarios cover role changes, kicker weather/health, D/ST matchup evidence, waiver context, assumptions and stale availability (tests/test_synthetic_football_scenarios.py).
 

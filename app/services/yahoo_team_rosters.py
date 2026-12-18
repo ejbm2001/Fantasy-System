@@ -58,7 +58,7 @@ def extract_yahoo_league_teams(
         raise ValueError("Yahoo league key is invalid")
     if isinstance(expected_team_count, bool) or not isinstance(expected_team_count, int):
         raise ValueError("verified league team count must be an integer")
-    if not 2 <= expected_team_count <= 32:
+    if not 2 <= expected_team_count <= 20:
         raise ValueError("verified league team count is outside supported bounds")
     own_id = str(authenticated_team_id).strip()
     if not own_id.isdigit():

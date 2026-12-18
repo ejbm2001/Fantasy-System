@@ -1,6 +1,19 @@
 # D.N.A. Development Status
 
-Last updated: 2026-12-07
+Last updated: 2026-12-17
+
+## Current integration snapshot — supersedes the historical 2026-12-07 snapshot below
+
+- Active integration: [draft PR #9](https://github.com/ejbm2001/Fantasy-System/pull/9), branch `integration/phase0-intelligence-reconciliation-2026-12-17`, current head `d6dcc2e2c92519c9a6b55257d1fbb5f2854d1b4d`. PR remains open, draft, and unmerged. No deployment has occurred.
+- Latest PR CI: [run 50200866078](https://github.com/ejbm2001/Fantasy-System/actions/runs/50200866078), all four jobs passed (Python 3.11, Python 3.12, dependency audit, PostgreSQL immutability). Exact push run [50200859882](https://github.com/ejbm2001/Fantasy-System/actions/runs/50200859882) on code commit `900f114b54fb6665c810f4c5bf870d95fab53686`: each Python version reported 695 passed, 8 skipped, 5 warnings, 4 subtests; PostgreSQL immutability reported 8 passed; backup/restore and dependency audit passed.
+- **Implemented and CI-tested, not live-verified:** tenant-scoped prediction capture/history, owner-scoped outcome scoring, Yahoo OAuth/token-vault/disconnect safeguards, league/roster isolation, projection evidence gates, SportsDataIO operator controls, and 18 football-intelligence modules with corresponding tests.
+- **Decision-engine integration gap:** current start/sit route validates usage, opponent-defense and availability evidence and retains provenance, but scenario engine does not convert those metrics into adjusted projection means or scenario probabilities. The route generates an uncalibrated projection uncertainty envelope from persisted mean/standard deviation. No lineup-level team scenarios are supplied by this route; therefore no team win probability is produced. This is a deliberate no-fabricated-weight boundary, not a completed contextual projection model.
+- **Yahoo live integration blocked:** Yahoo app entitlement/approval and real consent are not complete; imported league profiles remain partial. No real Yahoo league has been verified. No live NFL projection/schedule source is confirmed active.
+- **Manual acceptance remains outstanding:** disposable-database migration/API smoke, two-user runtime isolation checks, real Yahoo refresh/disconnect, full synthetic end-to-end decision/waiver tests, and prediction/outcome reconciliation in a running environment.
+- **Release boundary:** no merge, deploy, production data use, lineup/waiver/trade write, or claim of calibrated real-world superiority.
+
+The dated 2026-12-07 phase table and notes below are retained as historical audit context; use this current snapshot and [Weekend Test Readiness](WEEKEND_LIVE_TEST_READINESS.md) for present status.
+
 
 ## Repository controls
 - Repository: ejbm2001/Fantasy-System (public; privacy decision remains open).

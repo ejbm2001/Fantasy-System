@@ -681,6 +681,7 @@ def read_yahoo_team_roster(
         "players": response_players,
     }
 
+
 @app.post("/v1/leagues/yahoo/{league_id}/team-rosters/sync", tags=["leagues"])
 def sync_yahoo_league_team_rosters(
     league_id: str,

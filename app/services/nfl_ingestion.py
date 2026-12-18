@@ -25,6 +25,11 @@ from app.services.integrity_firewall import (
     EvidenceState,
     TransactionState,
 )
+from app.services.nfl_provider_contract import (
+    NormalizedNFLAvailability,
+    NormalizedNFLTransaction,
+)
+
 from app.services.scenario_engine import (
     AvailabilityEvidence,
     OpponentWeaknessEvidence,
@@ -111,6 +116,18 @@ _DEPTH_CHART_ROLES = {"starter", "backup", "third_string", "rotational", "practi
 
 def _normalize_claim_value(category: EvidenceCategory, value: str, *, player_name: str) -> str:
     normalized = value.strip().lower().replace(" ", "_")
+    if category == EvidenceCategory.INJURY and value.lstrip().startswith("{"):
+        try:
+            evidence = NormalizedNFLAvailability.model_validate(json.loads(value))
+        except (json.JSONDecodeError, TypeError, ValueError) as exc:
+            raise ValueError("structured injury evidence failed validation") from exc
+        return json.dumps(evidence.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+    if category == EvidenceCategory.TRANSACTION and value.lstrip().startswith("{"):
+        try:
+            evidence = NormalizedNFLTransaction.model_validate(json.loads(value))
+        except (json.JSONDecodeError, TypeError, ValueError) as exc:
+            raise ValueError("structured transaction evidence failed validation") from exc
+        return json.dumps(evidence.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
     if category == EvidenceCategory.PLAYER_IDENTITY:
         if normalized.replace("_", " ") != player_name.strip().lower():
             raise ValueError("player identity claim does not match the canonical player")
@@ -446,6 +463,52 @@ def ingest_nfl_claim(
                 ),
             )
     return stored
+
+
+
+
+def ingest_nfl_availability(
+    session: Session,
+    *,
+    source_key: str,
+    availability: NormalizedNFLAvailability,
+    state: EvidenceState = EvidenceState.INFERRED,
+    source_url: str | None = None,
+    now: datetime | None = None,
+) -> EvidenceRow:
+    """Ingest a normalized injury snapshot through the guarded claim path."""
+    claim = NFLClaim(
+        canonical_player_id=availability.canonical_player_id,
+        category=EvidenceCategory.INJURY,
+        value=json.dumps(availability.model_dump(mode="json"), sort_keys=True, separators=(",", ":")),
+        provider_record_id=availability.provider_record_id,
+        state=state,
+        retrieved_at=availability.retrieved_at,
+        source_url=source_url,
+    )
+    return ingest_nfl_claim(session, source_key=source_key, claim=claim, now=now)
+
+
+def ingest_nfl_transaction(
+    session: Session,
+    *,
+    source_key: str,
+    transaction: NormalizedNFLTransaction,
+    state: EvidenceState = EvidenceState.INFERRED,
+    source_url: str | None = None,
+    now: datetime | None = None,
+) -> EvidenceRow:
+    """Ingest transaction details without upgrading reported events to verified."""
+    claim = NFLClaim(
+        canonical_player_id=transaction.canonical_player_id,
+        category=EvidenceCategory.TRANSACTION,
+        value=json.dumps(transaction.model_dump(mode="json"), sort_keys=True, separators=(",", ":")),
+        provider_record_id=transaction.provider_record_id,
+        state=state,
+        retrieved_at=transaction.retrieved_at,
+        source_url=source_url,
+    )
+    return ingest_nfl_claim(session, source_key=source_key, claim=claim, now=now)
 
 
 class NFLTeamClaim(BaseModel):

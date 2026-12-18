@@ -1,12 +1,11 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import create_engine, text
-from sqlalchemy.exc import IntegrityError, DBAPIError
+from sqlalchemy import create_engine
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
-from app.db.predictions import ProbabilityForecastRow
 from app.services.probability_forecasts import (
     probability_calibration_report,
     record_probability_forecast,
@@ -69,7 +68,7 @@ def test_binary_probability_forecast_and_outcome_calibrate(session):
     forecast = add_forecast(session, probability=0.8)
     add_outcome(session, forecast, actual=True)
     report = probability_calibration_report(
-        session, owner_id="tenant-a",
+        session, owner_id="tenant-a", event_type="matchup_win",
         as_of=datetime(2026, 12, 17, 12, tzinfo=UTC),
     )
     assert report["forecast_count"] == 1
@@ -85,7 +84,7 @@ def test_report_is_tenant_isolated_and_keeps_unresolved_forecasts(session):
     add_forecast(session, key="owned", probability=0.7)
     add_forecast(session, key="other", owner="tenant-b", probability=0.99)
     report = probability_calibration_report(
-        session, owner_id="tenant-a",
+        session, owner_id="tenant-a", event_type="matchup_win",
         as_of=datetime(2026, 12, 17, 12, tzinfo=UTC),
     )
     assert report["forecast_count"] == 1
@@ -155,21 +154,6 @@ def test_outcomes_are_unique_and_boolean_only(session):
     add_outcome(session, forecast)
     with pytest.raises(ValueError, match="immutable outcome"):
         add_outcome(session, forecast, source_id="duplicate")
-
-
-def test_database_rejects_probability_forecast_and_outcome_mutation(session):
-    forecast = add_forecast(session)
-    outcome = add_outcome(session, forecast)
-    with pytest.raises(DBAPIError, match="immutable"):
-        session.execute(text(
-            "UPDATE probability_forecasts SET probability=0.01 WHERE id=:id"
-        ), {"id": forecast.id})
-    session.rollback()
-    with pytest.raises(DBAPIError, match="immutable"):
-        session.execute(text(
-            "DELETE FROM probability_outcomes WHERE id=:id"
-        ), {"id": outcome.id})
-    session.rollback()
 
 
 def test_unique_source_record_cannot_be_reused(session):

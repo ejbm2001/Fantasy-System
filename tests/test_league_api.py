@@ -1312,21 +1312,23 @@ def test_decision_capture_cannot_use_another_tenants_same_yahoo_league(
 ):
     # Bob owns this Yahoo league. Alice presents the identical provider league ID;
     # the authenticated owner scope must prevent her from borrowing Bob's truth.
-    store_league_profile(
-        database_session,
-        owner_id="bob",
-        provider="yahoo",
-        provider_user_id="yahoo-user-bob",
-        provider_league_id="131831",
-        provider_team_id="8",
-        season=2026,
-        configuration={
-            "roster": {"FLEX": 1},
-            "scoring": {"format": "ppr"},
-            "scoring_format": "ppr",
-        },
-        verification_state="verified",
-        retrieved_at=datetime.now(UTC),
+    database_session.add(
+        LeagueProfileRow(
+            owner_id="bob",
+            provider="yahoo",
+            provider_user_id="yahoo-user-bob",
+            provider_league_id="131831",
+            provider_team_id="8",
+            season=2026,
+            configuration={
+                "roster": {"FLEX": 1},
+                "scoring": {"format": "ppr"},
+                "scoring_format": "ppr",
+            },
+            configuration_hash="f" * 64,
+            verification_state="verified",
+            retrieved_at=datetime.now(UTC),
+        )
     )
     database_session.commit()
 

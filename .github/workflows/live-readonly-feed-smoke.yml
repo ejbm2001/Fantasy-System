@@ -2,8 +2,9 @@ name: Read-only live nflverse smoke
 # Re-run historical and current-season read-only feed checks on the latest integration head.
 
 on:
+  workflow_dispatch:
   push:
-    branches: ["integration/**"]
+    branches: ["integration/**", "feature/**"]
     paths:
       - ".github/workflows/live-readonly-feed-smoke.yml"
       - "app/integrations/nflverse_results.py"
@@ -11,13 +12,18 @@ on:
       - "app/main.py"
       - "scripts/ci_api_smoke.py"
       - "scripts/live_results_preview_smoke.py"
+      - "scripts/sync_nflverse_player_directory.py"
+      - "app/integrations/nflverse_player_directory.py"
+      - "app/services/sportsdataio_ingestion.py"
 
 permissions:
   contents: read
 
 concurrency:
   group: dna-live-readonly-feed-${{ github.ref }}
-  cancel-in-progress: true
+  # Catalog downloads can take several minutes; don't cancel a valid import
+  # merely because another commit is pushed to the same development branch.
+  cancel-in-progress: false
 
 jobs:
   live-readonly-feed:
@@ -54,6 +60,9 @@ jobs:
 
       - name: Apply migrations to disposable database
         run: alembic upgrade head
+
+      - name: Import live authoritative player catalogs into disposable database
+        run: python scripts/sync_nflverse_player_directory.py
 
       - name: Start isolated API and run authenticated live feed preview
         shell: bash

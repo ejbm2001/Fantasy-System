@@ -47,6 +47,7 @@ class FakeSportsDataIO:
         include_injury=True,
         declared_inactive=True,
         game_date="2026-12-13T13:00:00",
+        sportradar_id=None,
     ):
         self.bad_projection = bad_projection
         self.profile_team = profile_team
@@ -54,6 +55,7 @@ class FakeSportsDataIO:
         self.include_injury = include_injury
         self.declared_inactive = declared_inactive
         self.game_date = game_date
+        self.sportradar_id = sportradar_id
         self.calls = []
 
     def fetch_player_profiles(self):
@@ -70,7 +72,10 @@ class FakeSportsDataIO:
 
     def fetch_player_details(self):
         self.calls.append("player_details")
-        return [{"PlayerID": 123, "InjuryStatus": self.injury_status}]
+        row = {"PlayerID": 123, "InjuryStatus": self.injury_status}
+        if self.sportradar_id is not None:
+            row["SportRadarPlayerID"] = self.sportradar_id
+        return [row]
 
     def fetch_injuries(self, season, week):
         self.calls.append(("injuries", season, week))
@@ -198,6 +203,36 @@ def test_ingests_documented_provider_feeds_through_crosswalk_and_safety_store(se
     assert result["status"] == "ingested"
     assert result["unmapped_count"] == 0
     assert result["new_conflict_count"] == 0
+
+
+def test_sportsdataio_player_id_is_bridged_by_exact_sportradar_uuid(session):
+    session.query(PlayerCrosswalkRow).filter_by(provider=SOURCE_KEY).delete()
+    session.add(
+        PlayerCrosswalkRow(
+            provider="sportradar",
+            provider_player_id="verified-sportradar-uuid",
+            canonical_player_id="nfl:player:test",
+        )
+    )
+    session.flush()
+
+    result = ingest_sportsdataio_feeds(
+        session,
+        FakeSportsDataIO(sportradar_id="verified-sportradar-uuid"),
+        season="2026REG",
+        week=14,
+        transaction_date=date(2026, 12, 7),
+        retrieved_at=NOW,
+    )
+    mapping = session.scalar(
+        select(PlayerCrosswalkRow).where(
+            PlayerCrosswalkRow.provider == SOURCE_KEY,
+            PlayerCrosswalkRow.provider_player_id == "123",
+        )
+    )
+    assert mapping is not None
+    assert mapping.canonical_player_id == "nfl:player:test"
+    assert result["unmapped_count"] == 0
 
 
 def test_missing_provider_game_date_does_not_invent_kickoff(session):

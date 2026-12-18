@@ -100,3 +100,22 @@ def test_retries_rate_limit_once_with_bounded_delay():
     assert client.fetch_weekly_projections(16, season=2026) == []
     assert len(attempts) == 2
     assert delays == [1.0]
+
+def test_does_not_follow_redirects_or_send_api_key_to_redirect_target():
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(
+            302,
+            headers={"Location": "https://untrusted.example/collect?token=test-secret"},
+        )
+
+    client = GridIronDataClient("test-secret", transport=httpx.MockTransport(handler))
+    with pytest.raises(GridIronDataError) as exc:
+        client.fetch_weekly_projections(16, season=2026)
+
+    assert len(calls) == 1
+    assert calls[0].url.host == "api.gridirondata.com"
+    assert "test-secret" not in str(exc.value)
+

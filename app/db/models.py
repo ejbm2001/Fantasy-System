@@ -308,3 +308,59 @@ class FlaimYahooLeagueSnapshotRow(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
+
+
+class NFLTeamRow(Base):
+    """Canonical NFL team identity; aliases are display/search aliases, not IDs."""
+    __tablename__ = "nfl_teams"
+    team_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    abbreviation: Mapped[str] = mapped_column(String(8), unique=True, nullable=False)
+    full_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    conference: Mapped[str] = mapped_column(String(8), nullable=False)
+    division: Mapped[str] = mapped_column(String(8), nullable=False)
+    aliases: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    active: Mapped[bool] = mapped_column(default=True, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC), nullable=False)
+
+
+class SourceClaimRow(Base):
+    """Append-only, point-in-time claim ledger with source and author provenance."""
+    __tablename__ = "source_claims"
+    __table_args__ = (
+        Index("ix_source_claim_subject_time", "subject_type", "subject_id", "published_at"),
+        Index("ix_source_claim_source_time", "source_key", "published_at"),
+        Index("ix_source_claim_class_type", "evidence_class", "claim_type"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    fingerprint: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    source_key: Mapped[str] = mapped_column(String(80), ForeignKey("source_registry.provider_key", ondelete="RESTRICT"), nullable=False)
+    publisher_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    publisher_url: Mapped[str] = mapped_column(String(1000), nullable=False)
+    author_name: Mapped[str | None] = mapped_column(String(160))
+    subject_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    subject_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    claim_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    evidence_class: Mapped[str] = mapped_column(String(32), nullable=False)
+    claim_text: Mapped[str] = mapped_column(Text, nullable=False)
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    effective_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    forecast_probability: Mapped[float | None] = mapped_column()
+    independence_cluster_id: Mapped[str | None] = mapped_column(String(160))
+    correction_of_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("source_claims.id", ondelete="RESTRICT"))
+    metadata_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False)
+
+
+class SourceClaimRelationRow(Base):
+    """Append-only relation between claims."""
+    __tablename__ = "source_claim_relations"
+    __table_args__ = (
+        UniqueConstraint("claim_id", "related_claim_id", "relation_type", name="uq_source_claim_relation"),
+        Index("ix_source_claim_relation_related", "related_claim_id"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    claim_id: Mapped[str] = mapped_column(String(36), ForeignKey("source_claims.id", ondelete="RESTRICT"), nullable=False)
+    related_claim_id: Mapped[str] = mapped_column(String(36), ForeignKey("source_claims.id", ondelete="RESTRICT"), nullable=False)
+    relation_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False)

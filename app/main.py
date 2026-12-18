@@ -46,6 +46,7 @@ from app.services.oauth_token_vault import (
 from app.services.projection_evidence import load_verified_player_projection
 from app.services.weekly_results_refresh import preview_weekly_results_refresh
 from app.services.prediction_ledger import record_prediction
+from app.services.prediction_calibration import prediction_calibration_report
 from app.services.recommendation_explanation import build_recommendation_explanation
 from app.services.roster_eligibility import (
     evaluate_lineup_eligibility,
@@ -895,6 +896,30 @@ def read_ranking_accuracy(
         league_id=league_id,
         position=position,
         top_k=top_k,
+    )
+
+
+@app.get("/v1/accuracy/prediction-calibration", tags=["accuracy"])
+def read_prediction_calibration(
+    season: int = Query(ge=2000, le=2100),
+    week: int | None = Query(default=None, ge=1, le=22),
+    season_type: str = Query(default="REG", pattern="^(REG|POST)$"),
+    league_id: str | None = Query(default=None, min_length=1, max_length=160),
+    position: str | None = Query(default=None, min_length=1, max_length=8),
+    model_version: str | None = Query(default=None, min_length=1, max_length=80),
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Return diagnostic calibration metrics from this authenticated tenant's ledger."""
+    return prediction_calibration_report(
+        session,
+        owner_id=user.user_id,
+        season=season,
+        week=week,
+        season_type=season_type,
+        league_id=league_id,
+        position=position,
+        model_version=model_version,
     )
 
 

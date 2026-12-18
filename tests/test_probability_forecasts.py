@@ -134,6 +134,12 @@ def test_rejects_naive_timestamps_and_invalid_event_window(session):
 
 def test_outcome_requires_finality_provenance_and_after_event_cutoff(session):
     forecast = add_forecast(session)
+    with pytest.raises(ValueError, match="this tenant"):
+        record_probability_outcome(
+            session, owner_id="tenant-b", forecast_id=forecast.id,
+            actual_outcome=True, actual_source="feed", source_record_id="cross-tenant",
+            finality_policy="final-v1", retrieved_at=RETRIEVED, scored_at=RETRIEVED,
+        )
     with pytest.raises(ValueError, match="before event cutoff"):
         record_probability_outcome(
             session, owner_id="tenant-a", forecast_id=forecast.id, actual_outcome=True,

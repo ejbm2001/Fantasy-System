@@ -57,10 +57,11 @@ def projection(
     retrieved_at=NOW,
     published_at=None,
     projected_points=Decimal("15.25"),
+    provider_record_id="projection:2026REG:16:espn:123:rev:one",
 ):
     return NormalizedNFLProjection(
         canonical_player_id=player_id,
-        provider_record_id="projection:2026REG:16:espn:123",
+        provider_record_id=provider_record_id,
         season=2026,
         season_type="REG",
         week=16,
@@ -153,3 +154,22 @@ def test_gridiron_projection_record_id_reuse_with_changed_content_is_rejected(se
         )
 
     assert session.query(EvidenceRow).count() == 1
+
+
+
+def test_gridiron_projection_published_revision_is_stored_as_new_evidence(session):
+    add_gridiron_source(session)
+    first = projection()
+    revised = projection(
+        published_at=NOW - timedelta(minutes=15),
+        projected_points=Decimal("18.75"),
+        provider_record_id="projection:2026REG:16:espn:123:rev:two",
+    )
+
+    first_rows = ingest_gridiron_projections(session, [first], now=NOW)
+    revised_rows = ingest_gridiron_projections(session, [revised], now=NOW)
+
+    assert first_rows[0].id != revised_rows[0].id
+    assert json.loads(first_rows[0].value)["projected_points"] == 15.25
+    assert json.loads(revised_rows[0].value)["projected_points"] == 18.75
+    assert session.query(EvidenceRow).count() == 2

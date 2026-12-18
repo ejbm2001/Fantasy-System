@@ -273,3 +273,33 @@ def test_league_ingestion_persists_only_after_every_roster_is_parsed(session):
     assert len(snapshots) == 2
     assert len(list(session.scalars(select(YahooTeamRosterSnapshotRow)).all())) == 2
     assert {row.provider_team_id for row in snapshots} == {"8", "9"}
+
+
+
+def test_league_ingestion_provider_failure_before_final_roster_writes_no_snapshots(session):
+    calls = []
+
+    def fetch_roster(team):
+        calls.append(team.provider_team_id)
+        if team.provider_team_id == "9":
+            raise RuntimeError("simulated Yahoo provider outage")
+        return {"team": [{"team_key": team.provider_team_key}]}
+
+    with pytest.raises(RuntimeError, match="provider outage"):
+        ingest_yahoo_league_team_rosters(
+            session,
+            owner_id="tenant-a",
+            provider_user_id="yahoo-user",
+            provider_league_id="131831",
+            season=2026,
+            league_key="470.l.131831",
+            expected_team_count=2,
+            authenticated_team_id="8",
+            fetch_team_directory=team_payload,
+            fetch_team_roster=fetch_roster,
+            parse_roster_players=lambda payload: [player("yahoo-123", "nfl:player:123")],
+            retrieved_at=NOW,
+        )
+
+    assert calls == ["8", "9"]
+    assert list(session.scalars(select(YahooTeamRosterSnapshotRow)).all()) == []

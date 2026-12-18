@@ -171,6 +171,7 @@ def _normalize_projection_value(
     *,
     player_id: str,
     provider_record_id: str,
+    retrieved_at: datetime,
 ) -> str:
     """Validate a scoped projection payload and preserve its scoring metadata."""
     try:
@@ -241,17 +242,28 @@ def _normalize_projection_value(
         "projected_points": float(points),
         "standard_deviation": deviation,
     }
-    raw_kickoff = payload.get("kickoff_at")
-    if raw_kickoff is not None:
-        if not isinstance(raw_kickoff, str) or not raw_kickoff.strip():
-            raise ValueError("projection kickoff_at must be an ISO timestamp")
+    for field in ("kickoff_at", "published_at"):
+        raw_timestamp = payload.get(field)
+        if raw_timestamp is None:
+            continue
+        if not isinstance(raw_timestamp, str) or not raw_timestamp.strip():
+            raise ValueError(f"projection {field} must be an ISO timestamp")
         try:
-            kickoff = datetime.fromisoformat(raw_kickoff.strip().replace("Z", "+00:00"))
+            timestamp = datetime.fromisoformat(raw_timestamp.strip().replace("Z", "+00:00"))
         except ValueError as exc:
-            raise ValueError("projection kickoff_at must be an ISO timestamp") from exc
-        if kickoff.tzinfo is None or kickoff.utcoffset() is None:
-            raise ValueError("projection kickoff_at must include a timezone")
-        normalized["kickoff_at"] = kickoff.astimezone(UTC).isoformat()
+            raise ValueError(f"projection {field} must be an ISO timestamp") from exc
+        if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+            raise ValueError(f"projection {field} must include a timezone")
+        timestamp = timestamp.astimezone(UTC)
+        if field == "published_at" and timestamp > retrieved_at:
+            raise ValueError("projection published_at cannot be later than retrieved_at")
+        normalized[field] = timestamp.isoformat()
+
+    provider_version = payload.get("provider_version")
+    if provider_version is not None:
+        if not isinstance(provider_version, str) or not provider_version.strip():
+            raise ValueError("projection provider_version must be a non-empty string")
+        normalized["provider_version"] = provider_version.strip()
     return json.dumps(normalized, sort_keys=True, separators=(",", ":"))
 
 
@@ -327,6 +339,7 @@ def ingest_nfl_claim(
             claim.value,
             player_id=claim.canonical_player_id,
             provider_record_id=claim.provider_record_id,
+            retrieved_at=claim.retrieved_at,
         )
     elif claim.category in {EvidenceCategory.PLAYER_USAGE, EvidenceCategory.AVAILABILITY}:
         normalized_value = _normalize_structured_player_value(

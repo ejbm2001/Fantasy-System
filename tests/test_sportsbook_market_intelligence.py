@@ -117,7 +117,11 @@ def test_detects_reverse_line_movement_against_public_over_and_home_favorite():
 
 def test_divergence_and_coverage_score_are_explained():
     result = evaluate_sportsbook_market_intelligence(
-        [observation(), observation("opening")], now=NOW
+        [
+            observation(over_handle_pct=60.0, under_handle_pct=40.0),
+            observation("opening"),
+        ],
+        now=NOW,
     )
     assert "over_handle_ticket_divergence" in result["signals"]
     assert "home_spread_handle_ticket_divergence" in result["signals"]

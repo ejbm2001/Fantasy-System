@@ -1,6 +1,6 @@
 # D.N.A. NFL Data Provider Evaluation
 
-Reviewed: 2026-12-17
+Reviewed: 2026-12-17 (provider documentation rechecked)
 
 ## Objective
 Remove the dependency on SportsDataIO as the only possible NFL data source while Yahoo approval is pending. Evaluate providers separately for prototype and commercial production use.
@@ -18,17 +18,19 @@ No provider is approved for production by this document. No subscription or paid
 
 ### 1. GridIron Data — first prototype candidate
 Public site advertises:
-- Free: 250 requests/month, no credit card; player lookup, current-week projections and prior-week box scores.
-- Basic: $9/month or $59/year; broader weekly/season data, stats, snaps, news, matchups and schedule.
-- Pro: $29/month or $249/year; adds props, defense-vs-position, betting lines, per-stat projections and injury-change feed/webhooks.
-- Pro + Commercial: $49/month or $490/year; advertised commercial license, subject to confirming exact terms and use case.
+- Free: 250 requests/month at 10/minute; player lookup, current-week projections and last completed week's box scores. No credit card.
+- Basic: $9/month or $59/year; 5,000 requests/month; other weeks, historical stats/snaps, news and schedule.
+- Pro: $29/month or $249/year; 50,000 requests/month; props, defense-vs-position, betting lines, per-stat projections, depth charts, inactives and injury-change feed/webhooks.
+- Pro + Commercial: $49/month or $490/year; advertised commercial license for GridIron's own projections, subject to confirming exact terms and permitted use.
+- Documentation says consensus projections/stats refresh daily; injury status is checked frequently (about every two minutes during daytime ET); schedule and betting lines have their own update cadence. Do not treat these feeds as uniformly real-time.
+- Important distinction: the vendor's own `gridiron_projection` is separately identified and may be displayed under Pro + Commercial with attribution; its `projected_points` consensus feed is not described as the same licensable model output. Confirm rights for every field and derived display.
 
-Potential strength: fantasy-specific projections and relevant usage/injury fields with low-friction prototype access.
-Risks/questions: independently validate provenance, historical revisions, player identity stability, projection timestamps, injury freshness, uptime, API limits, scoring formats, rights to display/derive/cache data, and final-game status. Free/Basic/Pro must not be assumed to permit commercial use.
+Potential strength: the free tier enables a no-cost, read-only current-week projection/player identity smoke test. Stable crosswalk fields are advertised (ESPN, GSIS, PFR and other IDs). The docs explicitly distinguish weekly projections from prorated season estimates and expose a projection_source field.
+Risks/questions: free tier does not provide schedule, other-week history, injury-change feed, depth charts or inactives. Projection/stat refresh is documented as daily, so it may not meet D.N.A.'s intraday projection-update needs. Independently validate provenance, historical revisions, player identity stability, timestamps, injury freshness, uptime, API limits, scoring formats, rights to display/derive/cache data, and final-game status. Free/Basic/Pro must not be assumed to permit commercial use.
 
 Sources:
 - https://www.gridirondata.com/
-- https://www.gridirondata.com/pages/docs.html
+- https://www.gridirondata.com/pages/docs.html (rechecked 2026-12-17; includes plan gates, update cadence, player ID crosswalks, projection_source and explicit game status)
 
 ### 2. MySportsFeeds — broader-feed alternative
 Public pricing advertises NFL commercial CORE/non-live from $39/month and personal/private NFL CORE/non-live from $5/month, with separate STATS, DETAILS, DFS, ODDS and PROJECTIONS add-ons. It advertises access levels from non-live to near-real-time.
@@ -98,8 +100,11 @@ Sources:
    - Support stat corrections and controlled re-scoring/versioning.
    - Never infer finality from a populated weekly CSV or completed clock alone.
 
+## Adapter contract implementation
+A first provider-neutral contract now exists on the research branch in `app/services/nfl_provider_contract.py`, with contract tests in `tests/test_nfl_provider_contract.py`. It defines declared coverage capabilities, normalized player projections, normalized game records, and a structural read-only adapter protocol. It rejects mismatched season/week record scope, unsupported scoring/season types, naive timestamps, publication timestamps later than retrieval, and a `final` game without scores plus explicit finality verification. This is contract code only: no vendor adapter is implemented against it yet, and tests have not been executed at the time of this update.
+
 ## Recommended architecture
-Implement a provider-neutral adapter contract; do not couple decision logic to one vendor. Normalize canonical player, team, game, injury, transaction, projection, odds and result records while preserving raw-source provenance and timestamps.
+Keep the provider-neutral adapter contract separate from vendor adapters; do not couple decision logic to one vendor. Normalize canonical player, team, game, injury, transaction, projection, odds and result records while preserving raw-source provenance and timestamps.
 
 Use separate source roles:
 - Primary evidence source for each data family.
@@ -111,7 +116,7 @@ Do not blend provider projections as independent evidence without measuring sour
 ## Immediate next actions
 - [ ] Keep synthetic/API acceptance moving.
 - [ ] Inspect existing NFL ingestion and source-registry contracts before implementing an adapter.
-- [ ] Define provider-neutral contract and contract tests.
+- [x] Define initial provider-neutral projection/game contract and contract tests (execution still pending).
 - [ ] Obtain free/test credentials only after user accepts provider terms.
 - [ ] Run read-only sample requests and record payloads, latency, coverage and timestamps.
 - [ ] Compare candidates on the same player/game/week sample.

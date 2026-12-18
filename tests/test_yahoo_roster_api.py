@@ -319,3 +319,41 @@ def test_yahoo_roster_api_rejects_token_without_expiry_before_provider_call(
     assert response.json()["detail"] == (
         "Yahoo access-token expiry is missing; reconnect the account"
     )
+
+
+def test_yahoo_roster_api_rejects_expired_token_returned_by_refresh(
+    client, database_session, monkeypatch
+):
+    from app import main
+
+    seed_yahoo_profile(database_session)
+    monkeypatch.setattr(
+        main,
+        "load_oauth_tokens",
+        lambda session, **kwargs: {
+            "access_token": "expired-access",
+            "refresh_token": "refresh-token",
+            "expires_at": datetime.now(UTC) - timedelta(minutes=1),
+        },
+    )
+    monkeypatch.setattr(
+        main,
+        "refresh_yahoo_access_token",
+        lambda *args, **kwargs: {
+            "access_token": "still-expired",
+            "expires_at": datetime.now(UTC) - timedelta(minutes=1),
+        },
+    )
+    monkeypatch.setattr(
+        main,
+        "fetch_yahoo_team_roster",
+        lambda *args, **kwargs: pytest.fail("expired refreshed token must not reach Yahoo API"),
+    )
+    response = client.get(
+        "/v1/leagues/yahoo/131831/roster?season=2026&game_key=470",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Yahoo access token expired or could not be refreshed; reconnect the account"
+    )

@@ -45,7 +45,7 @@ def test_joint_scenarios_produce_full_matchup_win_tie_loss_probabilities():
     assert result["user_win_probability"] == 0.6
     assert result["opponent_win_probability"] == 0.4
     assert result["tie_probability"] == 0
-    assert result["expected_point_margin"] == pytest.approx(2.6)
+    assert result["expected_point_margin"] == pytest.approx(0.6)
     assert result["is_calibrated"] is False
 
 

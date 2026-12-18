@@ -85,7 +85,10 @@ from app.services.yahoo_import import (
     extract_yahoo_league_refs,
     extract_yahoo_user_team_ids,
 )
-from app.services.yahoo_league_import import import_yahoo_league_snapshot
+from app.services.yahoo_league_import import (
+    import_authenticated_yahoo_league_snapshot,
+    import_yahoo_league_snapshot,
+)
 from app.services.yahoo_oauth import (
     YahooOAuthError,
     build_yahoo_authorization_url,
@@ -396,10 +399,13 @@ def import_authenticated_yahoo_leagues(
             league_key = league_ref["league_key"]
             league_id = league_ref["league_id"]
             settings_payload = fetch_yahoo_league(tokens["access_token"], league_key)
-            profile = import_yahoo_league_snapshot(
+            profile = import_authenticated_yahoo_league_snapshot(
                 session,
                 owner_id=user.user_id,
+                authenticated_owner_id=user.user_id,
                 provider_user_id=provider_user_id,
+                authenticated_provider_user_id=token_rows[0].provider_user_id,
+                league_ref=league_ref,
                 payload=settings_payload,
                 retrieved_at=datetime.now(UTC),
                 provider_team_id=team_ids.get(league_id),
@@ -450,9 +456,14 @@ def import_authenticated_yahoo_leagues(
         "game_key": game_key,
         "imported_count": len(imported),
         "leagues": imported,
-        "verification_state": "partial",
+        "verification_state": (
+            "verified" if imported and all(
+                item["verification_state"] == "verified" for item in imported
+            ) else "partial"
+        ),
         "note": (
-            "League settings are imported as partial until all required truth fields are verified."
+            "Verified profiles require an authenticated league reference, an owned team, "
+            "and complete validated league settings; incomplete imports remain partial."
         ),
     }
 

@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -22,3 +24,13 @@ class YahooDisconnectRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     provider_user_id: str = Field(min_length=1, max_length=160)
+
+
+class ProbabilityCalibrationQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    event_type: str | None = Field(default=None, max_length=48)
+    league_id: str | None = Field(default=None, max_length=160)
+    season: int | None = Field(default=None, ge=2000, le=2100)
+    week: int | None = Field(default=None, ge=1, le=22)
+    model_version: str | None = Field(default=None, max_length=80)

@@ -152,14 +152,19 @@ def configure_source_feeds(
         raise HTTPException(status_code=403, detail="Operations authorization failed")
     try:
         source = configure_registered_source_feeds(
-            session, source_key=source_key, feed_urls=payload.feed_urls,
+            session,
+            source_key=source_key,
+            feed_urls=payload.feed_urls,
         )
         session.commit()
     except SourceIntakeRejected as exc:
         session.rollback()
-        raise HTTPException(status_code=422, detail={"code": exc.code, "message": str(exc)}) from exc
+        raise HTTPException(
+            status_code=422, detail={"code": exc.code, "message": str(exc)}
+        ) from exc
     return {
-        "source_key": source.provider_key, "enabled": source.enabled,
+        "source_key": source.provider_key,
+        "enabled": source.enabled,
         "feed_urls": source.feed_urls,
         "note": "Feed configuration does not enable the source.",
     }
@@ -180,12 +185,16 @@ def poll_source_feeds(
         raise HTTPException(status_code=403, detail="Operations authorization failed")
     try:
         result = poll_registered_source_feeds(
-            session, source_key=source_key, max_feeds=max_feeds,
+            session,
+            source_key=source_key,
+            max_feeds=max_feeds,
         )
         session.commit()
     except SourceIntakeRejected as exc:
         session.rollback()
-        raise HTTPException(status_code=409, detail={"code": exc.code, "message": str(exc)}) from exc
+        raise HTTPException(
+            status_code=409, detail={"code": exc.code, "message": str(exc)}
+        ) from exc
     except Exception:
         session.rollback()
         raise HTTPException(

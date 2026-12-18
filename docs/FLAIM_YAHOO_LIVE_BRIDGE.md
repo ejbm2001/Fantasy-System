@@ -41,8 +41,30 @@ atomic Yahoo snapshot.
 - Available-player lists are best-effort live reads, not a frozen full inventory.
   Injury and acquisition state may change after retrieval.
 
-## Current implementation boundary
+## D.N.A. snapshot persistence API
 
-The pure normalization and validation adapter plus unit tests are implemented in
-`dna/yahoo_live_snapshot_bridge.py`. Persistent storage and an authenticated D.N.A.
-API upload route remain separate follow-up work. No merge or deployment is authorized.
+The normalized bundle can now be stored through the authenticated D.N.A. API:
+
+- `POST /v1/yahoo/leagues/{league_id}/flaim-snapshots` with a JSON body
+  `{"snapshot": <normalized bundle>}`.
+- `GET /v1/yahoo/leagues/{league_id}/flaim-snapshots/latest?season=2026` returns
+  the latest snapshot for the authenticated D.N.A. owner only.
+
+The upload endpoint derives `owner_id` exclusively from the validated bearer JWT;
+it does not accept a caller-supplied owner. It rechecks the exact league/team
+allowlist, source labels, `imported_unverified` state, 2026 season, timezone-aware
+timestamp, all 12 team rosters, cross-team player uniqueness, owned-roster agreement,
+and roster-versus-available-player consistency. It stores the complete JSON snapshot
+with a SHA-256 digest in an append-only table. SQLite and PostgreSQL migrations install
+update/delete rejection triggers. The read endpoint is tenant-scoped and returns
+only the latest snapshot for the requested league and season.
+
+**Important limitation:** the API validates the declared Flaim source labels and
+snapshot structure; it cannot cryptographically prove that an uploaded JSON document
+originated from Flaim. These records remain `imported_unverified` and cannot satisfy
+authenticated Yahoo OAuth, verified roster eligibility, lineup, waiver, or trade
+safety gates. The Flaim reads and D.N.A. upload are separate steps; no automatic
+connector-to-local-server transport is claimed.
+
+No real snapshot has yet been uploaded to a running D.N.A. backend. No merge or
+deployment is authorized.

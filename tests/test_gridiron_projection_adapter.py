@@ -132,7 +132,7 @@ def test_adapter_declares_projection_only_capabilities_and_requires_crosswalk():
     assert adapter.capabilities.supports_projections is True
     assert adapter.capabilities.supports_schedule is False
     assert adapter.capabilities.supports_results is False
-    normalized, unresolved = adapter.fetch_projections(
+    normalized = adapter.fetch_projections(
         season=2026,
         season_type="REG",
         week=16,

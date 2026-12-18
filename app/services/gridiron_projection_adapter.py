@@ -113,8 +113,15 @@ def normalize_gridiron_projections(
 class GridIronProjectionAdapter:
     """Read-only projection adapter; schedule/finality are intentionally unsupported."""
 
-    def __init__(self, client: Any) -> None:
+    def __init__(
+        self,
+        client: Any,
+        *,
+        canonical_player_by_espn_id: Mapping[int, str],
+    ) -> None:
         self._client = client
+        self._canonical_player_by_espn_id = dict(canonical_player_by_espn_id)
+        self.last_unresolved_records: list[dict[str, Any]] = []
 
     @property
     def capabilities(self) -> NFLProviderCapabilities:
@@ -136,10 +143,8 @@ class GridIronProjectionAdapter:
         season_type: str,
         week: int,
         scoring_format: str,
-        retrieved_at: datetime | None = None,
-        canonical_player_by_espn_id: Mapping[int, str] | None = None,
-    ) -> tuple[list[NormalizedNFLProjection], list[dict[str, Any]]]:
-        """Fetch and normalize; caller must provide a trusted ID crosswalk."""
+    ) -> list[NormalizedNFLProjection]:
+        """Fetch and normalize using only the constructor-supplied trusted crosswalk."""
         scoring = {"ppr": "ppr", "half_ppr": "half", "non_ppr": "standard"}.get(scoring_format)
         if scoring is None:
             raise GridIronNormalizationError("unsupported D.N.A. scoring format")
@@ -149,12 +154,18 @@ class GridIronProjectionAdapter:
             scoring=scoring,
             source="gridiron",
         )
-        return normalize_gridiron_projections(
+        normalized, unresolved = normalize_gridiron_projections(
             rows,
             season=season,
             season_type=season_type,
             week=week,
             scoring=scoring,
-            retrieved_at=retrieved_at or datetime.now(UTC),
-            canonical_player_by_espn_id=canonical_player_by_espn_id or {},
+            retrieved_at=datetime.now(UTC),
+            canonical_player_by_espn_id=self._canonical_player_by_espn_id,
         )
+        self.last_unresolved_records = unresolved
+        return normalized
+
+    def fetch_schedule(self, *, season: int, season_type: str, week: int) -> list[Any]:
+        """GridIron's projection-only integration does not claim schedule authority."""
+        raise NotImplementedError("GridIron schedule/finality adapter is not implemented")

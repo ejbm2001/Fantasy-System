@@ -454,9 +454,9 @@ def import_authenticated_yahoo_leagues(
         "imported_count": len(imported),
         "leagues": imported,
         "verification_state": (
-            "verified" if imported and all(
-                item["verification_state"] == "verified" for item in imported
-            ) else "partial"
+            "verified"
+            if imported and all(item["verification_state"] == "verified" for item in imported)
+            else "partial"
         ),
         "note": (
             "Verified profiles require an authenticated league reference, an owned team, "

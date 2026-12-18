@@ -123,8 +123,10 @@ No paid hosting is required for this test. From the repository root:
 
 The upload helper reads the bearer token only from the environment, checks the file's
 league ID against the selected allowlisted route, and sends a single POST request.
-Neither helper logs the token or calls Yahoo. Keep the JSON files and local database
-private; they contain roster and league information.
+The token generator writes the short-lived token to stdout, so capture it directly
+into the environment variable rather than echoing or pasting it. The upload helper
+never logs or prints the token. Neither helper calls Yahoo. Keep the JSON files and
+local database private; they contain roster and league information.
 
 No real snapshot has yet been uploaded to a running D.N.A. backend. No merge or
 deployment is authorized.

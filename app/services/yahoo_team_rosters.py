@@ -101,6 +101,7 @@ def persist_yahoo_team_roster_snapshot(
     provider_user_id: str,
     provider_league_id: str,
     season: int,
+    week: int = 1,
     team: YahooLeagueTeam,
     players: list[YahooRosterPlayer],
     source_record_id: str,
@@ -116,6 +117,8 @@ def persist_yahoo_team_roster_snapshot(
         raise ValueError("tenant, league and provider source identities are required")
     if not 2000 <= season <= 2100:
         raise ValueError("Yahoo roster season is invalid")
+    if isinstance(week, bool) or not isinstance(week, int) or not 1 <= week <= 18:
+        raise ValueError("Yahoo NFL roster week must be an integer from 1 through 18")
     if not team.provider_team_id.isdigit():
         raise ValueError("Yahoo provider team ID must be numeric")
     key_parts = team.provider_team_key.split(".")
@@ -140,6 +143,7 @@ def persist_yahoo_team_roster_snapshot(
         provider_user_id=provider_user_id.strip(),
         provider_league_id=provider_league_id.strip(),
         season=season,
+        week=week,
         provider_team_id=team.provider_team_id,
         provider_team_key=team.provider_team_key,
         source_provider="yahoo",
@@ -159,6 +163,9 @@ def persist_yahoo_team_roster_snapshot(
                 position=player.position,
                 eligible_positions=list(player.eligible_positions),
                 eligibility_state=player.eligibility_state,
+                selected_position=player.selected_position,
+                lineup_slot_state=player.lineup_slot_state,
+                lock_state=player.lock_state,
             )
         )
     session.flush()
@@ -187,6 +194,7 @@ def ingest_yahoo_league_team_rosters(
     provider_user_id: str,
     provider_league_id: str,
     season: int,
+    week: int = 1,
     league_key: str,
     expected_team_count: int,
     authenticated_team_id: str,
@@ -207,6 +215,8 @@ def ingest_yahoo_league_team_rosters(
         raise ValueError("authenticated tenant and Yahoo user identities are required")
     if not 2000 <= season <= 2100:
         raise ValueError("Yahoo roster season is invalid")
+    if isinstance(week, bool) or not isinstance(week, int) or not 1 <= week <= 18:
+        raise ValueError("Yahoo NFL roster week must be an integer from 1 through 18")
     if not league_key.endswith(f".l.{provider_league_id.strip()}"):
         raise ValueError("Yahoo league key does not match the verified league ID")
 
@@ -243,6 +253,7 @@ def ingest_yahoo_league_team_rosters(
                 provider_user_id=provider_user_id,
                 provider_league_id=provider_league_id,
                 season=season,
+                week=week,
                 team=team,
                 players=players,
                 source_record_id=source_record_id,

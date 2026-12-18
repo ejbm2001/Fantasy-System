@@ -127,6 +127,17 @@ def parse_yahoo_league(payload: dict[str, Any], *, retrieved_at: datetime) -> Ya
     if settings_payload is None:
         settings_payload = _find_nested(payload, "settings")
     settings = _flatten_settings(settings_payload or {})
+    raw_num_teams = league.get("num_teams", settings.get("num_teams"))
+    normalized_num_teams = None
+    if raw_num_teams is not None:
+        if isinstance(raw_num_teams, bool):
+            raise ValueError("Yahoo league team count is invalid")
+        try:
+            normalized_num_teams = int(raw_num_teams)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Yahoo league team count is invalid") from exc
+        if not 2 <= normalized_num_teams <= 32:
+            raise ValueError("Yahoo league team count is outside supported bounds")
     league_id = league.get("league_id")
     if league_id is None and league.get("league_key") is not None:
         league_id = str(league["league_key"]).rsplit(".", 1)[-1]
@@ -145,7 +156,7 @@ def parse_yahoo_league(payload: dict[str, Any], *, retrieved_at: datetime) -> Ya
         "roster_positions": roster if roster else None,
         "scoring_type": settings.get("scoring_type"),
         "scoring_categories": scoring if scoring else None,
-        "num_teams": settings.get("num_teams"),
+        "num_teams": normalized_num_teams,
         "playoff_start_week": settings.get("playoff_start_week"),
         "num_playoff_teams": settings.get("num_playoff_teams"),
         "uses_playoff_reseeding": settings.get("uses_playoff_reseeding"),

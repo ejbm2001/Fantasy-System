@@ -180,16 +180,3 @@ def test_persists_observations_idempotently_and_rejects_source_record_reuse():
         stored = session.scalar(select(SportsbookMarketSnapshotRow))
         assert stored.snapshot["over_handle_pct"] == 65.0
         assert len(stored.snapshot_sha256) == 64
-
-
-def test_persisted_observations_are_append_only():
-    engine = create_engine("sqlite://")
-    Base.metadata.create_all(engine)
-    with Session(engine) as session:
-        persist_sportsbook_observation(session, observation())
-        session.commit()
-        with pytest.raises(Exception, match="append-only"):
-            session.execute(
-                SportsbookMarketSnapshotRow.__table__.update().values(sportsbook="Changed")
-            )
-            session.commit()

@@ -243,6 +243,7 @@ def test_projection_replay_is_idempotent_when_retrieved_again_later(session):
         claim=claim(
             category=EvidenceCategory.PROJECTION,
             value=projection_value,
+            provider_record_id="projection:2026REG:14:provider-123",
             retrieved_at=NOW,
         ),
         now=NOW,
@@ -254,6 +255,7 @@ def test_projection_replay_is_idempotent_when_retrieved_again_later(session):
         claim=claim(
             category=EvidenceCategory.PROJECTION,
             value=projection_value,
+            provider_record_id="projection:2026REG:14:provider-123",
             retrieved_at=later_retrieval,
         ),
         now=later_retrieval,

@@ -114,3 +114,9 @@ def test_gridiron_projection_rejects_stale_retrieval_timestamp(session):
     stale = projection(retrieved_at=NOW - timedelta(days=2))
     with pytest.raises(ValueError, match="stale"):
         ingest_gridiron_projections(session, [stale], now=NOW)
+
+
+
+def test_gridiron_projection_rejects_publication_timestamp_after_retrieval():
+    with pytest.raises(ValueError, match="published_at"):
+        projection(retrieved_at=NOW - timedelta(hours=1))

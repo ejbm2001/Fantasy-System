@@ -234,6 +234,32 @@ def _fetch_user_collection(
     raise YahooAPIError("Yahoo request failed after bounded retries") from last_error
 
 
+
+def fetch_yahoo_league_teams(
+    access_token: str,
+    league_key: str,
+    *,
+    timeout_seconds: float = 8.0,
+    max_attempts: int = 3,
+    transport: httpx.BaseTransport | None = None,
+    sleep=time.sleep,
+) -> dict[str, Any]:
+    """Fetch the league's team directory through a fixed Yahoo HTTPS endpoint.
+
+    This is a read-only provider primitive. The caller must still bind the response
+    to an OAuth-authenticated tenant and a previously verified league profile.
+    """
+    safe_key = _validate_league_key(league_key)
+    return _fetch_user_collection(
+        access_token,
+        f"league/{safe_key}/teams",
+        timeout_seconds=timeout_seconds,
+        max_attempts=max_attempts,
+        transport=transport,
+        sleep=sleep,
+    )
+
+
 def fetch_yahoo_user_leagues(
     access_token: str,
     *,

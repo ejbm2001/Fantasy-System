@@ -139,11 +139,17 @@ def evaluate_league_truth(
     elif snapshot.retrieved_at.astimezone(UTC) > now:
         reasons.append("SNAPSHOT_FROM_FUTURE")
 
-    for field_name in ("owner_id", "provider", "sport", "league_id", "season", "team_id"):
+    for field_name in ("owner_id", "provider", "sport", "league_id", "team_id"):
         left = getattr(snapshot.scope, field_name)
         right = getattr(request.scope, field_name)
-        if left != right:
+        if not left or not right:
+            reasons.append(f"SCOPE_IDENTITY_MISSING_{field_name.upper()}")
+        elif left != right:
             reasons.append(f"SCOPE_MISMATCH_{field_name.upper()}")
+    if snapshot.scope.season < 1 or request.scope.season < 1:
+        reasons.append("SCOPE_SEASON_INVALID")
+    elif snapshot.scope.season != request.scope.season:
+        reasons.append("SCOPE_MISMATCH_SEASON")
 
     if snapshot.verification_state != "provider_verified":
         reasons.append("SNAPSHOT_NOT_PROVIDER_VERIFIED")
@@ -201,6 +207,10 @@ def evaluate_league_truth(
         if not request.add_player_id or not request.drop_player_id:
             reasons.append("ADD_DROP_IDS_REQUIRED")
         else:
+            if request.add_player_id not in request.relevant_player_ids:
+                reasons.append("ADD_PLAYER_MISSING_FROM_DECISION_EVIDENCE")
+            if request.drop_player_id not in request.relevant_player_ids:
+                reasons.append("DROP_PLAYER_MISSING_FROM_DECISION_EVIDENCE")
             if request.add_player_id not in snapshot.available_player_ids:
                 reasons.append("ADD_PLAYER_NOT_IN_SAME_LEAGUE_AVAILABLE_POOL")
             state = snapshot.acquisition_states.get(request.add_player_id, "unknown").lower()

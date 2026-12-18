@@ -134,7 +134,7 @@ def parse_yahoo_roster_players(
         lineup_slot_state = (
             "bench" if selected_position == "BN"
             else "injured_reserve" if selected_position == "IR"
-            else "starting_slot" if selected_position is not None
+            else "assigned_non_bench_slot" if selected_position is not None
             else "unknown"
         )
         players.append(

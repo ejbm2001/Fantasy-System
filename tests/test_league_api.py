@@ -137,6 +137,9 @@ def seed_player_decision_evidence(session: Session, player_ids: list[str]) -> No
                         "scoring_format": "ppr",
                         "projected_points": 18.5 if player_index == 0 else 15.0,
                         "standard_deviation": 4.0,
+                        "kickoff_at": (
+                            retrieved_at + timedelta(hours=2 if player_index == 0 else 5)
+                        ).isoformat(),
                     }
                 )
             elif category == "player_usage":
@@ -607,9 +610,10 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
         "roster_snapshot": {"eligible": ["canonical-player-a", "canonical-player-b"]},
         "evidence_snapshot": {"injury": "verified", "usage": "verified"},
         "explanation": explanation_payload("start_sit"),
-        "lock_at": (datetime.now(UTC) + timedelta(hours=2)).isoformat(),
-        "recommended_kickoff_at": (datetime.now(UTC) + timedelta(hours=2, minutes=5)).isoformat(),
-        "alternative_kickoff_at": (datetime.now(UTC) + timedelta(hours=5)).isoformat(),
+        # Deliberately later than source truth: these request timestamps must be ignored.
+        "lock_at": (datetime.now(UTC) + timedelta(hours=24)).isoformat(),
+        "recommended_kickoff_at": (datetime.now(UTC) + timedelta(hours=25)).isoformat(),
+        "alternative_kickoff_at": (datetime.now(UTC) + timedelta(hours=26)).isoformat(),
     }
     headers = {"Authorization": f"Bearer {make_token('alice')}"}
     blocked = client.post("/v1/decisions/start-sit", json=payload, headers=headers)
@@ -680,6 +684,22 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
     assert stored.alternative_projected_points == 15.0
     assert stored.confidence is None
     assert stored.model_version == "dna-start-sit-normal-v1"
+    source_a = json.loads(
+        database_session.query(EvidenceRow)
+        .filter_by(entity_type="player", entity_id="canonical-player-a", category="projection")
+        .one().value
+    )["kickoff_at"]
+    source_b = json.loads(
+        database_session.query(EvidenceRow)
+        .filter_by(entity_type="player", entity_id="canonical-player-b", category="projection")
+        .one().value
+    )["kickoff_at"]
+    authoritative_a = datetime.fromisoformat(source_a)
+    authoritative_b = datetime.fromisoformat(source_b)
+    assert stored.recommended_kickoff_at == authoritative_a
+    assert stored.alternative_kickoff_at == authoritative_b
+    assert stored.lock_at == min(authoritative_a, authoritative_b)
+    assert stored.lock_at < datetime.now(UTC) + timedelta(hours=24)
     assert (
         stored.evidence_snapshot["server_generated_projection_comparison"]["preferred_player_id"]
         == "canonical-player-a"
@@ -732,6 +752,24 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
     incomplete = client.post("/v1/decisions/start-sit", json=incomplete_payload, headers=headers)
     assert incomplete.status_code == 422
     assert "weather" in incomplete.json()["detail"]["missing_categories"]
+    # A later caller-supplied time cannot reopen a decision after source kickoff.
+    for player_id in ("canonical-player-a", "canonical-player-b"):
+        projection_row = (
+            database_session.query(EvidenceRow)
+            .filter_by(entity_type="player", entity_id=player_id, category="projection")
+            .one()
+        )
+        projection_payload = json.loads(projection_row.value)
+        projection_payload["kickoff_at"] = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
+        projection_row.value = json.dumps(projection_payload)
+    database_session.flush()
+    after_kickoff = client.post(
+        "/v1/decisions/start-sit",
+        json={**payload, "decision_key": "league-131831-week14-flex-after-kickoff"},
+        headers=headers,
+    )
+    assert after_kickoff.status_code == 409
+    assert "source-authoritative kickoff" in after_kickoff.json()["detail"]["reason"]
     assert database_session.query(StartSitDecisionRow).count() == 1
 
 

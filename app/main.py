@@ -47,6 +47,7 @@ from app.services.projection_evidence import load_verified_player_projection
 from app.services.weekly_results_refresh import preview_weekly_results_refresh
 from app.services.prediction_ledger import record_prediction
 from app.services.prediction_calibration import prediction_calibration_report
+from app.services.probability_forecasts import probability_calibration_report
 from app.services.recommendation_explanation import build_recommendation_explanation
 from app.services.roster_eligibility import (
     evaluate_lineup_eligibility,
@@ -896,6 +897,28 @@ def read_ranking_accuracy(
         league_id=league_id,
         position=position,
         top_k=top_k,
+    )
+
+
+@app.get("/v1/accuracy/probability-calibration", tags=["accuracy"])
+def read_probability_calibration(
+    event_type: str | None = Query(default=None, min_length=1, max_length=48),
+    league_id: str | None = Query(default=None, min_length=1, max_length=160),
+    season: int | None = Query(default=None, ge=2000, le=2100),
+    week: int | None = Query(default=None, ge=1, le=22),
+    model_version: str | None = Query(default=None, min_length=1, max_length=80),
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Return explicit event-probability diagnostics for this authenticated tenant."""
+    return probability_calibration_report(
+        session,
+        owner_id=user.user_id,
+        event_type=event_type,
+        league_id=league_id,
+        season=season,
+        week=week,
+        model_version=model_version,
     )
 
 

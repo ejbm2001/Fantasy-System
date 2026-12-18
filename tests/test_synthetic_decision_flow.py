@@ -203,3 +203,154 @@ def test_synthetic_flow_blocks_stale_or_unverified_roster_before_decision(sessio
     )["alice-rb-1"]
     assert result["status"] == "block"
     assert "roster eligibility is not verified" in result["reasons"]
+
+
+@pytest.mark.parametrize("lineup_slot", ["QB", "RB", "WR", "TE", "K", "DEF", "W/R/T"])
+@pytest.mark.parametrize(
+    "scoring_format",
+    [ScoringFormat.PPR, ScoringFormat.HALF_PPR, ScoringFormat.NON_PPR, ScoringFormat.CUSTOM],
+)
+def test_synthetic_start_sit_matrix_covers_positions_and_scoring_formats(
+    lineup_slot, scoring_format
+):
+    """Every supported slot/format combination preserves the supplied league context."""
+    kickoff = NOW + timedelta(hours=2)
+    comparison = StartSitComparisonInput(
+        league_id="synthetic-matrix-league",
+        league_configuration_hash="b" * 64,
+        league_truth_verified=True,
+        league_truth_retrieved_at=NOW - timedelta(minutes=2),
+        scoring_format=scoring_format,
+        lineup_slot=lineup_slot,
+        recommended_candidate=PlayerProjection(
+            player_id="synthetic-recommended",
+            projected_points=16.0,
+            standard_deviation=3.5,
+            source="SYNTHETIC fixture only",
+            source_record_id=f"synthetic:{lineup_slot}:{scoring_format}:a",
+            retrieved_at=NOW - timedelta(minutes=1),
+            kickoff_at=kickoff,
+        ),
+        alternative_candidate=PlayerProjection(
+            player_id="synthetic-alternative",
+            projected_points=14.0,
+            standard_deviation=3.0,
+            source="SYNTHETIC fixture only",
+            source_record_id=f"synthetic:{lineup_slot}:{scoring_format}:b",
+            retrieved_at=NOW - timedelta(minutes=1),
+            kickoff_at=kickoff,
+        ),
+        recommended_eligibility_verified=True,
+        alternative_eligibility_verified=True,
+        decision_gate_passed=True,
+        lock_at=kickoff,
+        recommended_kickoff_at=kickoff,
+        alternative_kickoff_at=kickoff,
+    )
+
+    result = compare_start_sit(comparison, now=NOW)
+
+    assert result["scoring_format"] == scoring_format.value
+    assert result["lineup_slot"] == lineup_slot
+    assert result["preferred_player_id"] == "synthetic-recommended"
+    assert result["probability_recommended_candidate_outscores_alternative"] is not None
+    assert result["is_team_win_probability"] is False
+
+
+@pytest.mark.parametrize("scoring_format", ["ppr", "half_ppr", "non_ppr", "custom"])
+def test_synthetic_matchup_matrix_requires_complete_qb_rb_wr_te_k_dst_lineups(
+    scoring_format,
+):
+    """The evaluator scores only explicit joint outcomes for every configured slot."""
+    slots = ("QB", "RB", "WR", "TE", "K", "DEF")
+    user_lineup = {
+        slot: [{
+            "player_id": f"user-{slot.lower()}",
+            "eligible_slots": [slot],
+            "eligibility_verified": True,
+        }]
+        for slot in slots
+    }
+    opponent_lineup = {
+        slot: [{
+            "player_id": f"opponent-{slot.lower()}",
+            "eligible_slots": [slot],
+            "eligibility_verified": True,
+        }]
+        for slot in slots
+    }
+    all_players = [
+        assignment["player_id"]
+        for lineup in (user_lineup, opponent_lineup)
+        for assignments in lineup.values()
+        for assignment in assignments
+    ]
+    user_wins = {player_id: (20.0 if player_id.startswith("user-") else 10.0)
+                 for player_id in all_players}
+    opponent_wins = {player_id: (10.0 if player_id.startswith("user-") else 20.0)
+                     for player_id in all_players}
+    matchup = {
+        "league_id": f"synthetic-{scoring_format}",
+        "league_configuration_hash": "c" * 64,
+        "league_truth_verified": True,
+        "scoring_format": scoring_format,
+        "slot_counts": {slot: 1 for slot in slots},
+        "user_lineup": user_lineup,
+        "opponent_lineup": opponent_lineup,
+        "scenarios": [
+            {"label": "SYNTHETIC-user-win", "probability": 0.55,
+             "player_points": user_wins},
+            {"label": "SYNTHETIC-opponent-win", "probability": 0.45,
+             "player_points": opponent_wins},
+        ],
+        "issued_at": NOW - timedelta(minutes=1),
+        "lock_at": NOW + timedelta(hours=1),
+        "event_cutoff_at": NOW + timedelta(hours=4),
+    }
+
+    result = analyze_matchup_scenarios(matchup, now=NOW)
+
+    assert result["scoring_format"] == scoring_format
+    assert result["user_win_probability"] == pytest.approx(0.55)
+    assert result["opponent_win_probability"] == pytest.approx(0.45)
+    assert result["tie_probability"] == 0
+    assert result["is_calibrated"] is False
+
+
+def test_synthetic_matchup_matrix_blocks_incomplete_joint_outcome_coverage():
+    from app.services.matchup_scenarios import MatchupScenarioInput
+
+    slots = ("QB", "RB")
+    user_lineup = {
+        slot: [{"player_id": f"user-{slot}", "eligible_slots": [slot],
+                "eligibility_verified": True}]
+        for slot in slots
+    }
+    opponent_lineup = {
+        slot: [{"player_id": f"opponent-{slot}", "eligible_slots": [slot],
+                "eligibility_verified": True}]
+        for slot in slots
+    }
+    matchup = {
+        "league_id": "synthetic-incomplete",
+        "league_configuration_hash": "d" * 64,
+        "league_truth_verified": True,
+        "scoring_format": "ppr",
+        "slot_counts": {"QB": 1, "RB": 1},
+        "user_lineup": user_lineup,
+        "opponent_lineup": opponent_lineup,
+        "scenarios": [
+            {"label": "SYNTHETIC-a", "probability": 0.5,
+             "player_points": {"user-QB": 20, "user-RB": 10,
+                               "opponent-QB": 15, "opponent-RB": 10}},
+            {"label": "SYNTHETIC-b", "probability": 0.5,
+             "player_points": {"user-QB": 10, "user-RB": 10,
+                               "opponent-QB": 20}},
+        ],
+        "issued_at": NOW - timedelta(minutes=1),
+        "lock_at": NOW + timedelta(hours=1),
+        "event_cutoff_at": NOW + timedelta(hours=4),
+    }
+
+    with pytest.raises(ValueError, match="exactly every player"):
+        MatchupScenarioInput.model_validate(matchup)

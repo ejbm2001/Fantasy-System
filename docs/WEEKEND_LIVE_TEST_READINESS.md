@@ -51,8 +51,8 @@ If any blocker remains, run only the synthetic/API acceptance track and label it
 
 ### Gate 0 — exact-head CI
 
-- [x] Confirm code-verification SHA `5c41dc5645e00a9bc7e7dbbd9f5f514821449b13` on `integration/phase0-intelligence-reconciliation-2026-12-17`.
-- [x] Confirm completed green GitHub Actions run on that exact SHA: [run 50213215573](https://github.com/ejbm2001/Fantasy-System/actions/runs/50213215573).
+- [x] Confirm code-verification SHA `931a25e823284e9f6d4c521c19feab8806d9103b` on `integration/phase0-intelligence-reconciliation-2026-12-17`.
+- [x] Confirm completed green GitHub Actions run on that exact SHA: [run 50214583338](https://github.com/ejbm2001/Fantasy-System/actions/runs/50214583338).
 - [x] Confirm all four jobs pass: Python 3.11, Python 3.12, dependency audit, PostgreSQL immutability/backup/restore.
 - [x] Confirm Ruff lint/format and migrations are included in the Python jobs.
 - [x] Review reported job steps: each Python version reported 760 passed, 8 skipped, 5 warnings, and 15 subtests passed; migrations, Ruff lint/format, dependency audit, PostgreSQL immutability, and backup/restore checks completed successfully. Skips and warnings are not counted as passes.

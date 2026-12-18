@@ -240,8 +240,8 @@ def evaluate_sportsbook_market_intelligence(
             "blockers": ["at least one current sportsbook line is required"],
         }
     fresh_current = [item for item in current if _is_fresh(item, checked_at)]
-    if not fresh_current:
-        raise ValueError("all current sportsbook observations are stale or future-dated")
+    if len(fresh_current) != len(current):
+        raise ValueError("one or more current sportsbook observations are stale or future-dated")
 
     opening_by_book = {
         item.sportsbook.casefold(): item for item in records if item.phase == "opening"
@@ -281,6 +281,11 @@ def evaluate_sportsbook_market_intelligence(
                     and item.game_total_points is not None else None
                 ),
                 "closing_total_points": closing.game_total_points if closing else None,
+                "closing_total_movement_from_opening": (
+                    closing.game_total_points - opening.game_total_points
+                    if closing and opening and closing.game_total_points is not None
+                    and opening.game_total_points is not None else None
+                ),
                 "opening_home_spread": opening.home_spread if opening else None,
                 "current_home_spread_movement": (
                     item.home_spread - opening.home_spread
@@ -288,6 +293,11 @@ def evaluate_sportsbook_market_intelligence(
                     and item.home_spread is not None else None
                 ),
                 "closing_home_spread": closing.home_spread if closing else None,
+                "closing_home_spread_movement_from_opening": (
+                    closing.home_spread - opening.home_spread
+                    if closing and opening and closing.home_spread is not None
+                    and opening.home_spread is not None else None
+                ),
                 "betting_splits": {
                     "over_handle_pct": item.over_handle_pct,
                     "under_handle_pct": item.under_handle_pct,

@@ -232,14 +232,14 @@ def fetch_approved_feed(
             xml_text, source_key=source.provider_key, publisher_name=source.display_name,
             feed_url=feed_url, captured_at=captured, max_bytes=max_bytes,
         )
-    except FeedParseRejected as exc:
+    except FeedParseRejected:
         _record_feed_fetch_audit(
             session, source_key=source.provider_key, feed_url=feed_url,
             status="failed", started_at=started, http_status=response_status,
             payload=payload, error_code="feed_parse_rejected",
         )
         raise
-    except FeedFetchRejected as exc:
+    except FeedFetchRejected:
         _record_feed_fetch_audit(
             session, source_key=source.provider_key, feed_url=feed_url,
             status="failed", started_at=started, http_status=response_status,

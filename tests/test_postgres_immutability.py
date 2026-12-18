@@ -49,6 +49,7 @@ def test_postgres_migrations_install_working_immutability_triggers():
             "source_claim_relations",
             "source_forecast_evaluations",
             "forecast_adjudication_events",
+            "feed_fetch_audits",
         ],
     )
     now = datetime.now(UTC)
@@ -103,6 +104,7 @@ def test_postgres_migrations_install_working_immutability_triggers():
             "dna_source_claim_relations_immutable",
             "dna_source_forecast_evaluations_immutable",
             "dna_forecast_adjudication_immutable",
+            "dna_feed_fetch_audits_immutable",
         }
 
         connection.execute(text("""

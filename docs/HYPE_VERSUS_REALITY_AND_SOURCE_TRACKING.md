@@ -127,7 +127,7 @@ Use neutral labels such as “below benchmark in this category” or “insuffic
 | Permanent product requirement recorded | Complete |
 | Repository design specification | Committed on feature branch |
 | Pure-Python source scoring primitives | Implemented (not yet connected to API/database) |
-| Unit tests and isolated CI workflow | Added; first run queued, not yet executed |
+| Unit tests and isolated CI workflow | 11 tests passed in GitHub Actions (run 50347522536) |
 | Data-source/licensing audit | Not started |
 | API/database persistence and source collection | Not started |
 | Runtime integration and dashboard | Not started |

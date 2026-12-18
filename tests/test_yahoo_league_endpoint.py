@@ -213,23 +213,27 @@ def test_import_discovers_league_and_owned_team_but_keeps_profile_partial(
     )
     monkeypatch.setattr(
         "app.main.fetch_yahoo_league",
-        lambda *args, **kwargs: league_payload(),
+        lambda access_token, league_key, **kwargs: league_payload(league_key.rsplit(".", 1)[-1]),
     )
 
     response = api_client.post("/v1/yahoo/leagues/import")
 
     assert response.status_code == 200
     body = response.json()
-    assert body["imported_count"] == 1
-    assert body["leagues"][0]["league_id"] == "131831"
-    assert body["leagues"][0]["team_id"] == "8"
-    assert body["leagues"][0]["verification_state"] == "partial"
-    profile = session.scalar(select(LeagueProfileRow))
-    assert profile is not None
-    assert profile.owner_id == "tenant-a"
-    assert profile.provider_user_id == "yahoo-user-1"
-    assert profile.provider_team_id == "8"
-    assert profile.verification_state == "partial"
+    assert body["imported_count"] == 2
+    assert [item["league_id"] for item in body["leagues"]] == ["131831", "1308208"]
+    assert [item["team_id"] for item in body["leagues"]] == ["8", "2"]
+    assert all(item["verification_state"] == "partial" for item in body["leagues"])
+    profiles = {
+        row.provider_league_id: row
+        for row in session.scalars(select(LeagueProfileRow)).all()
+    }
+    assert set(profiles) == {"131831", "1308208"}
+    assert all(row.owner_id == "tenant-a" for row in profiles.values())
+    assert all(row.provider_user_id == "yahoo-user-1" for row in profiles.values())
+    assert profiles["131831"].provider_team_id == "8"
+    assert profiles["1308208"].provider_team_id == "2"
+    assert all(row.verification_state == "partial" for row in profiles.values())
 
 
 def test_import_without_configured_owned_teams_fails_closed(api_client, session, monkeypatch):
@@ -282,7 +286,7 @@ def test_concurrent_duplicate_import_returns_conflict_and_rolls_back(
     )
     monkeypatch.setattr(
         "app.main.fetch_yahoo_user_teams",
-        lambda *args, **kwargs: {"fantasy_content": {"team": []}},
+        lambda *args, **kwargs: configured_team_discovery(),
     )
     monkeypatch.setattr(
         "app.main.fetch_yahoo_league",

@@ -497,8 +497,6 @@ def import_authenticated_yahoo_leagues(
     }
 
 
-
-
 @app.post("/v1/yahoo/leagues/{league_id}/flaim-snapshots", tags=["leagues"])
 def upload_flaim_yahoo_league_snapshot(
     league_id: str,

@@ -165,3 +165,12 @@ plan has been purchased or assumed.
 Implementation status: client and mocked tests added on the research branch;
 CI execution pending; no API key, real HTTP call, provider entitlement, player
 crosswalk, source activation, or production use verified.
+
+
+## Guarded GridIron projection ingestion bridge
+
+The research branch now contains `app/services/gridiron_ingestion.py`, which maps normalized GridIron projections into the existing `ingest_nfl_claim` entrypoint. It does not fetch data, register a source, or enable a source. A caller must explicitly register/enable `gridiron` for the `projection` category. Claims are marked `inferred`, since a vendor model projection is not a verified fact.
+
+The bridge preserves season/season type/week, scoring format, projected points, publication timestamp, retrieval timestamp, kickoff, and model version in the persisted structured evidence value. The ingestion validator checks timestamp awareness and rejects publication times later than retrieval. It also retains the existing canonical-player, source authorization, freshness, and replay checks. Tests cover successful persistence and provenance, disabled source, unauthorized category, unknown player, and stale retrieval time.
+
+This is still a synthetic/test integration checkpoint. No live GridIron key or payload is configured, no provider source is enabled, and no commercial license has been confirmed. The new bridge must pass CI before it is considered verified.

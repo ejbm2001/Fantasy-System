@@ -244,3 +244,59 @@ def test_nfl_sync_hides_provider_errors_and_reports_no_partial_commit(api_client
     assert response.status_code == 502
     assert "private API key diagnostic" not in response.text
     assert "no partial batch was committed" in response.text
+
+
+
+def test_feed_allowlist_management_requires_operator_key(api_client, session, monkeypatch):
+    monkeypatch.setattr("app.main.settings.dna_operations_key", "correct-secret")
+    from app.db.repositories import register_source
+    register_source(session, provider_key="news-outlet", display_name="News Outlet",
+        source_type="publisher", supported_categories=["roster"], enabled=False)
+    session.commit()
+    denied = api_client.put("/v1/operations/sources/news-outlet/feeds",
+        json={"feed_urls": ["https://example.com/rss.xml"]})
+    assert denied.status_code == 403
+    accepted = api_client.put("/v1/operations/sources/news-outlet/feeds",
+        headers={"X-DNA-Operations-Key": "correct-secret"},
+        json={"feed_urls": ["https://example.com/rss.xml"]})
+    assert accepted.status_code == 200
+    assert accepted.json()["enabled"] is False
+    assert accepted.json()["feed_urls"] == ["https://example.com/rss.xml"]
+
+
+def test_feed_allowlist_rejects_unsafe_urls_and_keeps_source_disabled(api_client, session, monkeypatch):
+    monkeypatch.setattr("app.main.settings.dna_operations_key", "correct-secret")
+    from app.db.repositories import register_source
+    register_source(session, provider_key="news-outlet", display_name="News Outlet",
+        source_type="publisher", supported_categories=["roster"], enabled=False)
+    session.commit()
+    response = api_client.put("/v1/operations/sources/news-outlet/feeds",
+        headers={"X-DNA-Operations-Key": "correct-secret"},
+        json={"feed_urls": ["http://127.0.0.1/private"]})
+    assert response.status_code == 422
+    assert session.scalar(select(SourceRegistryRow).where(
+        SourceRegistryRow.provider_key == "news-outlet"
+    )).feed_urls == []
+
+
+def test_feed_poll_endpoint_returns_candidates_for_review_not_claims(api_client, session, monkeypatch):
+    monkeypatch.setattr("app.main.settings.dna_operations_key", "correct-secret")
+    from app.db.repositories import register_source
+    register_source(session, provider_key="news-outlet", display_name="News Outlet",
+        source_type="publisher", supported_categories=["roster"], enabled=True)
+    source = session.scalar(select(SourceRegistryRow).where(
+        SourceRegistryRow.provider_key == "news-outlet"
+    ))
+    source.feed_urls = ["https://example.com/rss.xml"]
+    session.commit()
+    monkeypatch.setattr("app.main.poll_registered_source_feeds", lambda *a, **k: {
+        "source_key": "news-outlet", "status": "completed", "feeds_checked": 1,
+        "feeds_succeeded": 1, "feeds_failed": 0, "duplicate_items_removed": 0,
+        "review_candidates": [{"title": "Depth chart update", "review_required": True}],
+        "feeds": [], "claim_persistence": "not_performed_requires_human_classification",
+    })
+    response = api_client.post("/v1/operations/sources/news-outlet/poll",
+        headers={"X-DNA-Operations-Key": "correct-secret"})
+    assert response.status_code == 200
+    assert response.json()["review_candidates"][0]["review_required"] is True
+    assert response.json()["claim_persistence"] == "not_performed_requires_human_classification"

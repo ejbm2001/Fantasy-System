@@ -461,3 +461,106 @@ def ingest_feed_item_as_claim(
         relate_source_claims(session, claim_id=claim.id,
             related_claim_id=republished_from_claim_id, relation_type="republishes")
     return claim
+
+
+
+def configure_registered_source_feeds(
+    session: Session, *, source_key: str, feed_urls: list[str],
+) -> SourceRegistryRow:
+    """Replace a publisher's explicit feed allowlist; operator authorization belongs at the API."""
+    source_key = source_key.strip().lower()
+    source = session.scalar(select(SourceRegistryRow).where(
+        SourceRegistryRow.provider_key == source_key
+    ))
+    if source is None:
+        raise SourceIntakeRejected("unknown_source", "The source is not registered.")
+    if source.source_type.strip().lower() not in {"publisher", "news_agency"}:
+        raise SourceIntakeRejected("unsupported_source_type", "Only publisher sources can register RSS/Atom feeds.")
+    if len(feed_urls) > 10:
+        raise SourceIntakeRejected("too_many_feeds", "A source may register at most 10 feed URLs.")
+    normalized: list[str] = []
+    for value in feed_urls:
+        if not isinstance(value, str) or not value.strip():
+            raise SourceIntakeRejected("invalid_feed_url", "Feed URLs must be non-empty strings.")
+        candidate = value.strip()
+        parsed = urlsplit(candidate)
+        if (
+            parsed.scheme != "https" or not parsed.hostname
+            or parsed.username or parsed.password or parsed.fragment or parsed.query
+        ):
+            raise SourceIntakeRejected(
+                "invalid_feed_url",
+                "Feed URLs must be HTTPS URLs without credentials, query strings, or fragments.",
+            )
+        if len(candidate) > 1000:
+            raise SourceIntakeRejected("invalid_feed_url", "Feed URL exceeds the maximum length.")
+        if candidate in normalized:
+            raise SourceIntakeRejected("duplicate_feed_url", "Feed URL list contains duplicates.")
+        normalized.append(candidate)
+    source.feed_urls = normalized
+    session.flush()
+    return source
+
+
+def poll_registered_source_feeds(
+    session: Session, *, source_key: str, max_feeds: int = 3,
+    client: httpx.Client | None = None, resolver=socket.getaddrinfo,
+) -> dict:
+    """Poll a bounded set of approved feeds and return review candidates, never auto-create claims."""
+    source_key = source_key.strip().lower()
+    source = session.scalar(select(SourceRegistryRow).where(
+        SourceRegistryRow.provider_key == source_key
+    ))
+    if source is None:
+        raise SourceIntakeRejected("unknown_source", "The source is not registered.")
+    if not source.enabled:
+        raise SourceIntakeRejected("source_not_approved", "The source is not approved for intake.")
+    if not 1 <= max_feeds <= 5:
+        raise SourceIntakeRejected("invalid_poll_limit", "max_feeds must be between 1 and 5.")
+    feed_urls = list(source.feed_urls or [])[:max_feeds]
+    if not feed_urls:
+        raise SourceIntakeRejected("no_feeds_configured", "No approved feed URLs are configured.")
+    feed_results: list[dict] = []
+    all_items: list[FeedItem] = []
+    for feed_url in feed_urls:
+        try:
+            batch = fetch_approved_feed(
+                session, source_key=source_key, feed_url=feed_url,
+                client=client, resolver=resolver,
+            )
+            all_items.extend(batch.items)
+            feed_results.append({
+                "feed_url": feed_url, "status": "succeeded",
+                "item_count": len(batch.items), "skipped_count": len(batch.skipped),
+                "skipped_reasons": list(batch.skipped),
+            })
+        except FeedFetchRejected:
+            feed_results.append({
+                "feed_url": feed_url, "status": "failed",
+                "error": "Feed retrieval or parsing failed; inspect the retrieval audit.",
+            })
+    deduped = deduplicate_feed_items(all_items)
+    return {
+        "source_key": source_key,
+        "status": "completed_with_errors" if any(x["status"] == "failed" for x in feed_results) else "completed",
+        "feeds_checked": len(feed_results),
+        "feeds_succeeded": sum(x["status"] == "succeeded" for x in feed_results),
+        "feeds_failed": sum(x["status"] == "failed" for x in feed_results),
+        "duplicate_items_removed": len(deduped.duplicates),
+        "review_candidates": [
+            {
+                "source_key": item.source_key, "publisher_name": item.publisher_name,
+                "feed_url": item.feed_url, "item_id": item.item_id,
+                "title": item.title, "article_url": item.article_url,
+                "author_name": item.author_name, "summary": item.summary,
+                "published_at": item.published_at.isoformat(),
+                "captured_at": item.captured_at.isoformat(),
+                "correction_marker": item.correction_marker,
+                "fingerprint": item.fingerprint,
+                "review_required": True,
+            }
+            for item in deduped.items
+        ],
+        "feeds": feed_results,
+        "claim_persistence": "not_performed_requires_human_classification",
+    }

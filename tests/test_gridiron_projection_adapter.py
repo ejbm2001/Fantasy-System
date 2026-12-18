@@ -175,3 +175,27 @@ def test_distinct_published_revisions_receive_distinct_stable_provider_record_id
 
     assert first[0].provider_record_id != revised[0].provider_record_id
     assert first[0].provider_record_id == repeated[0].provider_record_id
+
+
+
+def test_same_publication_has_distinct_record_ids_for_different_scoring_formats():
+    ppr, _ = normalize_gridiron_projections(
+        [projection_row()],
+        season=2026,
+        season_type="REG",
+        week=16,
+        scoring="ppr",
+        retrieved_at=NOW,
+        canonical_player_by_espn_id={123: "nfl:player:123"},
+    )
+    half_ppr, _ = normalize_gridiron_projections(
+        [projection_row()],
+        season=2026,
+        season_type="REG",
+        week=16,
+        scoring="half",
+        retrieved_at=NOW,
+        canonical_player_by_espn_id={123: "nfl:player:123"},
+    )
+
+    assert ppr[0].provider_record_id != half_ppr[0].provider_record_id

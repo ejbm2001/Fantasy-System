@@ -534,7 +534,7 @@ def poll_registered_source_feeds(
                 "item_count": len(batch.items), "skipped_count": len(batch.skipped),
                 "skipped_reasons": list(batch.skipped),
             })
-        except FeedFetchRejected:
+        except (FeedFetchRejected, FeedParseRejected):
             feed_results.append({
                 "feed_url": feed_url, "status": "failed",
                 "error": "Feed retrieval or parsing failed; inspect the retrieval audit.",

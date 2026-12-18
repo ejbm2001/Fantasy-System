@@ -15,6 +15,7 @@ from app.services.source_intake import (
     ingest_feed_item_as_claim,
     ingest_registered_claim,
     fetch_approved_feed,
+    poll_registered_source_feeds,
     FeedFetchRejected,
     parse_feed_xml,
 )
@@ -326,3 +327,40 @@ def test_feed_parser_rejects_future_publication_time():
     )
     assert batch.items == ()
     assert batch.skipped == ("entry_0:publication_time_after_capture",)
+
+
+def test_poll_registered_source_feeds_returns_review_candidates_without_claiming(session, monkeypatch):
+    approve_source(session)
+    source = session.scalar(select(SourceRegistryRow).where(
+        SourceRegistryRow.provider_key == "approved-outlet"
+    ))
+    source.feed_urls = ["https://example.com/rss.xml"]
+    item = parse_one()
+    monkeypatch.setattr(
+        "app.services.source_intake.fetch_approved_feed",
+        lambda *args, **kwargs: type("Batch", (), {"items": (item, item), "skipped": ()})(),
+    )
+    result = poll_registered_source_feeds(session, source_key="approved-outlet")
+    assert result["feeds_checked"] == 1
+    assert result["duplicate_items_removed"] == 1
+    assert len(result["review_candidates"]) == 1
+    assert result["review_candidates"][0]["review_required"] is True
+    assert result["claim_persistence"] == "not_performed_requires_human_classification"
+    assert session.scalar(select(SourceClaimRow)) is None
+
+
+def test_poll_registered_source_feeds_reports_partial_failure(session, monkeypatch):
+    approve_source(session)
+    source = session.scalar(select(SourceRegistryRow).where(
+        SourceRegistryRow.provider_key == "approved-outlet"
+    ))
+    source.feed_urls = ["https://example.com/one.xml", "https://example.com/two.xml"]
+    calls = iter([FeedFetchRejected("unavailable"), FeedParseRejected("invalid xml")])
+    monkeypatch.setattr(
+        "app.services.source_intake.fetch_approved_feed",
+        lambda *args, **kwargs: (_ for _ in ()).throw(next(calls)),
+    )
+    result = poll_registered_source_feeds(session, source_key="approved-outlet")
+    assert result["status"] == "completed_with_errors"
+    assert result["feeds_failed"] == 2
+    assert result["review_candidates"] == []

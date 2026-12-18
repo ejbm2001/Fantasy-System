@@ -22,7 +22,7 @@ _ALLOWED_TRANSITIONS = {
     None: {"pending", "provisional", "resolved"},
     "pending": {"provisional", "resolved", "disputed"},
     "provisional": {"resolved", "disputed"},
-    "resolved": {"disputed", "overturned"},
+    "resolved": {"disputed"},
     "disputed": {"resolved", "overturned"},
     "overturned": {"resolved"},
 }

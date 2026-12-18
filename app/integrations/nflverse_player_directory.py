@@ -4,6 +4,7 @@ The nflverse player directory supplies GSIS canonical identities. DynastyProcess
 ffverse ID bridge supplies fantasy-platform and SportRadar identifiers keyed by
 GSIS. Names are metadata and are never used to join identities.
 """
+
 from __future__ import annotations
 
 import csv

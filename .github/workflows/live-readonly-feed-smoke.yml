@@ -21,7 +21,9 @@ permissions:
 
 concurrency:
   group: dna-live-readonly-feed-${{ github.ref }}
-  cancel-in-progress: true
+  # Catalog downloads can take several minutes; don't cancel a valid import
+  # merely because another commit is pushed to the same development branch.
+  cancel-in-progress: false
 
 jobs:
   live-readonly-feed:

@@ -56,6 +56,19 @@ def test_second_league_uses_its_own_fixed_team_identity():
     assert result["league_key"] == "470.l.1308208"
 
 
+
+def test_accepts_actual_flaim_yahoo_team_key_and_selected_position_shape():
+    values = bundle()
+    own = values["own_roster"]["data"]
+    own["teamKey"] = own.pop("teamId")
+    own.pop("leagueId")
+    for p in own["players"]:
+        p["selectedPosition"] = p.pop("slot")
+    result = build_flaim_yahoo_live_snapshot(**values)
+    assert result["team_id"] == "8"
+    assert result["owned_roster"][0]["lineup_slot"] == "BN"
+
+
 def test_rejects_cross_league_snapshot():
     values = bundle()
     values["all_teams"]["data"]["leagueId"] = "470.l.1308208"

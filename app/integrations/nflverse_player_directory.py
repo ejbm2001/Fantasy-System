@@ -72,8 +72,7 @@ def parse_nflverse_player_directory(
         missing = _REQUIRED_PLAYER_COLUMNS - set(reader.fieldnames or [])
         if missing:
             raise PlayerDirectoryError(
-                "nflverse player directory missing required columns: "
-                + ", ".join(sorted(missing))
+                "nflverse player directory missing required columns: " + ", ".join(sorted(missing))
             )
         records: list[dict[str, str]] = []
         seen: set[str] = set()
@@ -88,13 +87,15 @@ def parse_nflverse_player_directory(
             if gsis_id in seen:
                 raise PlayerDirectoryError("nflverse directory contains duplicate GSIS IDs")
             seen.add(gsis_id)
-            records.append({
-                "gsis_id": gsis_id,
-                "full_name": name,
-                "position": position,
-                "team": (raw.get("latest_team") or raw.get("team") or "").strip().upper(),
-                "status": (raw.get("status") or "unknown").strip().lower(),
-            })
+            records.append(
+                {
+                    "gsis_id": gsis_id,
+                    "full_name": name,
+                    "position": position,
+                    "team": (raw.get("latest_team") or raw.get("team") or "").strip().upper(),
+                    "status": (raw.get("status") or "unknown").strip().lower(),
+                }
+            )
         return records
     except (csv.Error, UnicodeError) as exc:
         raise PlayerDirectoryError("nflverse player directory CSV is malformed") from exc
@@ -191,7 +192,9 @@ def import_nflverse_player_directory(
             )
             if existing is None:
                 register_player_crosswalk(
-                    session, provider="nflverse", provider_player_id=gsis_id,
+                    session,
+                    provider="nflverse",
+                    provider_player_id=gsis_id,
                     canonical_player_id=canonical_id,
                 )
                 counts["crosswalks_created"] += 1
@@ -230,12 +233,12 @@ def import_ffverse_player_id_bridge(
                 )
                 if existing is not None:
                     if existing.canonical_player_id != canonical_id:
-                        raise ValueError(
-                            f"{provider} ID maps to conflicting GSIS identities"
-                        )
+                        raise ValueError(f"{provider} ID maps to conflicting GSIS identities")
                     continue
                 register_player_crosswalk(
-                    session, provider=provider, provider_player_id=provider_id,
+                    session,
+                    provider=provider,
+                    provider_player_id=provider_id,
                     canonical_player_id=canonical_id,
                 )
                 counts["crosswalks_created"] += 1

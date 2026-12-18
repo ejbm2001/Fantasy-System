@@ -99,12 +99,12 @@ def test_detects_reverse_line_movement_against_public_over_and_home_favorite():
     opening = observation(
         "opening",
         game_total_points=51.5,
-        home_spread=-2.5,
+        home_spread=-4.5,
     )
     current = observation(
         "current",
         game_total_points=48.5,
-        home_spread=-4.5,
+        home_spread=-2.5,
         over_ticket_pct=70.0,
         under_ticket_pct=30.0,
         home_spread_ticket_pct=70.0,

@@ -101,7 +101,7 @@ Sources:
    - Never infer finality from a populated weekly CSV or completed clock alone.
 
 ## Adapter contract implementation
-A first provider-neutral contract now exists on the research branch in `app/services/nfl_provider_contract.py`, with contract tests in `tests/test_nfl_provider_contract.py`. It defines declared coverage capabilities, normalized player projections, normalized game records, and a structural read-only adapter protocol. It rejects mismatched season/week record scope, unsupported scoring/season types, naive timestamps, publication timestamps later than retrieval, and a `final` game without scores plus explicit finality verification. This is contract code only: no vendor adapter is implemented against it yet, and tests have not been executed at the time of this update.
+A first provider-neutral contract exists on the research branch in `app/services/nfl_provider_contract.py`, with contract tests in `tests/test_nfl_provider_contract.py`. It defines declared coverage capabilities, normalized player projections, normalized game records, and a structural read-only adapter protocol. It rejects mismatched season/week record scope, unsupported scoring/season types, naive timestamps, publication timestamps later than retrieval, and a `final` game without scores plus explicit finality verification. CI verified this contract as part of the full suite on commit `8564348d55ed27f0a1d14bc7a1b46d9c0ed14781`: Python 3.11 and 3.12 each reported 706 passed, 8 skipped, 4 subtests passed; Ruff lint/format checks passed; dependency audit and PostgreSQL immutability/backup-restore job passed. This is contract code only: no vendor adapter is implemented against it yet.
 
 ## Recommended architecture
 Keep the provider-neutral adapter contract separate from vendor adapters; do not couple decision logic to one vendor. Normalize canonical player, team, game, injury, transaction, projection, odds and result records while preserving raw-source provenance and timestamps.
@@ -116,7 +116,7 @@ Do not blend provider projections as independent evidence without measuring sour
 ## Immediate next actions
 - [ ] Keep synthetic/API acceptance moving.
 - [ ] Inspect existing NFL ingestion and source-registry contracts before implementing an adapter.
-- [x] Define initial provider-neutral projection/game contract and contract tests (execution still pending).
+- [x] Define initial provider-neutral projection/game contract and contract tests (CI-verified on commit `8564348d55ed27f0a1d14bc7a1b46d9c0ed14781`).
 - [ ] Obtain free/test credentials only after user accepts provider terms.
 - [ ] Run read-only sample requests and record payloads, latency, coverage and timestamps.
 - [ ] Compare candidates on the same player/game/week sample.

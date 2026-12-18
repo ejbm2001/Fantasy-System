@@ -694,12 +694,16 @@ def test_start_sit_capture_uses_authenticated_tenant_and_requires_pre_kickoff_co
         .filter_by(entity_type="player", entity_id="canonical-player-b", category="projection")
         .one().value
     )["kickoff_at"]
-    authoritative_a = datetime.fromisoformat(source_a)
-    authoritative_b = datetime.fromisoformat(source_b)
-    assert stored.recommended_kickoff_at == authoritative_a
-    assert stored.alternative_kickoff_at == authoritative_b
-    assert stored.lock_at == min(authoritative_a, authoritative_b)
-    assert stored.lock_at < datetime.now(UTC) + timedelta(hours=24)
+    authoritative_a = datetime.fromisoformat(source_a).astimezone(UTC)
+    authoritative_b = datetime.fromisoformat(source_b).astimezone(UTC)
+
+    def as_utc(value):
+        return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+    assert as_utc(stored.recommended_kickoff_at) == authoritative_a
+    assert as_utc(stored.alternative_kickoff_at) == authoritative_b
+    assert as_utc(stored.lock_at) == min(authoritative_a, authoritative_b)
+    assert as_utc(stored.lock_at) < datetime.now(UTC) + timedelta(hours=24)
     assert (
         stored.evidence_snapshot["server_generated_projection_comparison"]["preferred_player_id"]
         == "canonical-player-a"

@@ -13,8 +13,10 @@ Prepare the current D.N.A. integration branch for a controlled test window this 
 - Working branch: integration/phase0-intelligence-reconciliation-2026-12-17
 - Keep PR #9 draft and unmerged.
 - Do not deploy or write lineup/transaction changes.
-- Latest completed exact-head code verification: commit `900f114b54fb6665c810f4c5bf870d95fab53686`; GitHub Actions run [50200859882](https://github.com/ejbm2001/Fantasy-System/actions/runs/50200859882) completed successfully with all four jobs passing. Python 3.11 and 3.12 each reported 695 passed, 8 skipped, 5 warnings, and 4 subtests passed. Ruff lint passed and the checked files were already formatted. PostgreSQL immutability tests reported 8 passed; backup/restore compared Alembic version, six proof-table row counts and six immutability triggers. Dependency audit completed successfully. This is automated CI evidence, not a manual API smoke test or live-provider test.
-- Prediction timestamps are now required to come from verified projection evidence. Caller-supplied lock_at and kickoff_at fields are rejected. A source record without an aware kickoff_at cannot be captured as a pre-kickoff prediction.
+- Latest completed exact-head code verification: commit `c17452ede10021389518da6b739b7c1c68fda8ea`; GitHub Actions run [50201878219](https://github.com/ejbm2001/Fantasy-System/actions/runs/50201878219) completed successfully with all four jobs passing. Python 3.11 and 3.12 each reported 698 passed, 8 skipped, 5 warnings, and 4 subtests passed. Ruff lint/format passed. PostgreSQL immutability and backup/restore passed; dependency audit passed. This is automated CI evidence, not a manual API smoke test or live-provider test.
+- Prediction timestamps are required to come from verified projection evidence. Caller-supplied lock_at and kickoff_at fields are rejected. A source record without an aware kickoff_at cannot be captured as a pre-kickoff prediction.
+- Start/sit requires authoritative source kickoff timestamps for both candidates, ignores caller-supplied lock/kickoff times, and derives the conservative paired decision lock from the earlier kickoff. Missing kickoff evidence blocks capture.
+- Projection ingestion rejects timezone-naive kickoff values and rejects conflicting provider kickoff times rather than silently choosing one provider's timestamp.
 - Prediction history and detail endpoints derive ownership from the authenticated token. Prediction outcome service requires the owning tenant ID.
 - Yahoo disconnect is tenant-scoped. OAuth outage and revoked-refresh-grant tests check that failed refresh does not overwrite stored credentials.
 
@@ -43,11 +45,12 @@ If any blocker remains, run only the synthetic/API acceptance track and label it
 
 ### Gate 0 — exact-head CI
 
-- [x] Confirm code-verification SHA `900f114b54fb6665c810f4c5bf870d95fab53686` on `integration/phase0-intelligence-reconciliation-2026-12-17`.
-- [x] Confirm completed green GitHub Actions run on that exact SHA: [run 50200859882](https://github.com/ejbm2001/Fantasy-System/actions/runs/50200859882).
+- [x] Confirm code-verification SHA `c17452ede10021389518da6b739b7c1c68fda8ea` on `integration/phase0-intelligence-reconciliation-2026-12-17`.
+- [x] Confirm completed green GitHub Actions run on that exact SHA: [run 50201878219](https://github.com/ejbm2001/Fantasy-System/actions/runs/50201878219).
 - [x] Confirm all four jobs pass: Python 3.11, Python 3.12, dependency audit, PostgreSQL immutability/backup/restore.
 - [x] Confirm Ruff lint/format and migrations are included in the Python jobs.
-- [x] Review reported job steps: each Python version reported 695 passed, 8 skipped, 5 warnings, and 4 subtests passed; migrations, Ruff lint/format, dependency audit, 8 PostgreSQL immutability tests, and backup/restore checks completed successfully. Skips and warnings are not counted as passes.
+- [x] Review reported job steps: each Python version reported 698 passed, 8 skipped, 5 warnings, and 4 subtests passed; migrations, Ruff lint/format, dependency audit, PostgreSQL immutability, and backup/restore checks completed successfully. Skips and warnings are not counted as passes.
+- [x] Verify missing source kickoff, timezone-naive kickoff, caller-supplied future timestamps, post-kickoff capture, and conflicting provider kickoff timestamps are covered by regression tests.
 
 ### Gate 1 — isolated local/API smoke test
 

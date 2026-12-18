@@ -1,8 +1,8 @@
 import pytest
 
-AS_OF = "2026-12-18T11:00:00Z"
-
 from dna.yahoo_live_snapshot_bridge import build_flaim_yahoo_live_snapshot
+
+AS_OF = "2026-12-18T11:00:00Z"
 
 
 def player(pid, name="Player", pos="RB"):

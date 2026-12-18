@@ -76,6 +76,60 @@ class CalibrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_calibration_report((binary("f1", 0.7),), (row,), as_of=AS_OF)
 
+    def test_non_finite_binary_probability_is_rejected(self):
+        for probability in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(probability=probability):
+                with self.assertRaises(ValueError):
+                    build_calibration_report((binary("f1", probability),), (), as_of=AS_OF)
+
+    def test_non_finite_numeric_forecast_and_actual_are_rejected(self):
+        for value in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(value=value):
+                forecast = ForecastRecord(
+                    "f1", "2026-12-17T12:00:00Z", "p1", "Player",
+                    "player_projection", "numeric", "Fantasy points",
+                    predicted_value=value, unit="points",
+                )
+                with self.assertRaises(ValueError):
+                    build_calibration_report((forecast,), (), as_of=AS_OF)
+
+        forecast = ForecastRecord(
+            "f1", "2026-12-17T12:00:00Z", "p1", "Player",
+            "player_projection", "numeric", "Fantasy points",
+            predicted_value=18.0, unit="points",
+        )
+        for value in (float("nan"), float("inf"), float("-inf")):
+            row = OutcomeObservation(
+                "o1", "f1", "2026-12-17T19:00:00Z", "verified",
+                "official_box_score", actual_value=value, unit="points",
+            )
+            with self.subTest(actual=value), self.assertRaises(ValueError):
+                build_calibration_report((forecast,), (row,), as_of=AS_OF)
+
+    def test_outcome_cannot_precede_forecast_issue_time(self):
+        row = outcome("o1", "f1", True, observed_at="2026-12-17T11:59:59Z")
+        with self.assertRaisesRegex(ValueError, "before its forecast"):
+            build_calibration_report((binary("f1", 0.7),), (row,), as_of=AS_OF)
+
+    def test_numeric_forecast_requires_matching_outcome_unit(self):
+        forecast = ForecastRecord(
+            "f1", "2026-12-17T12:00:00Z", "p1", "Player",
+            "player_projection", "numeric", "Fantasy points",
+            predicted_value=18.0, unit="points",
+        )
+        for unit in (None, "touchdowns"):
+            row = OutcomeObservation(
+                "o1", "f1", "2026-12-17T19:00:00Z", "verified",
+                "official_box_score", actual_value=14.0, unit=unit,
+            )
+            with self.subTest(unit=unit), self.assertRaisesRegex(ValueError, "units"):
+                build_calibration_report((forecast,), (row,), as_of=AS_OF)
+
+    def test_binary_outcome_requires_a_boolean(self):
+        row = outcome("o1", "f1", 1)
+        with self.assertRaisesRegex(ValueError, "boolean"):
+            build_calibration_report((binary("f1", 0.7),), (row,), as_of=AS_OF)
+
     def test_main_decision_report_embeds_calibration_metrics(self):
         from dna.intelligence import Recommendation, build_decision_report
         report = build_decision_report(Recommendation(

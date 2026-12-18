@@ -131,7 +131,10 @@ def test_ffverse_bridge_imports_yahoo_and_sportsradar_ids_by_exact_gsis(session)
         }],
     )
     assert counts == {
-        "crosswalks_created": 3, "unmatched_gsis_rows": 0, "provider_ids_seen": 3
+        "crosswalks_created": 3,
+        "unmatched_gsis_rows": 0,
+        "provider_ids_seen": 3,
+        "ambiguous_provider_ids_skipped": 0,
     }
     assert resolve_canonical_player_id(
         session, provider="yahoo", provider_player_id="yahoo-1"

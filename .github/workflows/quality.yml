@@ -39,6 +39,22 @@ jobs:
         run: |
           alembic upgrade head
           alembic current
+      - name: Start API and verify health and OpenAPI
+        env:
+          APP_ENV: ci
+          DATABASE_URL: sqlite:///./dna_api_smoke.db
+          JWT_SECRET: ci-only-smoke-secret-not-used-for-real-authentication
+        run: |
+          set -euo pipefail
+          uvicorn app.main:app --host 127.0.0.1 --port 8765 > /tmp/dna-uvicorn.log 2>&1 &
+          server_pid=$!
+          cleanup() {
+            kill "$server_pid" 2>/dev/null || true
+            wait "$server_pid" 2>/dev/null || true
+            rm -f dna_api_smoke.db
+          }
+          trap cleanup EXIT
+          python scripts/ci_api_smoke.py
       - name: Run lint checks
         run: ruff check .
       - name: Verify formatting

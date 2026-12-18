@@ -26,7 +26,9 @@ Repository: https://github.com/ejbm2001/Fantasy-System
 
 Branch: `integration/phase0-intelligence-reconciliation-2026-12-17`
 
-Latest helper commit: `e9828d2b06298e5ace5124ecd22f15ba68a7f97a`\n\nLive-feed workflow commit: `27426de048f489a12a927571758a742c7d77ba90`.
+Latest helper commit: `e9828d2b06298e5ace5124ecd22f15ba68a7f97a`.
+
+Live-feed workflow introduced in `27426de048f489a12a927571758a742c7d77ba90`; secret masking and current-season check added in `a0faa8781ced4a23604c65cad2590d75f9cdf4bd`.
 
 - [Push workflow 50287766584](https://github.com/ejbm2001/Fantasy-System/actions/runs/50287766584): all four jobs passed.
 - [Pull-request workflow 50287773620](https://github.com/ejbm2001/Fantasy-System/actions/runs/50287773620): all four jobs passed.
@@ -36,7 +38,9 @@ Latest helper commit: `e9828d2b06298e5ace5124ecd22f15ba68a7f97a`\n\nLive-feed wo
 - PostgreSQL immutability suite: 8 passed; migration and backup/restore verification passed.
 - Dependency audit, Ruff lint, Ruff formatting, and SQLite migration checks passed.
 
-These are CI results on disposable test infrastructure. They are not a live external-feed test.\n\n**First live-feed run passed:** [workflow run 50288331074](https://github.com/ejbm2001/Fantasy-System/actions/runs/50288331074) completed successfully on 2026-12-18. The ephemeral API fetched and parsed the 2025 regular-season Week 18 nflverse release and returned **1,066 rows**. The disposable database had no canonical player crosswalks, so all 1,066 rows were correctly reported as unmapped; no identity was guessed. The response explicitly reported `scoring_performed=false` and `writes_performed=0`. This proves real external feed retrieval and CSV parsing through the authenticated API, not usable player mapping or result finality.
+These are CI results on disposable test infrastructure. They are not a live external-feed test.
+
+**First live-feed run passed:** [workflow run 50288331074](https://github.com/ejbm2001/Fantasy-System/actions/runs/50288331074) completed successfully on 2026-12-18. The ephemeral API fetched and parsed the 2025 regular-season Week 18 nflverse release and returned **1,066 rows**. The disposable database had no canonical player crosswalks, so all 1,066 rows were correctly reported as unmapped; no identity was guessed. The response explicitly reported `scoring_performed=false` and `writes_performed=0`. This proves real external feed retrieval and CSV parsing through the authenticated API, not usable player mapping or result finality.
 
 **Follow-up live-feed run also passed:** [workflow run 50288474674](https://github.com/ejbm2001/Fantasy-System/actions/runs/50288474674) completed successfully after masking the ephemeral CI signing secret. It retrieved **71 rows** for 2026 regular-season Week 15. Both the historical and current-season checks reported zero scoring and zero writes. All rows were unmapped because the isolated CI database intentionally contains no canonical player crosswalks; this is expected for a transport/schema smoke test and remains a separate readiness gate for usable player evidence. The CI secret is now masked in logs. The ordinary Python quality workflow and live-feed workflow are separate gates.
 
@@ -85,9 +89,9 @@ A pass means the staging API successfully fetched and parsed the public feed and
 ## Completion record
 
 - [x] CI acceptance baseline green on push and PR workflows for commit `bdc67703e6be37313b3375f2b8012baa257961a4`.
-- [x] Guarded staging-only read-only live-feed smoke script committed.
-- [ ] Script executed against a real staging deployment.
-- [ ] Real external nflverse response captured and reviewed.
+- [x] Guarded staging-only read-only live-feed smoke script and ephemeral CI live-feed workflow committed.
+- [x] Real external nflverse response captured and reviewed through the authenticated ephemeral API: 2025 REG Week 18 returned 1,066 rows; 2026 REG Week 15 returned 71 rows. All were unmapped in the empty disposable DB, with no guessed identities, zero scoring, and zero writes.
+- [ ] Script executed against a separately deployed staging environment.
 - [ ] SportsDataIO entitlement/live NFL ingestion verified (separate gate).
 - [ ] Yahoo API entitlement/OAuth/league truth verified (separate gate).
 - [ ] No production readiness or predictive accuracy claim until all relevant gates pass.

@@ -361,3 +361,108 @@ def test_import_refreshes_expired_access_token_before_discovery(api_client, sess
     assert response.status_code == 200
     assert refresh_calls == [("tenant-a", "yahoo-user-1")]
     assert league_calls == ["fresh-access"]
+
+
+
+def test_import_promotes_complete_authenticated_league_profile(api_client, session, monkeypatch):
+    add_yahoo_token(session)
+    monkeypatch.setattr(
+        "app.main.load_oauth_tokens",
+        lambda *args, **kwargs: {
+            "access_token": "access-token",
+            "refresh_token": "refresh-token",
+            "expires_at": datetime.now(UTC) + timedelta(hours=1),
+        },
+    )
+    monkeypatch.setattr(
+        "app.main.fetch_yahoo_user_leagues",
+        lambda *args, **kwargs: {
+            "fantasy_content": {
+                "league": [{
+                    "league_key": "470.l.131831",
+                    "league_id": "131831",
+                    "name": "Return of the Masters",
+                    "season": "2026",
+                }]
+            }
+        },
+    )
+    monkeypatch.setattr(
+        "app.main.fetch_yahoo_user_teams",
+        lambda *args, **kwargs: {
+            "fantasy_content": {"team": [{"team_key": "470.l.131831.t.8"}]}
+        },
+    )
+    complete_payload = {
+        "fantasy_content": {
+            "league": [
+                {
+                    "league_key": "470.l.131831",
+                    "league_id": "131831",
+                    "name": "Return of the Masters",
+                    "season": "2026",
+                },
+                {
+                    "settings": {
+                        "roster_positions": {
+                            "roster_position": [
+                                {"position": "QB", "count": "1"},
+                                {"position": "RB", "count": "2"},
+                                {"position": "WR", "count": "2"},
+                                {"position": "TE", "count": "1"},
+                                {"position": "W/R/T", "count": "1"},
+                                {"position": "K", "count": "1"},
+                                {"position": "DEF", "count": "1"},
+                            ]
+                        },
+                        "scoring_type": "head",
+                        "scoring_categories": {
+                            "stat": [
+                                {"stat_id": " passing_yards", "name": "Passing Yards", "value": "0.04"},
+                                {"stat_id": "passing_touchdowns", "name": "Passing TD", "value": "6"},
+                            ]
+                        },
+                        "num_teams": "12",
+                        "playoff_start_week": "15",
+                        "num_playoff_teams": "6",
+                        "uses_playoff_reseeding": "1",
+                    },
+                },
+            ]
+        }
+    }
+    monkeypatch.setattr(
+        "app.main.fetch_yahoo_league",
+        lambda *args, **kwargs: complete_payload,
+    )
+
+    response = api_client.post("/v1/yahoo/leagues/import")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["verification_state"] == "verified"
+    assert body["leagues"][0]["verification_state"] == "verified"
+    profile = session.scalar(select(LeagueProfileRow))
+    assert profile is not None
+    assert profile.verification_state == "verified"
+    assert profile.provider_team_id == "8"
+    assert profile.configuration["_dna"]["field_states"]["playoff_start_week"] == "verified"
+    assert profile.configuration["_dna"]["team_key"] == "470.l.131831.t.8"
+
+
+def test_public_league_repository_cannot_self_assert_verified_profile(session):
+    from app.db.repositories import store_league_profile
+
+    with pytest.raises(ValueError, match="authenticated provider verification"):
+        store_league_profile(
+            session,
+            owner_id="tenant-a",
+            provider="yahoo",
+            provider_user_id="yahoo-user-1",
+            provider_league_id="131831",
+            provider_team_id="8",
+            season=2026,
+            configuration={"roster_positions": [{"position": "QB", "count": 1}]},
+            verification_state="verified",
+            retrieved_at=datetime.now(UTC),
+        )

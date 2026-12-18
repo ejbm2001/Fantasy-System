@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -169,7 +169,7 @@ def test_distinct_published_revisions_receive_distinct_stable_provider_record_id
         season_type="REG",
         week=16,
         scoring="ppr",
-        retrieved_at=NOW + __import__("datetime").timedelta(minutes=5),
+        retrieved_at=NOW + timedelta(minutes=5),
         canonical_player_by_espn_id={123: "nfl:player:123"},
     )
 

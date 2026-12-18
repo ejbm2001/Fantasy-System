@@ -517,6 +517,11 @@ def read_yahoo_team_roster(
     )
     if profile is None:
         raise HTTPException(status_code=404, detail="Yahoo league profile not found")
+    if profile.verification_state != "verified":
+        raise HTTPException(
+            status_code=409,
+            detail="A verified Yahoo league profile is required before roster retrieval",
+        )
     if not profile.provider_team_id:
         raise HTTPException(
             status_code=409,

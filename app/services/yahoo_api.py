@@ -109,6 +109,7 @@ def fetch_yahoo_team_roster(
     league_key: str,
     team_id: str,
     *,
+    week: int = 1,
     timeout_seconds: float = 8.0,
     max_attempts: int = 3,
     transport: httpx.BaseTransport | None = None,
@@ -125,8 +126,10 @@ def fetch_yahoo_team_roster(
     safe_team_id = team_id.strip()
     if not safe_team_id.isdigit():
         raise ValueError("Yahoo team ID must be numeric")
+    if isinstance(week, bool) or not isinstance(week, int) or not 1 <= week <= 18:
+        raise ValueError("Yahoo NFL roster week must be an integer from 1 through 18")
     team_key = f"{safe_league_key}.t.{safe_team_id}"
-    url = f"{YAHOO_FANTASY_API}/team/{team_key}/roster/players"
+    url = f"{YAHOO_FANTASY_API}/team/{team_key}/roster;week={week}/players"
     headers = {
         "Authorization": f"Bearer {access_token}",
         "Accept": "application/json",

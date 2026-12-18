@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import sys
+from datetime import UTC, datetime
 
 from app.core.config import get_settings
 from app.db.session import build_session_factory
@@ -23,18 +24,17 @@ def main() -> int:
     with factory() as session:
         with session.begin():
             counts = import_nflverse_player_directory(
-                session, records, retrieved_at=__import__("datetime").datetime.now(
-                    __import__("datetime").UTC
-                )
+                session, records, retrieved_at=datetime.now(UTC)
             )
-    print(json.dumps({
+    report = {
         "status": "completed",
         "source": "nflverse_player_directory",
         "records_received": len(records),
         **counts,
         "identity_join_policy": "exact_provider_ids_only",
         "name_based_matching": False,
-    }, indent=2, sort_keys=True))
+    }
+    print(json.dumps(report, indent=2, sort_keys=True))
     return 0
 
 

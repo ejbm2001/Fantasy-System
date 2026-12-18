@@ -19,6 +19,7 @@ from app.db.models import (
     SourceRegistryRow,
 )
 from app.db.predictions import StartSitDecisionRow, WaiverDecisionRow
+from app.services.probability_forecasts import record_probability_forecast
 from app.db.repositories import store_league_profile
 from app.db.session import get_db_session
 from app.main import app
@@ -1179,3 +1180,59 @@ def test_prediction_calibration_endpoint_is_authenticated_and_tenant_scoped(
     assert report["probability_calibration_status"] == (
         "not_available_no_stored_event_probabilities"
     )
+
+
+
+def test_probability_calibration_endpoint_requires_authentication(client):
+    response = client.get("/v1/accuracy/probability-calibration?event_type=matchup_win")
+    assert response.status_code == 401
+
+
+def test_probability_calibration_endpoint_is_tenant_scoped(client, database_session):
+    issued = datetime(2026, 12, 16, 12, tzinfo=UTC)
+    lock = datetime(2026, 12, 17, 12, tzinfo=UTC)
+    cutoff = datetime(2026, 12, 17, 20, tzinfo=UTC)
+    for owner, key, probability in (
+        ("alice", "alice-win", 0.7),
+        ("bob", "bob-win", 0.99),
+    ):
+        record_probability_forecast(
+            database_session,
+            owner_id=owner,
+            forecast_key=key,
+            event_type="matchup_win",
+            event_definition_version="v1",
+            event_description="Team wins its fantasy matchup",
+            subject_type="fantasy_team",
+            subject_id=f"team-{owner}",
+            probability=probability,
+            model_version="dna-win-v1",
+            evidence_snapshot={"source": "test"},
+            issued_at=issued,
+            lock_at=lock,
+            event_cutoff_at=cutoff,
+            league_id="league-1",
+            season=2026,
+            week=15,
+            season_type="REG",
+        )
+    database_session.commit()
+
+    response = client.get(
+        "/v1/accuracy/probability-calibration?event_type=matchup_win",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+
+    assert response.status_code == 200
+    report = response.json()
+    assert report["forecast_count"] == 1
+    assert report["resolved_count"] == 0
+    assert report["calibration_status"] == "diagnostic_only"
+
+
+def test_probability_calibration_endpoint_requires_supported_event_type(client):
+    response = client.get(
+        "/v1/accuracy/probability-calibration?event_type=not-an-event",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+    assert response.status_code == 422

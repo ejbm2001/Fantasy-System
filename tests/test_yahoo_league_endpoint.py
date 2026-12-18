@@ -466,3 +466,21 @@ def test_public_league_repository_cannot_self_assert_verified_profile(session):
             verification_state="verified",
             retrieved_at=datetime.now(UTC),
         )
+
+
+def test_import_rejects_token_without_expiry_before_provider_call(api_client, session, monkeypatch):
+    add_yahoo_token(session)
+    monkeypatch.setattr(
+        "app.main.load_oauth_tokens",
+        lambda *args, **kwargs: {"access_token": "token-without-expiry"},
+    )
+    monkeypatch.setattr(
+        "app.main.fetch_yahoo_user_leagues",
+        lambda *args, **kwargs: pytest.fail("token without expiry must fail before provider call"),
+    )
+    response = api_client.post("/v1/yahoo/leagues/import")
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Yahoo access-token expiry is missing; reconnect the account"
+    )
+    assert session.scalars(select(LeagueProfileRow)).all() == []

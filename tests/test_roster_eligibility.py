@@ -187,7 +187,7 @@ def test_authenticated_roster_refresh_removes_players_no_longer_on_team(session)
         players=first_snapshot,
         retrieved_at=NOW,
     )
-    assert evaluate(session, player_id="nfl:player:2")["status"] == "allow"
+    assert evaluate(session, player_id="nfl:player:2", slot="WR")["status"] == "allow"
 
     persist_authenticated_yahoo_roster(
         session,
@@ -203,7 +203,7 @@ def test_authenticated_roster_refresh_removes_players_no_longer_on_team(session)
         league_id="league-a",
         season=2026,
         player_ids=["nfl:player:2"],
-        lineup_slot="FLEX",
+        lineup_slot="WR",
         now=NOW + timedelta(minutes=1),
     )
 

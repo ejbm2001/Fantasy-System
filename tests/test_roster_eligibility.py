@@ -262,3 +262,63 @@ def test_superflex_must_be_configured_as_a_league_roster_slot():
 
     assert is_lineup_slot_configured(configuration, "SUPERFLEX")
     assert not is_lineup_slot_configured(configuration, "K")
+
+
+def test_missing_league_profile_blocks_even_when_roster_row_exists(session):
+    add_roster_player(session)
+    profile = session.scalar(select(LeagueProfileRow))
+    session.delete(profile)
+    session.flush()
+
+    result = evaluate(session)
+
+    assert result["status"] == "block"
+    assert "verified league profile is missing" in result["reasons"]
+
+
+def test_partial_league_profile_blocks_roster_eligibility(session):
+    add_roster_player(session)
+    profile = session.scalar(select(LeagueProfileRow))
+    profile.verification_state = "partial"
+    session.flush()
+
+    result = evaluate(session)
+
+    assert result["status"] == "block"
+    assert "league profile is not verified" in result["reasons"]
+
+
+def test_stale_league_profile_blocks_roster_eligibility(session):
+    add_roster_player(session)
+    profile = session.scalar(select(LeagueProfileRow))
+    profile.retrieved_at = NOW - timedelta(days=8)
+    session.flush()
+
+    result = evaluate(session)
+
+    assert result["status"] == "block"
+    assert "league profile is stale or future-dated" in result["reasons"]
+
+
+def test_provider_account_mismatch_blocks_roster_eligibility(session):
+    add_roster_player(session)
+    profile = session.scalar(select(LeagueProfileRow))
+    profile.provider_user_id = "different-yahoo-account"
+    session.flush()
+
+    result = evaluate(session)
+
+    assert result["status"] == "block"
+    assert "roster provider account does not match verified league profile" in result["reasons"]
+
+
+def test_unconfigured_league_slot_blocks_roster_eligibility(session):
+    add_roster_player(session)
+    profile = session.scalar(select(LeagueProfileRow))
+    profile.configuration = {"roster_positions": [{"position": "QB", "count": 1}]}
+    session.flush()
+
+    result = evaluate(session, slot="WR")
+
+    assert result["status"] == "block"
+    assert "lineup slot WR is not configured in league settings" in result["reasons"]

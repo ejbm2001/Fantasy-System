@@ -136,7 +136,7 @@ def parse_yahoo_league(payload: dict[str, Any], *, retrieved_at: datetime) -> Ya
             normalized_num_teams = int(raw_num_teams)
         except (TypeError, ValueError) as exc:
             raise ValueError("Yahoo league team count is invalid") from exc
-        if not 2 <= normalized_num_teams <= 32:
+        if not 2 <= normalized_num_teams <= 20:
             raise ValueError("Yahoo league team count is outside supported bounds")
     league_id = league.get("league_id")
     if league_id is None and league.get("league_key") is not None:

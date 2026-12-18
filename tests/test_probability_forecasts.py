@@ -148,7 +148,7 @@ def test_outcome_requires_finality_provenance_and_after_event_cutoff(session):
         )
     with pytest.raises(ValueError, match="finality policy"):
         record_probability_outcome(
-            session, forecast_id=forecast.id, actual_outcome=True,
+            session, owner_id="tenant-a", forecast_id=forecast.id, actual_outcome=True,
             actual_source="", source_record_id="no-source",
             finality_policy="", retrieved_at=RETRIEVED, scored_at=RETRIEVED,
         )

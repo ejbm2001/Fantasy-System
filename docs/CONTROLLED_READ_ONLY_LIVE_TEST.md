@@ -36,7 +36,9 @@ Latest helper commit: `e9828d2b06298e5ace5124ecd22f15ba68a7f97a`\n\nLive-feed wo
 - PostgreSQL immutability suite: 8 passed; migration and backup/restore verification passed.
 - Dependency audit, Ruff lint, Ruff formatting, and SQLite migration checks passed.
 
-These are CI results on disposable test infrastructure. They are not a live external-feed test.
+These are CI results on disposable test infrastructure. They are not a live external-feed test.\n\n**First live-feed run passed:** [workflow run 50288331074](https://github.com/ejbm2001/Fantasy-System/actions/runs/50288331074) completed successfully on 2026-12-18. The ephemeral API fetched and parsed the 2025 regular-season Week 18 nflverse release and returned **1,066 rows**. The disposable database had no canonical player crosswalks, so all 1,066 rows were correctly reported as unmapped; no identity was guessed. The response explicitly reported `scoring_performed=false` and `writes_performed=0`. This proves real external feed retrieval and CSV parsing through the authenticated API, not usable player mapping or result finality.
+
+A follow-up workflow revision masks the ephemeral CI signing secret and adds a current-season 2026 Week 15 feed check. That second run is pending; do not count it as passed until its log is reviewed. The ordinary Python quality workflow and live-feed workflow are separate gates.
 
 ## Safety boundaries
 

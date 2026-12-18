@@ -9,7 +9,9 @@ from app.db.base import Base
 from app.db.models import YahooTeamRosterPlayerRow, YahooTeamRosterSnapshotRow
 from app.services.yahoo_roster import YahooRosterPlayer
 from app.services.yahoo_team_rosters import (
-    extract_yahoo_league_teams,\n    extract_yahoo_roster_team_key,\n    ingest_yahoo_league_team_rosters,
+    extract_yahoo_league_teams,
+    extract_yahoo_roster_team_key,
+    ingest_yahoo_league_team_rosters,
     persist_yahoo_team_roster_snapshot,
 )
 

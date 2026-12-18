@@ -192,7 +192,7 @@ def test_yahoo_roster_preserves_selected_slot_and_does_not_infer_lock_state(sess
     payload["players"]["player"].pop()
     starter = parse_yahoo_roster_players(session, payload)[0]
     assert starter.selected_position == "W/R/T"
-    assert starter.lineup_slot_state == "starting_slot"
+    assert starter.lineup_slot_state == "assigned_non_bench_slot"
     assert starter.lock_state == "unknown"
 
     bench_payload = {

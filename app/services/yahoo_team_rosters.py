@@ -117,9 +117,15 @@ def persist_yahoo_team_roster_snapshot(
         raise ValueError("Yahoo roster season is invalid")
     if not team.provider_team_id.isdigit():
         raise ValueError("Yahoo provider team ID must be numeric")
-    expected_key = f"{team.provider_team_key.split('.t.')[0]}.t.{team.provider_team_id}"
-    if team.provider_team_key != expected_key:
-        raise ValueError("Yahoo team key and team ID do not match")
+    key_parts = team.provider_team_key.split(".")
+    if (
+        len(key_parts) != 5
+        or key_parts[1] != "l"
+        or key_parts[2] != provider_league_id.strip()
+        or key_parts[3] != "t"
+        or key_parts[4] != team.provider_team_id
+    ):
+        raise ValueError("Yahoo team key does not match the persisted league and team IDs")
     if not players:
         raise ValueError("empty Yahoo team roster cannot be persisted")
     provider_ids = [player.provider_player_id for player in players]

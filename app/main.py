@@ -797,15 +797,11 @@ def sync_yahoo_league_team_rosters(
             league_key=league_key,
             expected_team_count=expected_team_count,
             authenticated_team_id=profile.provider_team_id,
-            fetch_team_directory=lambda: fetch_yahoo_league_teams(
-                access_token, league_key
-            ),
+            fetch_team_directory=lambda: fetch_yahoo_league_teams(access_token, league_key),
             fetch_team_roster=lambda team: fetch_yahoo_team_roster(
                 access_token, league_key, team.provider_team_id
             ),
-            parse_roster_players=lambda payload: parse_yahoo_roster_players(
-                session, payload
-            ),
+            parse_roster_players=lambda payload: parse_yahoo_roster_players(session, payload),
             retrieved_at=datetime.now(UTC),
         )
         session.commit()

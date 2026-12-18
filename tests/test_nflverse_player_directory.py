@@ -45,9 +45,9 @@ def test_nflverse_directory_parser_requires_gsis_and_ignores_non_gsis_rows():
 
 def test_nflverse_directory_skips_incomplete_rows_and_uses_name_components():
     rows = parse_nflverse_player_directory(
-        "gsis_id,display_name,first_name,last_name,position,latest_team,status\\n"
-        "gsis-1,,Test,Receiver,WR,BUF,ACT\\n"
-        "gsis-2,Placeholder,,,NA,NA,NA\\n",
+        "gsis_id,display_name,first_name,last_name,position,latest_team,status\n"
+        "gsis-1,,Test,Receiver,WR,BUF,ACT\n"
+        "gsis-2,Placeholder,,,NA,NA,NA\n",
         retrieved_at=NOW,
     )
     assert rows == [{

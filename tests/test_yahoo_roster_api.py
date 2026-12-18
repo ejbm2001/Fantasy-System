@@ -95,7 +95,13 @@ def seed_yahoo_profile(session: Session, owner: str = "alice") -> None:
         league_key="470.l.131831",
         team_key="470.l.131831.t.8",
         season=2026,
-        configuration={"roster_positions": [{"position": "WR", "count": 2}]},
+        configuration={
+            "roster_positions": [{"position": "WR", "count": 2}],
+            "_dna": {
+                "league_key": "470.l.131831",
+                "team_key": "470.l.131831.t.8",
+            },
+        },
         retrieved_at=NOW,
     )
     session.commit()
@@ -220,3 +226,70 @@ def test_yahoo_roster_api_does_not_disclose_another_tenants_league(
 def test_yahoo_roster_api_requires_authentication(client):
     response = client.get("/v1/leagues/yahoo/131831/roster?season=2026&game_key=470")
     assert response.status_code == 401
+
+
+def test_yahoo_roster_api_rejects_game_key_not_bound_to_verified_profile(
+    client, database_session, monkeypatch
+):
+    from app import main
+
+    seed_yahoo_profile(database_session)
+    monkeypatch.setattr(
+        main,
+        "load_oauth_tokens",
+        lambda session, **kwargs: pytest.fail("mismatched game key must fail before token access"),
+    )
+    response = client.get(
+        "/v1/leagues/yahoo/131831/roster?season=2026&game_key=423",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Yahoo game, league, or team identity does not match the verified league profile"
+    )
+
+
+def test_yahoo_roster_api_rejects_stale_league_profile_before_provider_call(
+    client, database_session, monkeypatch
+):
+    from app import main
+
+    seed_yahoo_profile(database_session)
+    profile = database_session.query(LeagueProfileRow).one()
+    profile.retrieved_at = datetime.now(UTC) - timedelta(days=8)
+    database_session.commit()
+    monkeypatch.setattr(
+        main,
+        "load_oauth_tokens",
+        lambda session, **kwargs: pytest.fail("stale profile must fail before token access"),
+    )
+    response = client.get(
+        "/v1/leagues/yahoo/131831/roster?season=2026&game_key=470",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Yahoo league profile is stale or future-dated; refresh league settings before roster retrieval"
+    )
+
+
+def test_yahoo_roster_api_handles_unavailable_token_vault_safely(
+    client, database_session, monkeypatch
+):
+    from app import main
+    from app.services.oauth_token_vault import TokenVaultUnavailable
+
+    seed_yahoo_profile(database_session)
+    monkeypatch.setattr(
+        main,
+        "load_oauth_tokens",
+        lambda session, **kwargs: (_ for _ in ()).throw(TokenVaultUnavailable("vault unavailable")),
+    )
+    response = client.get(
+        "/v1/leagues/yahoo/131831/roster?season=2026&game_key=470",
+        headers={"Authorization": f"Bearer {make_token('alice')}"},
+    )
+    assert response.status_code == 503
+    assert response.json()["detail"] == (
+        "Yahoo credentials could not be safely loaded; reconnect the account"
+    )

@@ -56,14 +56,7 @@ def test_nflverse_directory_rejects_missing_columns_and_duplicate_gsis_ids():
 
 
 def test_ffverse_bridge_parser_keeps_provider_ids_as_strings_and_skips_na():
-    columns = (
-        "gsis_id,sportradar_id,fantasypros_id,gsis_id,pff_id,sleeper_id,nfl_id,"
-        "espn_id,yahoo_id,fleaflicker_id,cbs_id,pfr_id,cfbref_id,rotowire_id,"
-        "rotoworld_id,ktc_id,stats_id,stats_global_id,fantasy_data_id,swish_id,"
-        "name,merge_name,position,team,birthdate,age,draft_year,draft_round,"
-        "draft_pick,draft_ovr,twitter_username,height,weight,college,db_season\n"
-    )
-    # Header is a fixed external schema; build a small valid sample with unique names.
+    # Header mirrors the published DynastyProcess/ffverse CSV schema.
     sample = (
         "mfl_id,sportradar_id,fantasypros_id,gsis_id,pff_id,sleeper_id,nfl_id,"
         "espn_id,yahoo_id,fleaflicker_id,cbs_id,pfr_id,cfbref_id,rotowire_id,"
@@ -82,8 +75,8 @@ def test_ffverse_bridge_parser_keeps_provider_ids_as_strings_and_skips_na():
         "espn_id": "000123",
         "yahoo_id": "000045",
         "fantasy_data_id": "56789",
+        "mfl_id": "1",
     }]
-    assert columns  # documents the full upstream schema in this fixture
 
 
 def test_directory_import_creates_gsis_canonical_player(session):

@@ -107,6 +107,7 @@ def record_probability_forecast(
 def record_probability_outcome(
     session: Session,
     *,
+    owner_id: str,
     forecast_id: str,
     actual_outcome: bool,
     actual_source: str,
@@ -122,9 +123,12 @@ def record_probability_outcome(
         raise ValueError("actual_outcome must be a boolean")
     if not actual_source or not source_record_id or not finality_policy:
         raise ValueError("source, source record ID and finality policy are required")
-    forecast = session.get(ProbabilityForecastRow, forecast_id)
+    forecast = session.scalar(select(ProbabilityForecastRow).where(
+        ProbabilityForecastRow.id == forecast_id,
+        ProbabilityForecastRow.owner_id == owner_id,
+    ))
     if forecast is None:
-        raise ValueError("probability forecast does not exist")
+        raise ValueError("probability forecast does not exist for this tenant")
     cutoff = _utc(forecast.event_cutoff_at)
     if _utc(retrieved_at) < cutoff:
         raise ValueError("outcome cannot be retrieved before event cutoff")

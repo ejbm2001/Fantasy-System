@@ -19,6 +19,14 @@ class LineupAssignment(BaseModel):
     eligible_slots: list[str] = Field(min_length=1)
     eligibility_verified: bool
 
+    @field_validator("player_id")
+    @classmethod
+    def normalize_player_id(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("player ID must not be blank")
+        return normalized
+
     @field_validator("eligible_slots")
     @classmethod
     def normalize_slots(cls, values: list[str]) -> list[str]:
@@ -82,15 +90,25 @@ class MatchupScenarioInput(BaseModel):
             raise ValueError("matchup forecast must be issued before lineup lock")
         if self.event_cutoff_at < self.lock_at:
             raise ValueError("event cutoff cannot precede lineup lock")
-        normalized_counts = {key.strip().upper(): value for key, value in self.slot_counts.items()}
-        if any(not key or not isinstance(value, int) or value < 0 for key, value in normalized_counts.items()):
-            raise ValueError("league slot counts must be nonnegative integers")
+        normalized_counts: dict[str, int] = {}
+        for raw_slot, value in self.slot_counts.items():
+            slot = raw_slot.strip().upper()
+            if not slot or slot in normalized_counts:
+                raise ValueError("league slot names must be nonblank and unique after normalization")
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise ValueError("league slot counts must be nonnegative integers")
+            normalized_counts[slot] = value
         normalized_counts = {key: value for key, value in normalized_counts.items() if value > 0}
         if not normalized_counts:
             raise ValueError("league must configure at least one active lineup slot")
         all_ids: list[str] = []
         for side_name, lineup in (("user", self.user_lineup), ("opponent", self.opponent_lineup)):
-            normalized_lineup = {key.strip().upper(): value for key, value in lineup.items()}
+            normalized_lineup: dict[str, list[LineupAssignment]] = {}
+            for raw_slot, assignments in lineup.items():
+                slot = raw_slot.strip().upper()
+                if not slot or slot in normalized_lineup:
+                    raise ValueError(f"{side_name} lineup slot names must be nonblank and unique after normalization")
+                normalized_lineup[slot] = assignments
             if set(normalized_lineup) != set(normalized_counts):
                 raise ValueError(f"{side_name} lineup must contain every configured active slot")
             for slot, expected_count in normalized_counts.items():

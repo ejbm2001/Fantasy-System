@@ -8,11 +8,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.db.models import OAuthTokenRow, SourceRegistryRow
+from app.db.models import FlaimYahooLeagueSnapshotRow, OAuthTokenRow, SourceRegistryRow
 from app.db.predictions import PredictionOutcomeRow, PredictionRow, WaiverDecisionRow
 from app.db.repositories import get_league_profile
 from app.db.session import get_db_session
 from app.integrations.nflverse_results import ResultsFeedError
+from app.schemas.flaim_snapshot import FlaimYahooSnapshotUpload
 from app.schemas.health import HealthResponse
 from app.schemas.identity import AuthenticatedUser
 from app.schemas.prediction import PredictionCaptureCreate, YahooDisconnectRequest
@@ -98,6 +99,10 @@ from app.services.yahoo_oauth import (
 )
 from app.services.yahoo_roster import parse_yahoo_roster_players
 from app.services.yahoo_team_rosters import ingest_yahoo_league_team_rosters
+from app.services.flaim_snapshot_store import (
+    latest_flaim_yahoo_snapshot,
+    store_flaim_yahoo_snapshot,
+)
 
 settings = get_settings()
 app = FastAPI(
@@ -489,6 +494,76 @@ def import_authenticated_yahoo_leagues(
             "Verified profiles require an authenticated league reference, an owned team, "
             "and complete validated league settings; incomplete imports remain partial."
         ),
+    }
+
+
+
+
+@app.post("/v1/yahoo/leagues/{league_id}/flaim-snapshots", tags=["leagues"])
+def upload_flaim_yahoo_league_snapshot(
+    league_id: str,
+    request: FlaimYahooSnapshotUpload,
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Persist a validated, read-only Flaim snapshot under the authenticated D.N.A. tenant."""
+    try:
+        row = store_flaim_yahoo_snapshot(
+            session,
+            owner_id=user.user_id,
+            path_league_id=league_id,
+            snapshot=request.snapshot,
+        )
+        session.commit()
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=422,
+            detail="Flaim snapshot failed league identity or completeness validation",
+        ) from exc
+    return {
+        "id": row.id,
+        "provider_league_id": row.provider_league_id,
+        "provider_team_id": row.provider_team_id,
+        "season": row.season,
+        "verification_state": row.verification_state,
+        "source_authority": row.source_authority,
+        "retrieved_at": row.retrieved_at.isoformat(),
+        "snapshot_sha256": row.snapshot_sha256,
+        "read_only": True,
+    }
+
+
+@app.get("/v1/yahoo/leagues/{league_id}/flaim-snapshots/latest", tags=["leagues"])
+def read_latest_flaim_yahoo_league_snapshot(
+    league_id: str,
+    season: int = Query(default=2026, ge=2000, le=2100),
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Read only the authenticated tenant's latest imported-unverified Flaim snapshot."""
+    row = latest_flaim_yahoo_snapshot(
+        session,
+        owner_id=user.user_id,
+        league_id=league_id,
+        season=season,
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Flaim Yahoo snapshot not found")
+    return {
+        "id": row.id,
+        "provider": row.provider,
+        "provider_league_id": row.provider_league_id,
+        "provider_team_id": row.provider_team_id,
+        "season": row.season,
+        "bridge_source": row.bridge_source,
+        "source_authority": row.source_authority,
+        "verification_state": row.verification_state,
+        "retrieved_at": row.retrieved_at.isoformat(),
+        "snapshot_sha256": row.snapshot_sha256,
+        "snapshot": row.snapshot,
+        "read_only": True,
+        "note": "This Flaim snapshot remains imported_unverified and cannot authorize lineup or transaction actions.",
     }
 
 

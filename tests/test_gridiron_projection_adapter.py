@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from app.services.nfl_provider_contract import NFLProviderAdapter
 from app.services.gridiron_projection_adapter import (
     GridIronNormalizationError,
     GridIronProjectionAdapter,
@@ -127,6 +128,7 @@ def test_adapter_declares_projection_only_capabilities_and_requires_crosswalk():
     adapter = GridIronProjectionAdapter(
         FakeClient(), canonical_player_by_espn_id={123: "nfl:player:123"}
     )
+    assert isinstance(adapter, NFLProviderAdapter)
     assert adapter.capabilities.supports_projections is True
     assert adapter.capabilities.supports_schedule is False
     assert adapter.capabilities.supports_results is False

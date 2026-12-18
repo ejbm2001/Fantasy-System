@@ -44,6 +44,8 @@ def validate_flaim_snapshot(snapshot: dict[str, Any], path_league_id: str) -> tu
         raise ValueError("path league ID does not match snapshot league ID")
     if snapshot.get("league_key") != target["league_key"]:
         raise ValueError("snapshot league key does not match configured league")
+    if snapshot.get("league_name") != target["league_name"]:
+        raise ValueError("snapshot league name does not match configured league")
     team_id = str(snapshot.get("team_id", ""))
     if team_id != target["team_id"] or snapshot.get("team_name") != target["team_name"]:
         raise ValueError("snapshot owned-team identity does not match configured Yahoo team")
@@ -61,6 +63,9 @@ def validate_flaim_snapshot(snapshot: dict[str, Any], path_league_id: str) -> tu
     available = snapshot.get("available_players")
     if not isinstance(settings, dict) or not isinstance(teams, list) or len(teams) != 12:
         raise ValueError("snapshot must include settings and all 12 team rosters")
+    configured_team_count = settings.get("numTeams", settings.get("num_teams", 12))
+    if str(configured_team_count) != "12":
+        raise ValueError("snapshot league settings do not confirm a 12-team league")
     if not isinstance(standings, list) or not isinstance(owned_roster, list) or not isinstance(available, list):
         raise ValueError("snapshot standings, owned roster, or available players are malformed")
 
@@ -91,12 +96,13 @@ def validate_flaim_snapshot(snapshot: dict[str, Any], path_league_id: str) -> tu
     if len(team_ids) != 12 or owned_team_players is None:
         raise ValueError("configured owned team is missing from complete rosters")
 
+    if any(not isinstance(player, dict) for player in owned_roster):
+        raise ValueError("owned roster contains an invalid player record")
     own_ids = {
         str(player.get("provider_player_id", "")).strip()
         for player in owned_roster
-        if isinstance(player, dict)
     }
-    if not own_ids or own_ids != owned_team_players:
+    if not own_ids or "" in own_ids or own_ids != owned_team_players:
         raise ValueError("owned roster does not match the all-team roster")
     available_ids: set[str] = set()
     for player in available:

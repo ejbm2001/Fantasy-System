@@ -48,7 +48,7 @@ def prediction_calibration_report(
 
     statement = (
         select(PredictionRow, PredictionOutcomeRow)
-        .join(PredictionOutcomeRow, PredictionOutcomeRow.prediction_id == PredictionRow.id)
+        .outerjoin(PredictionOutcomeRow, PredictionOutcomeRow.prediction_id == PredictionRow.id)
         .where(
             PredictionRow.owner_id == owner_id,
             PredictionRow.season == season,
@@ -91,6 +91,8 @@ def prediction_calibration_report(
                 evidence_snapshot_id=prediction.prediction_digest,
             )
         )
+        if outcome is None:
+            continue
         outcomes.append(
             OutcomeObservation(
                 outcome_id=outcome.id,

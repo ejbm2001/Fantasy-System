@@ -68,6 +68,24 @@ class MatchupScenarioInput(BaseModel):
     league_truth_verified: bool
     scoring_format: str = Field(min_length=1, max_length=40)
     slot_counts: dict[str, int] = Field(min_length=1)
+
+    @field_validator("slot_counts", mode="before")
+    @classmethod
+    def validate_raw_slot_counts(cls, values):
+        # Pydantic's normal int coercion treats bool as 0/1; reject it before coercion.
+        if not isinstance(values, dict):
+            return values
+        seen: set[str] = set()
+        for raw_slot, count in values.items():
+            if not isinstance(raw_slot, str) or not raw_slot.strip():
+                raise ValueError("league slot names must be nonblank and unique after normalization")
+            slot = raw_slot.strip().upper()
+            if slot in seen:
+                raise ValueError("league slot names must be nonblank and unique after normalization")
+            seen.add(slot)
+            if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+                raise ValueError("league slot counts must be nonnegative integers")
+        return values
     user_lineup: dict[str, list[LineupAssignment]] = Field(min_length=1)
     opponent_lineup: dict[str, list[LineupAssignment]] = Field(min_length=1)
     scenarios: list[JointMatchupScenario] = Field(min_length=2)

@@ -434,7 +434,7 @@ def test_import_promotes_complete_authenticated_league_profile(api_client, sessi
             ]
         }
     }
-    def complete_payload_for(league_key, **kwargs):
+    def complete_payload_for(access_token, league_key, **kwargs):
         league_id = league_key.rsplit(".", 1)[-1]
         payload = {
             "fantasy_content": {

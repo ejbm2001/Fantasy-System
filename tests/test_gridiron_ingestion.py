@@ -116,6 +116,33 @@ def test_gridiron_projection_rejects_unknown_canonical_player(session):
         )
 
 
+def test_gridiron_projection_batch_rolls_back_all_rows_when_later_row_is_invalid(session):
+    add_gridiron_source(session)
+    valid_first = projection(provider_record_id="projection:batch:valid-first")
+    invalid_second = projection(
+        player_id="nfl:missing",
+        provider_record_id="projection:batch:invalid-second",
+    )
+
+    with pytest.raises(ValueError, match="unknown canonical"):
+        ingest_gridiron_projections(
+            session,
+            [valid_first, invalid_second],
+            now=NOW,
+        )
+
+    assert session.query(EvidenceRow).count() == 0
+
+    # The savepoint rollback must leave the caller's outer transaction usable.
+    recovered = ingest_gridiron_projections(
+        session,
+        [projection(provider_record_id="projection:batch:recovery")],
+        now=NOW,
+    )
+    assert len(recovered) == 1
+    assert session.query(EvidenceRow).count() == 1
+
+
 def test_gridiron_projection_rejects_stale_retrieval_timestamp(session):
     add_gridiron_source(session)
     stale = projection(retrieved_at=NOW - timedelta(days=2))

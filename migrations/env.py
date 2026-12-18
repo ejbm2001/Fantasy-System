@@ -7,6 +7,7 @@ from app.core.config import get_settings
 from app.db import (
     models,  # noqa: F401
     predictions,  # noqa: F401
+    sportsbook,  # noqa: F401
 )
 from app.db.base import Base
 

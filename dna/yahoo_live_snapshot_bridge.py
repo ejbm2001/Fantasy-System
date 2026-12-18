@@ -34,12 +34,20 @@ def _id(value: Any) -> str:
     return text
 
 
+def _league_id(value: Any) -> str:
+    text = str(value or "").strip()
+    if ".t." in text:
+        text = text.split(".t.", 1)[0]
+    return _id(text)
+
+
 def _assert_league_identity(data: dict[str, Any], league_id: str, label: str) -> None:
     candidates = [
         data.get("leagueId"), data.get("league_id"), data.get("leagueKey"),
-        data.get("league_key"), data.get("league_key_id"),
+        data.get("league_key"), data.get("league_key_id"), data.get("teamKey"),
+        data.get("team_key"),
     ]
-    if not any(_id(candidate) == league_id for candidate in candidates if candidate is not None):
+    if not any(_league_id(candidate) == league_id for candidate in candidates if candidate is not None):
         raise ValueError(f"{label} snapshot league identity does not match configured Yahoo league")
 
 
@@ -65,7 +73,7 @@ def _players(team: dict[str, Any], label: str) -> list[dict[str, Any]]:
             "name": name,
             "position": position,
             "nfl_team": player.get("proTeam", player.get("team")),
-            "lineup_slot": player.get("slot"),
+            "lineup_slot": player.get("slot", player.get("selectedPosition")),
             "injury_status": player.get("injuryStatus"),
         })
     return normalized
@@ -144,7 +152,7 @@ def build_flaim_yahoo_live_snapshot(
 
     if len(seen_team_ids) != expected_count or owned_team is None:
         raise ValueError("configured user team is missing from the complete league roster")
-    own_team_id = _id(mine.get("teamId", mine.get("team_id")))
+    own_team_id = _id(mine.get("teamId", mine.get("team_id", mine.get("teamKey", mine.get("team_key")))))
     if own_team_id != target["team_id"]:
         raise ValueError("owned-team roster does not match configured Yahoo team ID")
     own_players = _players(mine, "owned team")

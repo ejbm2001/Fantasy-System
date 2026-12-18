@@ -212,3 +212,33 @@ def test_distinguishes_missing_fantasy_api_entitlement_from_expired_token():
             "470.l.131831",
             transport=httpx.MockTransport(token_handler),
         )
+
+
+def test_fetch_yahoo_league_teams_uses_fixed_host_and_exact_league_key():
+    from app.services.yahoo_api import fetch_yahoo_league_teams
+
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(200, json={"fantasy_content": {"league": []}})
+
+    payload = fetch_yahoo_league_teams(
+        "opaque-token",
+        "470.l.131831",
+        transport=httpx.MockTransport(handler),
+    )
+
+    assert "fantasy_content" in payload
+    assert requests[0].url.host == "fantasysports.yahooapis.com"
+    assert requests[0].method == "GET"
+    assert requests[0].headers["Authorization"] == "Bearer opaque-token"
+    assert requests[0].url.path.endswith("/league/470.l.131831/teams")
+
+
+@pytest.mark.parametrize("league_key", ["", "470.l.x", "470.t.123", "https://evil"])
+def test_fetch_yahoo_league_teams_rejects_invalid_league_key(league_key):
+    from app.services.yahoo_api import fetch_yahoo_league_teams
+
+    with pytest.raises(ValueError, match="Yahoo"):
+        fetch_yahoo_league_teams("token", league_key)

@@ -1,0 +1,70 @@
+name: Read-only live nflverse smoke
+
+on:
+  push:
+    branches: ["integration/**"]
+    paths:
+      - ".github/workflows/live-readonly-feed-smoke.yml"
+      - "app/integrations/nflverse_results.py"
+      - "app/services/weekly_results_refresh.py"
+      - "app/main.py"
+      - "scripts/ci_api_smoke.py"
+      - "scripts/live_results_preview_smoke.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dna-live-readonly-feed-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  live-readonly-feed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      APP_ENV: ci
+      DATABASE_URL: sqlite:///./dna_live_results_smoke.db
+      DNA_LIVE_TEST_BASE_URL: http://127.0.0.1:8765
+      DNA_LIVE_TEST_SEASON: "2025"
+      DNA_LIVE_TEST_WEEK: "18"
+      DNA_LIVE_TEST_SEASON_TYPE: REG
+    steps:
+      - name: Check out integration branch
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Install application
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+
+      - name: Create ephemeral CI-only signing secret
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "JWT_SECRET=$(python -c 'import secrets; print(secrets.token_urlsafe(48))')" >> "$GITHUB_ENV"
+
+      - name: Apply migrations to disposable database
+        run: alembic upgrade head
+
+      - name: Start isolated API and run authenticated live feed preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          uvicorn app.main:app --host 127.0.0.1 --port 8765 > /tmp/dna-live-smoke-api.log 2>&1 &
+          server_pid=$!
+          cleanup() {
+            kill "$server_pid" 2>/dev/null || true
+            wait "$server_pid" 2>/dev/null || true
+            rm -f dna_live_results_smoke.db
+          }
+          trap cleanup EXIT
+
+          python scripts/ci_api_smoke.py
+          export DNA_LIVE_TEST_JWT="$(python -c 'import os; from scripts.ci_api_smoke import make_smoke_token; print(make_smoke_token(os.environ["JWT_SECRET"]))')"
+          python scripts/live_results_preview_smoke.py

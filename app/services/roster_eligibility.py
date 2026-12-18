@@ -69,8 +69,10 @@ def persist_authenticated_yahoo_roster(
     """Persist a roster only after the caller completed an OAuth-bound Yahoo fetch."""
     if profile.owner_id != owner_id or profile.provider != "yahoo":
         raise ValueError("roster snapshot does not match the authenticated league owner")
-    if not profile.provider_user_id or not profile.provider_league_id:
-        raise ValueError("verified Yahoo account and league identifiers are required")
+    if profile.verification_state != "verified":
+        raise ValueError("a verified Yahoo league profile is required before roster persistence")
+    if not profile.provider_user_id or not profile.provider_league_id or not profile.provider_team_id:
+        raise ValueError("verified Yahoo account, league and team identifiers are required")
     if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
         raise ValueError("roster retrieval timestamp must include a timezone")
 

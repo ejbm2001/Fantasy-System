@@ -104,18 +104,18 @@ class NflverseInjuryReportAdapter(NFLDataAdapter):
                 if int(row["season"]) != self.config.season:
                     continue
                 season_rows += 1
-                player = row["full_name"].strip()
-                team = row["team"].strip()
-                player_id = row["gsis_id"].strip()
+                player = str(row.get("full_name") or "").strip()
+                team = str(row.get("team") or "").strip()
+                player_id = str(row.get("gsis_id") or "").strip()
                 if not player or not team or not player_id:
                     rejected.append(f"row[{index}]: missing player/team/GSIS identity")
                     continue
-                status = row["report_status"].strip() or "not specified"
-                practice = row["practice_status"].strip() or "not specified"
-                injury = row["report_primary_injury"].strip() or "not specified"
-                week = row["week"].strip()
+                status = str(row.get("report_status") or "").strip() or "not specified"
+                practice = str(row.get("practice_status") or "").strip() or "not specified"
+                injury = str(row.get("report_primary_injury") or "").strip() or "not specified"
+                week = str(row.get("week") or "").strip()
                 statement = (
-                    f"{player} ({row['position'].strip()}) {team}: injury={injury}; "
+                    f"{player} ({str(row.get('position') or '').strip()}) {team}: injury={injury}; "
                     f"report_status={status}; practice_status={practice}; week={week}. "
                     f"nflverse provides no per-row report timestamp; snapshot observed at {retrieved.isoformat()}."
                 )

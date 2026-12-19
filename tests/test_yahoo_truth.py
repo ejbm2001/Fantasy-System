@@ -52,7 +52,7 @@ def standings_xml():
 def roster_xml(team_key, player_key, name):
     return f"""<fantasy_content><team><team_key>{team_key}</team_key>
     <roster><week>{WEEK}</week><players><player><player_key>{player_key}</player_key>
-    <name><full>{name}</full></name><primary_position>QB</primary_position>
+    <name><full>{name}</full></name><primary_position>QB</primary_position><editorial_team_abbr>BUF</editorial_team_abbr>
     <eligible_positions><position>QB</position><position>W/R/T</position></eligible_positions>
     <selected_position><position>QB</position></selected_position><status>Healthy</status>
     </player></players></roster></team></fantasy_content>"""

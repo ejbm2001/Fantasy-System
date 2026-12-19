@@ -23,6 +23,18 @@ class NflversePublicTests(unittest.TestCase):
         self.assertIn("no per-row report timestamp", rows[0].statement)
         self.assertTrue(rows[0].source_url.startswith("https://github.com/nflverse/"))
 
+
+    def test_snapshot_reports_rejected_identity_rows_and_partial_completeness(self):
+        bad = CSV + "2026,REG,REG,KC,15,,WR,,Example,Player,ankle,,Questionable,ankle,,Limited\n"
+        adapter = NflverseInjuryReportAdapter(
+            NflverseInjuryFeedConfig(2026), transport=lambda url, timeout: bad.encode(),
+            clock=lambda: datetime(2026, 12, 18, tzinfo=timezone.utc))
+        snapshot = adapter.fetch_snapshot()
+        self.assertEqual(len(snapshot.updates), 2)
+        self.assertEqual(snapshot.season_rows, 3)
+        self.assertFalse(snapshot.complete)
+        self.assertEqual(len(snapshot.rejected_rows), 1)
+
     def test_since_filter_fails_closed_without_source_timestamps(self):
         adapter = NflverseInjuryReportAdapter(
             NflverseInjuryFeedConfig(2026), transport=lambda url, timeout: CSV.encode(),

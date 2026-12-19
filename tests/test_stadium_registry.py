@@ -43,6 +43,16 @@ class StadiumRegistryTests(unittest.TestCase):
         result = adapter.fetch_current_stadiums()
         self.assertEqual(result.for_team("WSH").team, "WAS")
 
+    def test_las_vegas_raiders_alias_resolves_registry_oak_key(self):
+        adapter, _ = self.adapter(
+            HEADER + "\n" + "OAK,True,Allegiant Stadium,36.09,-115.18,Dome,Paradise,NV,United States\n"
+        )
+        result = adapter.fetch_current_stadiums()
+        raiders_stadium = result.for_team("LV")
+        self.assertEqual(raiders_stadium.team, "OAK")
+        self.assertEqual(raiders_stadium.stadium, "Allegiant Stadium")
+        self.assertAlmostEqual(raiders_stadium.longitude, -115.18)
+
     def test_invalid_current_coordinates_are_rejected(self):
         adapter, _ = self.adapter(
             HEADER + "\n" + "BUF,True,Highmark Stadium,140,-78.78,Outdoors,Orchard Park,NY,United States\n"

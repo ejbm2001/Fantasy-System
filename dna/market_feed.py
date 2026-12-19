@@ -63,6 +63,7 @@ class MarketFeedResult:
     lines: tuple[NFLMarketLine, ...]
     events_without_odds: tuple[str, ...]
     rejected: tuple[str, ...]
+    retrieved_at: datetime
 
     @property
     def complete(self) -> bool:
@@ -190,7 +191,7 @@ class ESPNMarketAdapter:
         return MarketFeedResult(
             season=season, week=week, events_seen=len(events),
             lines=tuple(lines), events_without_odds=tuple(missing),
-            rejected=tuple(rejected),
+            rejected=tuple(rejected), retrieved_at=now,
         )
 
     @staticmethod

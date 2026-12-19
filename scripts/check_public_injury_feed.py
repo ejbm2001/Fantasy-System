@@ -12,14 +12,17 @@ from dna.nflverse_public import NflverseInjuryFeedConfig, NflverseInjuryReportAd
 
 def main() -> int:
     season = datetime.now(timezone.utc).year
-    updates = NflverseInjuryReportAdapter(NflverseInjuryFeedConfig(season)).fetch_updates()
-    if not updates:
+    snapshot = NflverseInjuryReportAdapter(
+        NflverseInjuryFeedConfig(season)
+    ).fetch_snapshot()
+    if not snapshot.updates:
         raise RuntimeError(f"nflverse injury release returned no usable {season} records")
-    latest = max(item.occurred_at for item in updates)
     print(
-        f"LIVE_SOURCE_OK source=nflverse-injury-reports season={season} "
-        f"records={len(updates)} latest_source_timestamp={latest.isoformat()} "
-        f"evidence_status=inferred"
+        ("LIVE_SOURCE_OK" if snapshot.complete else "LIVE_SOURCE_PARTIAL") + " "
+        f"source=nflverse-injury-reports season={season} "
+        f"records={len(snapshot.updates)} season_rows={snapshot.season_rows} "
+        f"complete={str(snapshot.complete).lower()} rejected={len(snapshot.rejected_rows)} "
+        f"retrieved_at={snapshot.retrieved_at.isoformat()} evidence_status=inferred"
     )
     return 0
 

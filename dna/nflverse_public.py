@@ -1,7 +1,8 @@
-"""Public nflverse injury-report CSV adapter (CC BY 4.0; attribution required).
+"""Public nflverse injury-report CSV adapter.
 
-This source aggregates NFL/team injury-report data. Claims remain INFERRED,
-not VERIFIED, until independently corroborated against an official report.
+nflverse aggregates injury-report fields but the current release does not
+provide a per-row report timestamp. Rows are therefore timestamped at retrieval
+as snapshot observations, never presented as exact injury-event times.
 """
 from __future__ import annotations
 
@@ -56,15 +57,21 @@ class NflverseInjuryReportAdapter(NFLDataAdapter):
         self.config, self.transport, self.clock = config, transport, clock
 
     def fetch_updates(self, *, since: datetime | None = None) -> tuple[RawNFLUpdate, ...]:
-        if since is not None and (since.tzinfo is None or since.utcoffset() is None):
-            raise ValueError("since must be timezone-aware")
+        if since is not None:
+            if since.tzinfo is None or since.utcoffset() is None:
+                raise ValueError("since must be timezone-aware")
+            raise ValueError(
+                "since filtering is unavailable: current nflverse injury rows have no per-row source timestamp"
+            )
         payload = self.transport(self.config.url, self.config.timeout_seconds)
         try:
             reader = csv.DictReader(io.StringIO(payload.decode("utf-8-sig")))
         except UnicodeDecodeError as exc:
             raise ValueError("nflverse injury CSV is not UTF-8") from exc
-        required = {"season", "week", "team", "gsis_id", "full_name", "position",
-                    "report_primary_injury", "report_status", "practice_status", "date_modified"}
+        required = {
+            "season", "week", "team", "gsis_id", "full_name", "position",
+            "report_primary_injury", "report_status", "practice_status",
+        }
         if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
             missing = sorted(required.difference(reader.fieldnames or ()))
             raise ValueError(f"nflverse injury CSV schema missing columns {missing}; actual headers={reader.fieldnames}")
@@ -76,24 +83,33 @@ class NflverseInjuryReportAdapter(NFLDataAdapter):
             try:
                 if int(row["season"]) != self.config.season:
                     continue
-                player, team, player_id = row["full_name"].strip(), row["team"].strip(), row["gsis_id"].strip()
+                player = row["full_name"].strip()
+                team = row["team"].strip()
+                player_id = row["gsis_id"].strip()
                 if not player or not team or not player_id:
-                    continue
-                occurred = datetime.fromisoformat(row["date_modified"].replace("Z", "+00:00"))
-                if occurred.tzinfo is None or occurred.utcoffset() is None:
-                    raise ValueError("date_modified must include timezone")
-                if since is not None and occurred < since:
                     continue
                 status = row["report_status"].strip() or "not specified"
                 practice = row["practice_status"].strip() or "not specified"
                 injury = row["report_primary_injury"].strip() or "not specified"
-                statement = f"{player} ({row['position'].strip()}) {team}: injury={injury}; report_status={status}; practice_status={practice}; week={row['week']}."
+                week = row["week"].strip()
+                statement = (
+                    f"{player} ({row['position'].strip()}) {team}: injury={injury}; "
+                    f"report_status={status}; practice_status={practice}; week={week}. "
+                    f"nflverse provides no per-row report timestamp; snapshot observed at {retrieved.isoformat()}."
+                )
+                record_id = "|".join((
+                    str(self.config.season), week, player_id, injury, status, practice,
+                ))
                 updates.append(RawNFLUpdate(
                     source=self.source_name,
-                    source_record_id=f"{self.config.season}:{row['week']}:{player_id}:{occurred.isoformat()}",
-                    kind=EventKind.INJURY, player_name=player, team=team,
-                    occurred_at=occurred, retrieved_at=retrieved,
-                    status=EvidenceStatus.INFERRED, statement=statement,
+                    source_record_id=record_id,
+                    kind=EventKind.INJURY,
+                    player_name=player,
+                    team=team,
+                    occurred_at=retrieved,
+                    retrieved_at=retrieved,
+                    status=EvidenceStatus.INFERRED,
+                    statement=statement,
                     source_url=self.config.url,
                 ))
             except (TypeError, ValueError) as exc:

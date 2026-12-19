@@ -104,6 +104,35 @@ class PredictionLedgerTests(unittest.TestCase):
         self.assertEqual(summary.sample_size, 0)
         self.assertIsNone(summary.score_mae)
 
+    def test_calibration_is_isolated_between_two_leagues(self):
+        first = self.record()
+        second_league = "470.l.1308208"
+        second = self.record(
+            league_key=second_league,
+            team_key=f"{second_league}.t.2",
+            opponent_team_key=f"{second_league}.t.3",
+            predicted_score=90.0,
+            predicted_win_probability=.2,
+            input_hash="b" * 64,
+        )
+        self.ledger.record_outcome(
+            first.prediction_id, actual_score=125.5, actual_win=True,
+            source="synthetic-league-a", recorded_at=NOW,
+        )
+        self.ledger.record_outcome(
+            second.prediction_id, actual_score=80.0, actual_win=False,
+            source="synthetic-league-b", recorded_at=NOW,
+        )
+        league_a = self.ledger.calibration_summary(league_key=LEAGUE)
+        league_b = self.ledger.calibration_summary(league_key=second_league)
+        combined = self.ledger.calibration_summary()
+        self.assertEqual(league_a.sample_size, 1)
+        self.assertEqual(league_b.sample_size, 1)
+        self.assertEqual(combined.sample_size, 2)
+        self.assertEqual(league_a.score_mae, 5.0)
+        self.assertEqual(league_b.score_mae, 10.0)
+        self.assertNotEqual(first.prediction_id, second.prediction_id)
+
     def test_outcome_requires_existing_prediction(self):
         with self.assertRaises(KeyError):
             self.ledger.record_outcome(

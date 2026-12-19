@@ -47,6 +47,9 @@ jobs:
         env:
           DNA_NFL_WEEK: "16"
         run: python scripts/check_public_market_feed.py
+      - name: Live current NFL stadium registry smoke check
+        if: ${{ !cancelled() && steps.unit_tests.outcome == 'success' }}
+        run: python scripts/check_stadium_registry.py
       - name: Live Yahoo schedule shadow check
         if: ${{ !cancelled() && steps.unit_tests.outcome == 'success' }}
         env:

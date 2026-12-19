@@ -47,6 +47,8 @@ shadow run observes and records; it never executes a fantasy transaction.
 
 | NFL team context / playoff motivation | Implemented; live CI verification pending | Current ESPN standings are required for all 32 NFL teams. Explicit playoff-clinch/elimination markers are retained only when provided; a seed alone does not prove a locked seed, bye, or starter-rest plan. Team motivation and shutdown signals remain unconfirmed unless supported by current standings plus official team/player status evidence. |
 
+| Team shutdown / rest intelligence | Conservative explicit-marker watch implemented; CI verification pending | The system distinguishes confirmed playoff clinch, elimination, conflicting markers, and unknown. It does not equate a clinch with a locked seed or a rest plan, nor elimination with player shutdown. Any production/usage change still requires current team/player news and observed role evidence. |
+
 ## League isolation contract
 
 These are two separate data domains and must be executed as separate runs:

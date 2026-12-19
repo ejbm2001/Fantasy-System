@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from dna.nflverse_contracts import (
     NFLVERSE_CONTRACTS_URL, NflverseContractsAdapter, SOURCE_NAME,
-    SQLiteContractHistoryStore, refresh_contract_history,
+    SQLiteContractHistoryStore, refresh_contract_history, normalize_contract_history,
 )
 from dna.models import EvidenceStatus
 
@@ -77,6 +77,15 @@ class NflverseContractsAdapterTests(unittest.TestCase):
         self.assertTrue(records[0].is_active)
         self.assertEqual(records[0].contract_history[0]["contract_type"], "Extension")
         self.assertEqual(records[0].contract_history[0]["status"], "Active")
+        events = normalize_contract_history(records)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0].contract_type, "Extension")
+        self.assertEqual(events[0].status, "Active")
+        self.assertEqual(events[0].year_signed, 2024)
+        self.assertEqual(events[0].total_value_usd, 80_000_000)
+        self.assertTrue(events[0].is_active)
+        self.assertIn("year-only", events[0].evidence.statement)
+        self.assertFalse(hasattr(events[0], "signed_at"))
         self.assertIn("parquet", calls[0][1]["Accept"])
 
     def test_otc_identity_fallback_when_gsis_missing(self):

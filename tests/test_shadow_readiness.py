@@ -165,7 +165,7 @@ class ShadowReadinessTests(unittest.TestCase):
                 "injuries", "transactions", "usage", "weather", "markets", "contracts"
             )
         ))
-        self.assertIn("nfl_source_missing:team_context", result.blockers)
+        self.assertIn("required_nfl_source_missing:team_context", result.blockers)
 
     def test_future_timestamp_blocks(self):
         result = self.assess(nfl_sources=(source("injuries", retrieved_at=NOW + timedelta(minutes=1)),

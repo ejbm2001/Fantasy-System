@@ -278,8 +278,8 @@ class YahooFantasyReadOnlyClient(YahooFantasyScheduleClient):
                  if self._local_name(node.tag) == "league_key" and node.text),
                 None,
             )
-            if response_league and response_league != league_key:
-                raise YahooApiError("Yahoo player-points response belongs to another league")
+            if response_league != league_key:
+                raise YahooApiError("Yahoo player-points response is missing or belongs to another league")
             returned: set[str] = set()
             retrieved_at = self.clock()
             if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
@@ -349,10 +349,7 @@ class YahooFantasyReadOnlyClient(YahooFantasyScheduleClient):
                     stats=tuple(stats), retrieved_at=retrieved_at,
                     payload_sha256=digest,
                 ))
-            missing_chunk = set(chunk) - returned
             # Missing players are aggregated after all chunks; do not infer zero.
-            if missing_chunk:
-                duplicates.extend([])
         returned_keys = {item.player_key for item in players}
         missing = tuple(sorted(set(keys) - returned_keys))
         duplicate_keys = tuple(sorted(set(duplicates)))

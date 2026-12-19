@@ -33,6 +33,8 @@ shadow run observes and records; it never executes a fantasy transaction.
 
 | Betting market lines | Adapter implemented; live CI verification pending | ESPN current-week odds parser supplies spread, total, moneylines, and over/under prices when present. It separately tracks explicit handle/ticket percentage fields and leaves them unknown when absent. No opening-line movement or handle/ticket values are inferred from unrelated fields. Current source is inferred and undocumented; completeness requires odds for every event in the requested week. |
 
+| Recent snap-share trends | Implemented; CI verification pending | Three-appearance descriptive trends are computed from PFR IDs and team-specific records. Shares are source fractions from 0 to 1. Missing appearances are not treated as zero; the feed remains incomplete if any source rows are rejected. Targets, routes, carries, and red-zone/goal-line touches remain separate missing usage dimensions. |
+
 ## League isolation contract
 
 These are two separate data domains and must be executed as separate runs:

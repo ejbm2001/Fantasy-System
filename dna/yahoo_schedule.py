@@ -1,4 +1,4 @@
-""""Yahoo team-level schedule fallback parser (no credentials or network policy)."""
+"""Yahoo team-level schedule fallback parser (no credentials or network policy)."""
 
 from __future__ import annotations
 
@@ -25,11 +25,12 @@ class YahooScheduleResult:
     requested_team_keys: tuple[str, ...]
     teams_with_response: tuple[str, ...]
     missing_team_responses: tuple[str, ...]
+    unmatched_team_keys: tuple[str, ...]
     conflicts: tuple[str, ...]
 
     @property
     def complete(self) -> bool:
-        return not self.missing_team_responses and not self.unmatched_team_keys and not self.conflicts
+        return not (self.missing_team_responses or self.unmatched_team_keys or self.conflicts)
 
 
 def _local(tag: str) -> str:
@@ -52,7 +53,7 @@ def parse_yahoo_team_matchups(
 
     The caller owns OAuth and HTTP transport. Each mapping key is the team key
     requested from Yahoo; each value is the raw XML response. Missing team
-    responses and inconsistent duplicate matchup records fail closed.
+    responses, unpaired teams, and inconsistent duplicate records fail closed.
     """
     expected = tuple(dict.fromkeys(str(x) for x in expected_team_keys))
     requested_weeks = None if weeks is None else {int(x) for x in weeks}
@@ -97,20 +98,26 @@ def parse_yahoo_team_matchups(
             if team_keys[0] == team_keys[1]:
                 conflicts.append(f"self-pairing in matchup {matchup_id}")
                 continue
+
             row = YahooMatchup(week, matchup_id, team_keys[0], team_keys[1])
             key = (week, matchup_id)
             prior = parsed.get(key)
-            if prior is not None and prior != row:
-                conflicts.append(f"conflicting matchup {matchup_id} in week {week}")
+            if prior is not None:
+                prior_teams = {prior.home_team_key, prior.away_team_key}
+                row_teams = {row.home_team_key, row.away_team_key}
+                if prior_teams != row_teams:
+                    conflicts.append(f"conflicting matchup {matchup_id} in week {week}")
             else:
                 parsed[key] = row
 
     missing = tuple(team for team in expected if team not in teams_with_response)
+    scheduled = {team for row in parsed.values() for team in (row.home_team_key, row.away_team_key)}
+    unmatched = tuple(team for team in expected if team not in scheduled)
     return YahooScheduleResult(
         matchups=tuple(sorted(parsed.values(), key=lambda x: (x.week, x.matchup_id))),
         requested_team_keys=expected,
         teams_with_response=tuple(teams_with_response),
         missing_team_responses=missing,
+        unmatched_team_keys=unmatched,
         conflicts=tuple(conflicts),
     )
-"

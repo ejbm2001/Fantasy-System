@@ -1,8 +1,11 @@
 import unittest
+import tempfile
+from pathlib import Path
 from datetime import datetime, timezone
 
 from dna.nflverse_contracts import (
     NFLVERSE_CONTRACTS_URL, NflverseContractsAdapter, SOURCE_NAME,
+    SQLiteContractHistoryStore, refresh_contract_history,
 )
 from dna.models import EvidenceStatus
 
@@ -77,6 +80,37 @@ class NflverseContractsAdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "timezone-aware"):
             adapter.fetch_records()
 
+
+    def test_refresh_persists_history_and_deduplicates_repeated_backfill(self):
+        adapter, _ = self.adapter((HEADER + ROW).encode())
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteContractHistoryStore(str(Path(directory) / "contracts.sqlite"))
+            first = refresh_contract_history(adapter, store)
+            second = refresh_contract_history(adapter, store)
+            rows = store.list_records()
+            store.close()
+        self.assertEqual(first.records_fetched, 1)
+        self.assertEqual(second.records_stored, 1)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["occurrence_count"], 2)
+        self.assertEqual(rows[0]["evidence_status"], "inferred")
+        self.assertEqual(rows[0]["first_seen_at"], NOW.isoformat())
+
+    def test_store_rejects_naive_seen_timestamp(self):
+        adapter, _ = self.adapter((HEADER + ROW).encode())
+        records = adapter.fetch_records()
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteContractHistoryStore(str(Path(directory) / "contracts.sqlite"))
+            with self.assertRaisesRegex(ValueError, "timezone-aware"):
+                store.upsert_many(records, seen_at=datetime(2026, 12, 18))
+            store.close()
+
+    def test_store_rejects_invalid_limit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteContractHistoryStore(str(Path(directory) / "contracts.sqlite"))
+            with self.assertRaises(ValueError):
+                store.list_records(limit=0)
+            store.close()
 
 if __name__ == "__main__":
     unittest.main()

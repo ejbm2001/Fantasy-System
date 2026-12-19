@@ -23,6 +23,7 @@ def main() -> int:
         f"source=nflverse-pfr-snap-counts season={season} "
         f"records={len(result.records)} weeks={weeks} "
         f"complete={str(result.complete).lower()} "
+        f"unresolved_identities={result.unresolved_identity_count} "
         f"rejected={len(result.rejected_rows)} first_rejection={first_rejection!r} "
         f"evidence_status=inferred timestamp_precision=week_plus_retrieval"
     )

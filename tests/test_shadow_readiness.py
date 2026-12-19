@@ -115,6 +115,15 @@ class ShadowReadinessTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "belong"):
             self.assess(expected_team_keys=("470.l.1308208.t.1",))
 
+
+    def test_missing_team_standings_context_blocks(self):
+        result = self.assess(nfl_sources=tuple(
+            source(key) for key in (
+                "injuries", "transactions", "usage", "weather", "markets", "contracts"
+            )
+        ))
+        self.assertIn("nfl_source_missing:team_context", result.blockers)
+
     def test_future_timestamp_blocks(self):
         result = self.assess(nfl_sources=(source("injuries", retrieved_at=NOW + timedelta(minutes=1)),
                                           source("contracts")))

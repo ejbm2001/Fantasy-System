@@ -75,6 +75,16 @@ class ESPNMarketAdapterTests(unittest.TestCase):
         self.assertEqual(result.events_without_odds, ("g2",))
         self.assertFalse(result.complete)
 
+
+    def test_requires_both_spread_and_total_for_market_coverage(self):
+        payload = json.loads(document([event("g1")]))
+        del payload["events"][0]["competitions"][0]["odds"][0]["overUnder"]
+        adapter, _ = self.adapter(json.dumps(payload))
+        result = adapter.fetch_week(2026, 16)
+        self.assertFalse(result.complete)
+        self.assertEqual(result.lines, ())
+        self.assertEqual(result.events_without_odds, ("g1",))
+
     def test_reads_handle_and_ticket_only_when_explicitly_supplied(self):
         payload = json.loads(document([event("g1")]))
         payload["events"][0]["competitions"][0]["odds"][0]["handlePercentage"] = 63

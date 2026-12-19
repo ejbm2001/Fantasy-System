@@ -137,6 +137,22 @@ def evaluate_shadow_readiness(
             league_truth.schedule.requested_team_keys
         ) != set(expected):
             blockers.append("schedule_team_set_mismatch")
+        target_matchups = tuple(
+            item for item in league_truth.schedule.matchups
+            if item.week == target_week
+        )
+        target_team_appearances = [
+            team_key
+            for matchup in target_matchups
+            for team_key in (matchup.home_team_key, matchup.away_team_key)
+        ]
+        if (
+            len(target_matchups) != len(expected) // 2
+            or len(expected) % 2 != 0
+            or set(target_team_appearances) != set(expected)
+            or len(target_team_appearances) != len(set(target_team_appearances))
+        ):
+            blockers.append("target_week_schedule_coverage_incomplete")
         age = now - league_truth.retrieved_at.astimezone(timezone.utc)
         if age < timedelta(0):
             blockers.append("league_truth_timestamp_in_future")

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sys
+from collections import Counter
 from pathlib import Path
 from datetime import datetime, timezone
 
@@ -16,7 +17,7 @@ def main() -> int:
     if not result.records:
         raise SystemExit("LIVE_SOURCE_ERROR source=nflverse-snap-counts reason=empty-feed")
     status = "LIVE_SOURCE_OK" if result.complete else "LIVE_SOURCE_PARTIAL"
-    first_rejection = result.rejected_rows[0] if result.rejected_rows else "none"
+    rejection_reasons = Counter(item.split(": ", 1)[-1] for item in result.rejected_rows)
     weeks = sorted({item.week for item in result.records})
     print(
         f"{status} "
@@ -24,7 +25,7 @@ def main() -> int:
         f"records={len(result.records)} weeks={weeks} "
         f"complete={str(result.complete).lower()} "
         f"unresolved_identities={result.unresolved_identity_count} "
-        f"rejected={len(result.rejected_rows)} first_rejection={first_rejection!r} "
+        f"rejected={len(result.rejected_rows)} rejection_reasons={dict(rejection_reasons)!r} "
         f"evidence_status=inferred timestamp_precision=week_plus_retrieval"
     )
     # Partial data is useful for diagnostics but must not satisfy the usage gate.

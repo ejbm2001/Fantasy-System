@@ -149,6 +149,10 @@ class ShadowReadinessTests(unittest.TestCase):
         self.assertIn("yahoo_scoring_validation_mismatch", result.blockers)
 
 
+    def test_incomplete_yahoo_scoring_validation_blocks(self):
+        result = self.assess(league_truth=truth(scoring_points_checked=20, scoring_points_incomplete=1))
+        self.assertIn("yahoo_scoring_validation_incomplete", result.blockers)
+
     def test_missing_target_week_matchups_blocks(self):
         result = self.assess(league_truth=truth(target_week_matchup_count=0))
         self.assertIn("target_week_matchups_missing", result.blockers)

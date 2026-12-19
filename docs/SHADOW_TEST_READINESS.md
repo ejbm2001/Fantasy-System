@@ -51,6 +51,8 @@ shadow run observes and records; it never executes a fantasy transaction.
 
 | Yahoo custom scoring normalization | Implemented; CI verification pending | Yahoo game stat categories are retrieved separately and joined to league stat modifiers. The normalized truth object now exposes named scoring rules; missing category IDs block readiness rather than leaving numeric-only scoring settings. Roster players also retain their NFL team abbreviation when supplied. |
 
+| Historical scoring baseline | Implemented; authenticated live verification pending | The preflight requests up to four prior weeks of Yahoo player points in each league's scoring context and builds a three-appearance rolling actual-points baseline. Missing points are not treated as zero. The result is explicitly a low-confidence historical baseline, not a player projection or recommendation. |
+
 ## League isolation contract
 
 These are two separate data domains and must be executed as separate runs:

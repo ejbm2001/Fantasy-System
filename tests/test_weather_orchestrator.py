@@ -19,13 +19,13 @@ def evidence(name):
 
 
 def line(event_id="g1", *, state="pre", city="Orchard Park", state_code="NY",
-         kickoff=KICKOFF, home="BUF", away="MIA"):
+         kickoff=KICKOFF, home="BUF", away="MIA", venue_name="Highmark Stadium"):
     return NFLMarketLine(
         event_id=event_id, game_date=kickoff, home_team=home, away_team=away,
         provider="ESPN BET", details="BUF -3.5", spread=3.5, total=47.5,
         home_moneyline=-170, away_moneyline=150, over_odds=-110, under_odds=-110,
         handle_pct=None, ticket_pct=None, retrieved_at=NOW, evidence=evidence("market"),
-        venue_name="Highmark Stadium", venue_city=city, venue_state=state_code,
+        venue_name=venue_name, venue_city=city, venue_state=state_code,
         game_state=state,
     )
 
@@ -98,6 +98,30 @@ class WeatherOrchestratorTests(unittest.TestCase):
         )
         self.assertFalse(result.complete)
         self.assertIn("game_state_or_kickoff_unknown", result.rejected_events[0])
+
+
+    def test_stadium_name_can_confirm_city_alias_but_state_must_match(self):
+        record = StadiumRegistryRecord(
+            team="LV", stadium="Allegiant Stadium", latitude=36.09, longitude=-115.18,
+            roof="closed", source_roof_type="Dome", city="Paradise",
+            state="Nevada", country="United States", retrieved_at=NOW,
+            evidence=evidence("stadium-lv"),
+        )
+        stadiums = StadiumRegistryResult((record,), NOW, 1, ())
+        adapter = FakeWeatherAdapter()
+        result = fetch_week_weather(
+            market([line(home="LV", city="Las Vegas", state_code="NV",
+                         venue_name="Allegiant Stadium")]),
+            stadiums, adapter, now=NOW,
+        )
+        self.assertTrue(result.complete)
+        self.assertEqual(len(adapter.calls), 1)
+        mismatch = fetch_week_weather(
+            market([line(home="LV", city="Las Vegas", state_code="CA",
+                         venue_name="Allegiant Stadium")]),
+            stadiums, FakeWeatherAdapter(), now=NOW,
+        )
+        self.assertFalse(mismatch.complete)
 
     def test_incomplete_stadium_registry_blocks_weather_join(self):
         with self.assertRaisesRegex(ValueError, "registry is incomplete"):

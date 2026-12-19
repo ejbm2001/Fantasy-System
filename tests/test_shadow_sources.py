@@ -10,12 +10,14 @@ from dna.shadow_sources import (
     snapshot_from_markets,
     snapshot_from_snap_counts,
     snapshot_from_usage,
+    snapshot_from_team_standings,
     snapshot_from_transactions,
     snapshot_from_weather,
 )
 from dna.snap_counts_feed import SnapCountRecord, SnapCountsResult
 from dna.player_stats_feed import PlayerStatsResult
 from dna.transaction_feed import TransactionFeedResult
+from dna.team_standings_feed import TeamStandingsResult
 
 NOW = datetime(2026, 12, 19, 12, tzinfo=timezone.utc)
 
@@ -92,6 +94,18 @@ class ShadowSourceSnapshotTests(unittest.TestCase):
         self.assertEqual(injury.source_key, "injuries")
         self.assertEqual(contract.source_key, "contracts")
         self.assertEqual(injury.evidence_status, EvidenceStatus.INFERRED)
+
+
+    def test_team_standings_snapshot_is_a_required_team_context_source(self):
+        standings = TeamStandingsResult(
+            season=2026,
+            teams=(SimpleNamespace(evidence=evidence("standing")),),
+            retrieved_at=NOW, expected_team_count=1, rejected_rows=(),
+        )
+        snapshot = snapshot_from_team_standings(standings)
+        self.assertEqual(snapshot.source_key, "team_context")
+        self.assertTrue(snapshot.complete)
+        self.assertEqual(snapshot.evidence_status, EvidenceStatus.INFERRED)
 
     def test_weather_snapshot_requires_all_expected_games(self):
         forecast = SimpleNamespace(retrieved_at=NOW, evidence=evidence("weather"))

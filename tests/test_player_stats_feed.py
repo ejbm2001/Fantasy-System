@@ -55,6 +55,15 @@ class NflversePlayerStatsTests(unittest.TestCase):
         with self.assertRaisesRegex(PlayerStatsFeedError, "no usable"):
             adapter.fetch_records()
 
+
+    def test_provider_na_tokens_remain_unknown(self):
+        row = ROW.replace(",0.24,0.31,0.52", ",NA,N/A,nan")
+        adapter, _ = self.adapter(HEADER + "\\n" + row + "\\n")
+        record = adapter.fetch_records().records[0]
+        self.assertIsNone(record.target_share)
+        self.assertIsNone(record.air_yards_share)
+        self.assertIsNone(record.wopr)
+
     def test_preserves_missing_player_id_as_unresolved(self):
         row = ROW.replace("00-0031234,", ",")
         adapter, _ = self.adapter(HEADER + "\n" + row + "\n")

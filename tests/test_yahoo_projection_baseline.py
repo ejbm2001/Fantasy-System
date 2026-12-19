@@ -16,7 +16,7 @@ def result(week, rows):
         requested_player_keys=(P1, P2),
         players=tuple(
             YahooPlayerWeekPoint(
-                player_key=key, week=week, points=points, stats=(),
+                league_key=LEAGUE, player_key=key, week=week, points=points, stats=(),
                 retrieved_at=NOW, payload_sha256="a" * 64,
             )
             for key, points in rows

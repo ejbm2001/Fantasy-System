@@ -43,6 +43,7 @@ class HistoricalContractRecord:
     guaranteed_usd: int | None
     evidence: EvidenceRecord
     data_quality_flags: tuple[str, ...] = ()
+    contract_history: tuple[dict[str, object], ...] = ()
 
 
 def _optional_number(value: str, field: str) -> float | None:
@@ -109,7 +110,11 @@ class NflverseContractsAdapter:
         if payload[:4] == b"PAR1":
             try:
                 import pyarrow.parquet as parquet
-                table = parquet.read_table(io.BytesIO(payload), columns=sorted(REQUIRED_COLUMNS))
+                parquet_buffer = io.BytesIO(payload)
+                schema_columns = set(parquet.read_schema(parquet_buffer).names)
+                selected_columns = REQUIRED_COLUMNS | ({"contract_history"} & schema_columns)
+                parquet_buffer.seek(0)
+                table = parquet.read_table(parquet_buffer, columns=sorted(selected_columns))
                 parquet_rows = table.to_pylist()
             except ImportError as exc:
                 raise RuntimeError(
@@ -119,8 +124,15 @@ class NflverseContractsAdapter:
                 raise ValueError("nflverse contracts response is not valid Parquet") from exc
             columns = set(table.column_names)
             reader_rows = [
-                {key: ("" if value is None else str(value).lower() if isinstance(value, bool) else str(value))
-                 for key, value in row.items()}
+                {
+                    key: (
+                        "" if value is None
+                        else value if isinstance(value, (list, dict))
+                        else str(value).lower() if isinstance(value, bool)
+                        else str(value)
+                    )
+                    for key, value in row.items()
+                }
                 for row in parquet_rows
             ]
         else:
@@ -170,6 +182,14 @@ class NflverseContractsAdapter:
                     quality_flags.append("reported_signing_year_is_in_future")
                 if value is not None and guaranteed is not None and guaranteed > value:
                     quality_flags.append("reported_guarantees_exceed_total_value")
+                raw_history = row.get("contract_history", [])
+                if raw_history in ("", None):
+                    raw_history = []
+                if not isinstance(raw_history, list) or any(
+                    not isinstance(entry, dict) for entry in raw_history
+                ):
+                    quality_flags.append("contract_history_payload_unusable")
+                    raw_history = []
                 evidence = EvidenceRecord(
                     evidence_id=f"nflverse-contract-{record_id}",
                     status=EvidenceStatus.INFERRED,
@@ -197,6 +217,7 @@ class NflverseContractsAdapter:
                     guaranteed_usd=guaranteed,
                     evidence=evidence,
                     data_quality_flags=tuple(quality_flags),
+                    contract_history=tuple(raw_history),
                 ))
                 seen.add(record_id)
             except (KeyError, TypeError, ValueError) as exc:
@@ -225,12 +246,17 @@ class SQLiteContractHistoryStore:
             evidence_status TEXT NOT NULL, retrieved_at TEXT NOT NULL, source_url TEXT,
             first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL,
             occurrence_count INTEGER NOT NULL CHECK (occurrence_count >= 1),
-            data_quality_flags TEXT NOT NULL DEFAULT '[]'
+            data_quality_flags TEXT NOT NULL DEFAULT '[]',
+            contract_history_json TEXT NOT NULL DEFAULT '[]'
         )""")
         columns = {row[1] for row in self._db.execute("PRAGMA table_info(contract_history)")}
         if "data_quality_flags" not in columns:
             self._db.execute(
                 "ALTER TABLE contract_history ADD COLUMN data_quality_flags TEXT NOT NULL DEFAULT '[]'"
+            )
+        if "contract_history_json" not in columns:
+            self._db.execute(
+                "ALTER TABLE contract_history ADD COLUMN contract_history_json TEXT NOT NULL DEFAULT '[]'"
             )
         self._db.commit()
 
@@ -255,14 +281,15 @@ class SQLiteContractHistoryStore:
                 item.total_value_usd, item.apy_usd, item.guaranteed_usd,
                 item.evidence.source, item.evidence.status.value, retrieved,
                 item.evidence.source_url, seen, seen, json.dumps(item.data_quality_flags),
+                json.dumps(item.contract_history, sort_keys=True),
             ))
         with self._lock, self._db:
             self._db.executemany("""INSERT INTO contract_history
                 (record_id, player_id, player_name, position, team, is_active,
                  year_signed, years, total_value_usd, apy_usd, guaranteed_usd,
                  source, evidence_status, retrieved_at, source_url, first_seen_at,
-                 last_seen_at, occurrence_count, data_quality_flags)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+                 last_seen_at, occurrence_count, data_quality_flags, contract_history_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
                 ON CONFLICT(record_id) DO UPDATE SET
                   player_name=excluded.player_name, position=excluded.position,
                   team=excluded.team, is_active=excluded.is_active,
@@ -272,6 +299,7 @@ class SQLiteContractHistoryStore:
                   retrieved_at=excluded.retrieved_at, source_url=excluded.source_url,
                   last_seen_at=excluded.last_seen_at,
                   data_quality_flags=excluded.data_quality_flags,
+                  contract_history_json=excluded.contract_history_json,
                   occurrence_count=contract_history.occurrence_count + 1""", rows)
         return len(rows)
 
@@ -283,6 +311,7 @@ class SQLiteContractHistoryStore:
             "year_signed", "years", "total_value_usd", "apy_usd", "guaranteed_usd",
             "source", "evidence_status", "retrieved_at", "source_url",
             "first_seen_at", "last_seen_at", "occurrence_count", "data_quality_flags",
+            "contract_history_json",
         )
         with self._lock:
             rows = self._db.execute(

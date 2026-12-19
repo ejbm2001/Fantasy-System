@@ -1,7 +1,7 @@
 """D.N.A. fantasy-football intelligence foundation."""
 
 from .contracts import ContractAssessment, ContractEvent, ContractEventKind, assess_contract_event
-from .nflverse_contracts import HistoricalContractRecord, NflverseContractsAdapter
+from .nflverse_contracts import (\n    ContractHistoryRefresh, HistoricalContractRecord, NflverseContractsAdapter,\n    SQLiteContractHistoryStore, refresh_contract_history,\n)
 from .contract_monitoring import (
     ContractChange, ContractChangeClass, ContractProductionReview, ContractSnapshot,
     UsageWindow, compare_contract_usage, detect_contract_change,

@@ -119,6 +119,8 @@ def evaluate_shadow_readiness(
             blockers.append("yahoo_scoring_validation_sample_too_small")
         if league_truth.scoring_points_mismatches:
             blockers.append("yahoo_scoring_validation_mismatch")
+        if league_truth.scoring_points_incomplete:
+            blockers.append("yahoo_scoring_validation_incomplete")
         if league_truth.target_week_matchup_count == 0:
             blockers.append("target_week_matchups_missing")
         if league_truth.target_week_matchup_incomplete_count:

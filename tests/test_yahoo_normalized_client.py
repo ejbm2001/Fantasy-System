@@ -30,7 +30,7 @@ def xml_resources():
         </stats></stat_categories></game></fantasy_content>""",
         f"team/{TEAMS[0]}/roster;week={WEEK}": f"""<fantasy_content><team><team_key>{TEAMS[0]}</team_key>
         <roster><players><player><player_key>p1</player_key><name><full>Player One</full></name>
-        <primary_position>QB</primary_position><eligible_positions><position>QB</position>
+        <primary_position>QB</primary_position><editorial_team_abbr>BUF</editorial_team_abbr><eligible_positions><position>QB</position>
         </eligible_positions><selected_position><position>QB</position></selected_position></player></players></roster></team></fantasy_content>""",
         f"team/{TEAMS[1]}/roster;week={WEEK}": f"""<fantasy_content><team><team_key>{TEAMS[1]}</team_key>
         <roster><players><player><player_key>p2</player_key><name><full>Player Two</full></name>

@@ -10,6 +10,8 @@ from datetime import datetime, timezone
 from hashlib import sha256
 from xml.etree import ElementTree
 
+from .yahoo_schedule import YahooScheduleResult
+
 
 class YahooTruthParseError(ValueError):
     """Raised when Yahoo league truth cannot be normalized completely."""
@@ -60,6 +62,22 @@ class YahooLeagueTruth:
     rosters: tuple[YahooTeamRoster, ...]
     retrieved_at: datetime
     payload_hashes: tuple[tuple[str, str], ...]
+
+    def as_readiness_snapshot(self, schedule: YahooScheduleResult):
+        """Convert normalized provider truth into the fail-closed readiness contract."""
+        from .shadow_readiness import LeagueTruthSnapshot
+
+        return LeagueTruthSnapshot(
+            league_key=self.league_key,
+            team_keys=self.team_keys,
+            settings_verified=self.settings_verified,
+            roster_team_keys=self.roster_team_keys,
+            standings_team_keys=self.standings_team_keys,
+            available_players_retrieved=False,
+            schedule=schedule,
+            retrieved_at=self.retrieved_at,
+            source="yahoo",
+        )
 
     @property
     def roster_team_keys(self) -> tuple[str, ...]:

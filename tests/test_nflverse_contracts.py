@@ -109,6 +109,14 @@ class NflverseContractsAdapterTests(unittest.TestCase):
         self.assertEqual(record.year_signed, 2030)
         self.assertIn("reported_signing_year_is_in_future", record.data_quality_flags)
 
+
+    def test_unknown_legacy_signing_year_is_flagged_not_fabricated(self):
+        row = ROW.replace(",2024,", ",0,")
+        adapter, _ = self.adapter((HEADER + row).encode())
+        record = adapter.fetch_records()[0]
+        self.assertEqual(record.year_signed, 0)
+        self.assertIn("reported_signing_year_is_invalid_or_unknown", record.data_quality_flags)
+
     def test_year_granularity_is_preserved_without_fabricated_signing_date(self):
         adapter, _ = self.adapter((HEADER + ROW).encode())
         item = adapter.fetch_records()[0]

@@ -51,6 +51,8 @@
 
 | Public NFL transaction feed | Adapter implemented; live CI verification pending | `dna/transaction_feed.py` reads ESPN's public NFL transaction endpoint, preserves provider record ID, event timestamp, team, description, type, retrieval timestamp, and inferred provenance. It fails closed on malformed rows and explicitly marks the endpoint incomplete when its reported total exceeds the returned page; it does not pretend a partial page is a complete transaction history or infer player identity from description text. `scripts/check_public_transaction_feed.py` verifies the live endpoint in CI. ESPN's endpoint is public but undocumented and may change; do not treat it as official NFL transaction evidence.
 
+| Public snap-count usage feed | Adapter implemented; live CI verification pending | `dna/snap_counts_feed.py` reads the current-season nflverse/PFR snap-count CSV and preserves game ID, player PFR identity, team/opponent, season/week, offense/defense/special-teams snaps and percentages. Source precision is week/game ID plus retrieval time; no kickoff timestamp is fabricated. Evidence is inferred. This is a useful usage input, not a complete target-share/carry-share/route-participation model. `scripts/check_public_snap_counts_feed.py` performs a live CI smoke check. |
+
 ## Verification notes
 
 - Event assessments are conservative evidence summaries, not player-status adjudications or fantasy recommendations.

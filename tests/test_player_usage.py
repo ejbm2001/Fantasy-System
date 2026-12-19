@@ -77,6 +77,25 @@ class PlayerUsageTrendTests(unittest.TestCase):
         ])
         self.assertEqual(trends, ())
 
+
+    def test_invalid_share_ratios_are_not_used_in_trend_calculation(self):
+        trends = build_player_usage_trends([
+            record(1, target_share=.10),
+            record(2, target_share=1.2),
+            record(3, target_share=.30),
+        ])
+        self.assertEqual(len(trends), 1)
+        self.assertEqual(trends[0].target_shares, (.10, None, .30))
+        self.assertAlmostEqual(trends[0].target_share_change, .20)
+
+    def test_unknown_position_metadata_is_excluded_from_usage_trends(self):
+        trends = build_player_usage_trends([
+            record(1, position="UNKNOWN"),
+            record(2, position="UNKNOWN"),
+            record(3, position="UNKNOWN"),
+        ])
+        self.assertEqual(trends, ())
+
     def test_minimum_sample_validation(self):
         with self.assertRaisesRegex(ValueError, "at least two"):
             build_player_usage_trends([], min_appearances=1)

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+from dataclasses import replace
 import sys
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
@@ -37,6 +38,7 @@ from dna.weather_feed import OpenMeteoStadiumWeatherAdapter
 from dna.weather_orchestrator import fetch_week_weather
 from dna.yahoo_api import YahooFantasyReadOnlyClient
 from dna.yahoo_projection_baseline import build_yahoo_rolling_baselines
+from dna.yahoo_scoring_validation import validate_yahoo_player_points
 
 
 LEAGUES = ("470.l.131831", "470.l.1308208")
@@ -54,7 +56,8 @@ def _failed(key: str, name: str, now: datetime) -> NFLSourceSnapshot:
 
 
 
-def _fetch_player_baselines(client, league_key, player_keys, target_week):
+def _fetch_player_baselines(client, league_truth, player_keys, target_week):
+    league_key = league_truth.league_key
     historical_results = []
     for historical_week in range(max(1, target_week - 4), target_week):
         try:
@@ -72,6 +75,14 @@ def _fetch_player_baselines(client, league_key, player_keys, target_week):
         player_keys=player_keys, target_week=target_week,
         min_appearances=3, max_appearances=3,
     )
+    validations = tuple(
+        validate_yahoo_player_points(item, league_truth)
+        for result in historical_results for item in result.players
+        if item.points is not None
+    )
+    checked = sum(item.status in {"consistent", "mismatch"} for item in validations)
+    mismatches = sum(item.status == "mismatch" for item in validations)
+    incomplete = sum(item.status == "incomplete_stat_payload" for item in validations)
     available = sum(item.status == "baseline_available" for item in baselines)
     print(
         "SHADOW_PLAYER_BASELINES "
@@ -80,7 +91,12 @@ def _fetch_player_baselines(client, league_key, player_keys, target_week):
         f"insufficient_history={len(baselines) - available} "
         "baseline_type=rolling_actual_league_scoring confidence=low"
     )
-    return baselines
+    print(
+        "SHADOW_SCORING_VALIDATION "
+        f"league_key={league_key} checked={checked} mismatches={mismatches} "
+        f"incomplete_stat_payloads={incomplete} tolerance=0.05"
+    )
+    return baselines, (checked, mismatches, incomplete)
 
 
 def _public_nfl_sources(season: int, week: int, now: datetime) -> tuple[tuple[NFLSourceSnapshot, ...], TransactionFeedResult | None]:
@@ -221,8 +237,8 @@ def main() -> int:
                 for roster in truth.rosters
                 for player in roster.players
             )
-            _fetch_player_baselines(
-                client, league_key, roster_player_keys, week
+            _, scoring_validation = _fetch_player_baselines(
+                client, truth, roster_player_keys, week
             )
             if transaction_result is not None:
                 resolutions = tuple(
@@ -239,7 +255,12 @@ def main() -> int:
                     f"unmatched={sum(item.status == 'unmatched' for item in resolutions)}"
                 )
             schedule = client.fetch_team_matchups(league_key, expected_keys, weeks)
-            truth_snapshot = truth.as_readiness_snapshot(schedule)
+            truth_snapshot = replace(
+                truth.as_readiness_snapshot(schedule),
+                scoring_points_checked=scoring_validation[0],
+                scoring_points_mismatches=scoring_validation[1],
+                scoring_points_incomplete=scoring_validation[2],
+            )
         except Exception as exc:
             league_error = type(exc).__name__
         evaluated_at = datetime.now(timezone.utc)

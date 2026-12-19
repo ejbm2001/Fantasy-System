@@ -22,3 +22,12 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Live nflverse injury feed smoke check
         run: python scripts/check_public_injury_feed.py
+      - name: Live Yahoo schedule shadow check
+        if: ${{ secrets.YAHOO_ACCESS_TOKEN != '' }}
+        env:
+          YAHOO_ACCESS_TOKEN: ${{ secrets.YAHOO_ACCESS_TOKEN }}
+          YAHOO_TEAM_IDS: "1,2,3,4,5,6,7,8,9,10,11,12"
+          YAHOO_WEEKS: "15,16,17"
+        run: |
+          YAHOO_LEAGUE_KEY=470.l.131831 python scripts/fetch_yahoo_schedule.py
+          YAHOO_LEAGUE_KEY=470.l.1308208 python scripts/fetch_yahoo_schedule.py

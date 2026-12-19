@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from .models import EvidenceStatus
 from .shadow_readiness import NFLSourceSnapshot
 from .snap_counts_feed import SnapCountsResult
+from .player_stats_feed import PlayerStatsResult
 from .transaction_feed import TransactionFeedResult
 from .market_feed import MarketFeedResult
 from .weather_feed import KickoffWeather
@@ -73,6 +74,23 @@ def snapshot_from_snap_counts(result: SnapCountsResult) -> NFLSourceSnapshot:
         "usage", "nflverse-pfr-snap-counts", result.retrieved_at,
         len(result.records), result.complete,
         _status(item.evidence.status for item in result.records),
+    )
+
+
+
+def snapshot_from_usage(
+    snap_counts: SnapCountsResult, player_stats: PlayerStatsResult
+) -> NFLSourceSnapshot:
+    retrieved_at = min(snap_counts.retrieved_at, player_stats.retrieved_at)
+    statuses = (
+        *(item.evidence.status for item in snap_counts.records),
+        *(item.evidence.status for item in player_stats.records),
+    )
+    return _snapshot(
+        "usage", "nflverse-snap-counts+weekly-player-stats", retrieved_at,
+        len(snap_counts.records) + len(player_stats.records),
+        snap_counts.complete and player_stats.complete,
+        _status(statuses),
     )
 
 

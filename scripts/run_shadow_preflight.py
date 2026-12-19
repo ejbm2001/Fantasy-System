@@ -22,6 +22,7 @@ from dna.shadow_readiness import NFLSourceSnapshot, evaluate_shadow_readiness
 from dna.shadow_sources import (
     snapshot_from_contracts, snapshot_from_injuries, snapshot_from_markets,
     snapshot_from_usage, snapshot_from_transactions, snapshot_from_weather,
+    snapshot_from_team_standings,
 )
 from dna.snap_counts_feed import NflverseSnapCountsAdapter
 from dna.snap_usage import build_snap_usage_trends
@@ -30,6 +31,7 @@ from dna.player_usage import build_player_usage_trends
 from dna.stadium_registry import NflStadiumRegistryAdapter
 from dna.transaction_feed import ESPNTransactionAdapter, TransactionFeedResult
 from dna.transaction_resolution import resolve_transaction_for_league
+from dna.team_standings_feed import ESPNStandingsAdapter
 from dna.weather_feed import OpenMeteoStadiumWeatherAdapter
 from dna.weather_orchestrator import fetch_week_weather
 from dna.yahoo_api import YahooFantasyReadOnlyClient
@@ -103,6 +105,19 @@ def _public_nfl_sources(season: int, week: int, now: datetime) -> tuple[tuple[NF
         print(f"SHADOW_SOURCE_ERROR source=transactions error_type={type(exc).__name__}")
         snapshots["transactions"] = _failed("transactions", "espn-public-nfl-transactions", now)
 
+    try:
+        standings = ESPNStandingsAdapter(timeout_seconds=20).fetch_standings(season)
+        snapshots["team_context"] = snapshot_from_team_standings(standings)
+        print(
+            "SHADOW_TEAM_CONTEXT "
+            f"teams={len(standings.teams)} complete={str(standings.complete).lower()} "
+            f"clinch_markers={sum(item.clinched is True for item in standings.teams)} "
+            f"eliminated_markers={sum(item.eliminated is True for item in standings.teams)}"
+        )
+    except Exception as exc:
+        print(f"SHADOW_SOURCE_ERROR source=team_context error_type={type(exc).__name__}")
+        snapshots["team_context"] = _failed("team_context", "espn-public-nfl-standings", now)
+
     market = None
     try:
         market = ESPNMarketAdapter(timeout_seconds=20).fetch_week(season, week)
@@ -130,7 +145,7 @@ def _public_nfl_sources(season: int, week: int, now: datetime) -> tuple[tuple[NF
         snapshots["weather"] = _failed("weather", "open-meteo-stadium-forecast", now)
 
     return tuple(snapshots[key] for key in (
-        "injuries", "transactions", "usage", "weather", "markets", "contracts"
+        "injuries", "transactions", "usage", "weather", "markets", "contracts", "team_context"
     )), transaction_result
 
 

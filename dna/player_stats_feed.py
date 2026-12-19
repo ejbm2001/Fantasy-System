@@ -217,7 +217,7 @@ class NflversePlayerStatsAdapter:
     def _first_text_optional(row: dict, fields: tuple[str, ...]) -> str:
         for field in fields:
             value = row.get(field)
-            if isinstance(value, str) and value.strip():
+            if isinstance(value, str) and value.strip() and value.strip().casefold() not in {"na", "n/a", "nan", "none", "null"}:
                 return value.strip()
         return ""
 
@@ -240,7 +240,7 @@ class NflversePlayerStatsAdapter:
         value: object, field: str, minimum: float | None = None,
         maximum: float | None = None,
     ) -> float | None:
-        if value is None or (isinstance(value, str) and not value.strip()):
+        if value is None or (isinstance(value, str) and value.strip().casefold() in {"", "na", "n/a", "nan", "none", "null"}):
             return None
         if isinstance(value, bool):
             raise ValueError(f"{field} must be numeric")

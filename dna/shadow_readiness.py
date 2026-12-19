@@ -82,7 +82,7 @@ def evaluate_shadow_readiness(
     nfl_sources: Iterable[NFLSourceSnapshot],
     now: datetime,
     required_nfl_sources: Iterable[str] = (
-        "injuries", "transactions", "usage", "weather", "markets", "contracts"
+        "injuries", "transactions", "usage", "weather", "markets", "contracts", "team_context"
     ),
     require_available_players: bool = False,
     max_age: timedelta = timedelta(hours=24),
@@ -115,6 +115,14 @@ def evaluate_shadow_readiness(
             blockers.append("expected_team_set_mismatch")
         if not league_truth.settings_verified:
             blockers.append("league_settings_unverified")
+        if league_truth.scoring_points_checked < 10:
+            blockers.append("yahoo_scoring_validation_sample_too_small")
+        if league_truth.scoring_points_mismatches:
+            blockers.append("yahoo_scoring_validation_mismatch")
+        if league_truth.target_week_matchup_count == 0:
+            blockers.append("target_week_matchups_missing")
+        if league_truth.target_week_matchup_incomplete_count:
+            blockers.append("target_week_matchup_baseline_incomplete")
         if set(league_truth.roster_team_keys) != set(expected):
             blockers.append("roster_coverage_incomplete")
         if set(league_truth.standings_team_keys) != set(expected):

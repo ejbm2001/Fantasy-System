@@ -1,5 +1,6 @@
 """D.N.A. fantasy-football intelligence foundation."""
 
+from .contracts import ContractAssessment, ContractEvent, ContractEventKind, assess_contract_event
 from .data_ingestion import (
     IngestionConflict, IngestionResult, NFLDataAdapter, RawNFLUpdate,
     ingest_from_adapters, normalize_updates,
@@ -31,6 +32,7 @@ from .providers.sportsdataio import SportsDataIOEndpoints, build_sportsdataio_ad
 __version__ = "0.1.0"
 
 __all__ = [
+    "ContractAssessment", "ContractEvent", "ContractEventKind", "assess_contract_event",
     "SQLiteAlertStore", "NFLPollingRunner", "PollingCycle", "SQLitePollingStateStore",
     "OperationalAlert", "PollFailure", "RefreshResult", "build_alerts", "refresh_adapters",
     "EventKind", "EvidenceRecord", "EvidenceStatus", "ImpactLink", "NFLSignal",

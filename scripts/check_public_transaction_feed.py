@@ -9,19 +9,23 @@ from dna.transaction_feed import ESPNTransactionAdapter
 
 def main() -> int:
     result = ESPNTransactionAdapter(timeout_seconds=20).fetch_transactions()
-    if not result.transactions:
-        raise SystemExit("LIVE_SOURCE_ERROR source=espn-transactions reason=empty-or-unusable-feed")
+    if not result.complete or result.rejected:
+        detail = result.rejected[0] if result.rejected else "provider-reported page is incomplete"
+        raise SystemExit(
+            "LIVE_SOURCE_ERROR source=espn-transactions "
+            f"reported_count={result.reported_count} rejected={len(result.rejected)} "
+            f"reason={detail}"
+        )
     print(
         "LIVE_SOURCE_OK "
-        f"source=espn-public-nfl-transactions "
+        "source=espn-public-nfl-transactions "
         f"records={len(result.transactions)} "
         f"reported_count={result.reported_count} "
         f"complete={str(result.complete).lower()} "
+        f"no_events={str(not result.transactions).lower()} "
         f"rejected={len(result.rejected)} "
-        f"evidence_status=inferred"
+        "evidence_status=inferred"
     )
-    # A partial page is a successful source connection, but not complete
-    # transaction evidence and must remain a shadow-readiness blocker.
     return 0
 
 

@@ -67,6 +67,8 @@
 
 | Two-league read-only shadow preflight runner | Implemented; authenticated execution blocked by missing protected Yahoo token | `scripts/run_shadow_preflight.py` retrieves public NFL sources once, then evaluates Return of the Masters and House of Pain in separate Yahoo truth/schedule snapshots. It prints only blockers, warnings, counts, and source keys; no roster names, raw XML, tokens, or provider writes. It is wired into CI and safely skips when `YAHOO_ACCESS_TOKEN` is absent. It performs readiness evaluation only; it does not yet generate fantasy lineup projections or win probabilities. |
 
+| Weekly player opportunity stats | Adapter and trend engine implemented; live CI verification pending | `dna/player_stats_feed.py` ingests weekly carries, targets, receptions, yards, target share, air-yards share, and WOPR with week-level precision. `dna/player_usage.py` computes recent target/carry usage trends without imputing missing games or values; unresolved GSIS identities are excluded from player joins. Combined usage readiness now requires both this feed and snap participation. Routes, red-zone/goal-line opportunities, and direct team carry-share remain outstanding. |
+
 ## Verification notes
 
 - Event assessments are conservative evidence summaries, not player-status adjudications or fantasy recommendations.

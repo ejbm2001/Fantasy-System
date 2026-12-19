@@ -28,7 +28,8 @@ from dna.snap_usage import build_snap_usage_trends
 from dna.player_stats_feed import NflversePlayerStatsAdapter
 from dna.player_usage import build_player_usage_trends
 from dna.stadium_registry import NflStadiumRegistryAdapter
-from dna.transaction_feed import ESPNTransactionAdapter
+from dna.transaction_feed import ESPNTransactionAdapter, TransactionFeedResult
+from dna.transaction_resolution import resolve_transaction_for_league
 from dna.weather_feed import OpenMeteoStadiumWeatherAdapter
 from dna.weather_orchestrator import fetch_week_weather
 from dna.yahoo_api import YahooFantasyReadOnlyClient
@@ -48,8 +49,9 @@ def _failed(key: str, name: str, now: datetime) -> NFLSourceSnapshot:
     )
 
 
-def _public_nfl_sources(season: int, week: int, now: datetime) -> tuple[NFLSourceSnapshot, ...]:
+def _public_nfl_sources(season: int, week: int, now: datetime) -> tuple[tuple[NFLSourceSnapshot, ...], TransactionFeedResult | None]:
     snapshots: dict[str, NFLSourceSnapshot] = {}
+    transaction_result = None
 
     try:
         injury = NflverseInjuryReportAdapter(
@@ -95,8 +97,8 @@ def _public_nfl_sources(season: int, week: int, now: datetime) -> tuple[NFLSourc
         snapshots["usage"] = _failed("usage", "nflverse-pfr-snap-counts", now)
 
     try:
-        transactions = ESPNTransactionAdapter(timeout_seconds=30).fetch_transactions()
-        snapshots["transactions"] = snapshot_from_transactions(transactions)
+        transaction_result = ESPNTransactionAdapter(timeout_seconds=30).fetch_transactions()
+        snapshots["transactions"] = snapshot_from_transactions(transaction_result)
     except Exception as exc:
         print(f"SHADOW_SOURCE_ERROR source=transactions error_type={type(exc).__name__}")
         snapshots["transactions"] = _failed("transactions", "espn-public-nfl-transactions", now)
@@ -129,7 +131,7 @@ def _public_nfl_sources(season: int, week: int, now: datetime) -> tuple[NFLSourc
 
     return tuple(snapshots[key] for key in (
         "injuries", "transactions", "usage", "weather", "markets", "contracts"
-    ))
+    )), transaction_result
 
 
 def main() -> int:
@@ -150,12 +152,13 @@ def main() -> int:
         raise SystemExit("SHADOW_PREFLIGHT_ERROR unexpected league key set")
 
     weather_now = datetime.now(timezone.utc)
-    nfl_sources = _public_nfl_sources(season, week, weather_now)
+    nfl_sources, transaction_result = _public_nfl_sources(season, week, weather_now)
     client = YahooFantasyReadOnlyClient(token)
     reports = []
     for league_key in LEAGUES:
         expected_keys = tuple(f"{league_key}.t.{team_id}" for team_id in team_ids)
         truth_snapshot = None
+        truth = None
         league_error = None
         try:
             truth = client.fetch_normalized_league_truth(
@@ -163,6 +166,20 @@ def main() -> int:
             )
             schedule = client.fetch_team_matchups(league_key, expected_keys, weeks)
             truth_snapshot = truth.as_readiness_snapshot(schedule)
+            if transaction_result is not None:
+                resolutions = tuple(
+                    resolve_transaction_for_league(
+                        item, league_key=league_key, rosters=truth.rosters
+                    )
+                    for item in transaction_result.transactions
+                )
+                print(
+                    "SHADOW_TRANSACTION_LINKAGE "
+                    f"league_key={league_key} "
+                    f"resolved={sum(item.status == 'resolved' for item in resolutions)} "
+                    f"ambiguous={sum(item.status == 'ambiguous' for item in resolutions)} "
+                    f"unmatched={sum(item.status == 'unmatched' for item in resolutions)}"
+                )
         except Exception as exc:
             league_error = type(exc).__name__
         evaluated_at = datetime.now(timezone.utc)

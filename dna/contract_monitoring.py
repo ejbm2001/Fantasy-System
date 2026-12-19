@@ -81,13 +81,13 @@ def detect_contract_change(
     if previous is None:
         kind = (ContractEventKind.EXTENSION
                 if "extension" in current.contract_type.lower()
-                else ContractEventKind.NEW_TEAM_CONTRACT)
+                else ContractEventKind.FIRST_RECORDED_DEAL)
         return ContractChange(
             current.player_id, current.player_name, current.team,
             ContractChangeClass.FIRST_RECORDED_DEAL, kind, None, current,
             current.evidence.status,
             ("first observed contract record; prior history is not available",),
-            current.evidence.status is EvidenceStatus.VERIFIED,
+            False,
         )
 
     if current.signed_at < previous.signed_at:

@@ -24,14 +24,16 @@ class YahooTruthApiTests(unittest.TestCase):
         def transport(url, token, timeout):
             calls.append((url, token, timeout))
             team = next((key for key in TEAMS if f"/{key}/" in url), None)
+            if "/game/" in url:
+                return "<fantasy_content><game><game_key>470</game_key></game></fantasy_content>"
             return xml(team)
 
         client = YahooFantasyReadOnlyClient(
             "runtime-token", transport=transport, clock=lambda: NOW
         )
         snapshots = client.fetch_league_truth_resources(LEAGUE, TEAMS, 16)
-        self.assertEqual(len(snapshots), 5)
-        self.assertEqual(len(calls), 5)
+        self.assertEqual(len(snapshots), 6)
+        self.assertEqual(len(calls), 6)
         self.assertTrue(all(call[1] == "runtime-token" for call in calls))
         self.assertTrue(all(len(item.payload_sha256) == 64 for item in snapshots))
         self.assertEqual(
@@ -39,7 +41,8 @@ class YahooTruthApiTests(unittest.TestCase):
             [f"league/{LEAGUE}/settings", f"league/{LEAGUE}/teams",
              f"league/{LEAGUE}/standings"],
         )
-        self.assertEqual({item.team_key for item in snapshots[3:]}, set(TEAMS))
+        self.assertEqual(snapshots[3].resource_name, "game/470/stat_categories")
+        self.assertEqual({item.team_key for item in snapshots[4:]}, set(TEAMS))
         self.assertTrue(all(item.retrieved_at == NOW for item in snapshots))
 
     def test_rejects_cross_league_team_before_network(self):

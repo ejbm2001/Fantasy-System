@@ -16,11 +16,12 @@ def main() -> int:
     active = sum(item.is_active for item in records)
     identified = sum(bool(item.player_id) for item in records)
     flagged = sum(bool(item.data_quality_flags) for item in records)
+    history_entries = sum(len(item.contract_history) for item in records)
     print(
         "LIVE_SOURCE_OK "
         f"source=nflverse-historical-contracts records={len(records)} "
         f"active_records={active} identified_records={identified} "
-        f"records_with_quality_flags={flagged} "
+        f"records_with_quality_flags={flagged} nested_history_entries={history_entries} "
         "evidence_status=inferred date_precision=year_only format=parquet"
     )
     return 0

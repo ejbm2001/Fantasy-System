@@ -25,6 +25,8 @@ shadow run observes and records; it never executes a fantasy transaction.
 
 | NFL transactions | Adapter implemented; live CI verification pending | `dna/transaction_feed.py` reads ESPN's public NFL transaction endpoint. It preserves source IDs, event dates, team, transaction type, description, and inferred provenance. A paginated/partial response remains incomplete and blocks full transaction readiness; player identity is not guessed from prose. This public endpoint is undocumented, so it is not equivalent to an official NFL transaction feed. |
 
+| Player usage | Snap-count adapter implemented; live CI verification pending; usage intelligence incomplete | Current-season nflverse/PFR snap counts provide game-level offense/defense/special-teams participation with week-granular source precision and inferred provenance. They do not supply route participation, target share, carry share, red-zone usage, or goal-line usage. Full usage intelligence still requires those complementary inputs and identity-safe joins. |
+
 ## League isolation contract
 
 These are two separate data domains and must be executed as separate runs:

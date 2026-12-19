@@ -39,6 +39,7 @@ from dna.weather_orchestrator import fetch_week_weather
 from dna.yahoo_api import YahooFantasyReadOnlyClient
 from dna.yahoo_projection_baseline import build_yahoo_rolling_baselines
 from dna.yahoo_scoring_validation import validate_yahoo_player_points
+from dna.matchup_baseline import build_matchup_baselines, build_team_lineup_baselines
 
 
 LEAGUES = ("470.l.131831", "470.l.1308208")
@@ -237,7 +238,7 @@ def main() -> int:
                 for roster in truth.rosters
                 for player in roster.players
             )
-            _, scoring_validation = _fetch_player_baselines(
+            player_baselines, scoring_validation = _fetch_player_baselines(
                 client, truth, roster_player_keys, week
             )
             if transaction_result is not None:
@@ -255,11 +256,28 @@ def main() -> int:
                     f"unmatched={sum(item.status == 'unmatched' for item in resolutions)}"
                 )
             schedule = client.fetch_team_matchups(league_key, expected_keys, weeks)
+            team_baselines = build_team_lineup_baselines(
+                truth.rosters, player_baselines, league_key=league_key, week=week
+            )
+            matchup_baselines = build_matchup_baselines(
+                schedule, team_baselines, league_key=league_key, week=week
+            )
+            incomplete_matchups = sum(not item.complete for item in matchup_baselines)
+            print(
+                "SHADOW_MATCHUP_BASELINES "
+                f"league_key={league_key} week={week} "
+                f"matchups={len(matchup_baselines)} "
+                f"complete={len(matchup_baselines) - incomplete_matchups} "
+                f"incomplete={incomplete_matchups} "
+                "win_probabilities=not_generated baseline_type=rolling_actual_current_lineup"
+            )
             truth_snapshot = replace(
                 truth.as_readiness_snapshot(schedule),
                 scoring_points_checked=scoring_validation[0],
                 scoring_points_mismatches=scoring_validation[1],
                 scoring_points_incomplete=scoring_validation[2],
+                target_week_matchup_count=len(matchup_baselines),
+                target_week_matchup_incomplete_count=incomplete_matchups,
             )
         except Exception as exc:
             league_error = type(exc).__name__

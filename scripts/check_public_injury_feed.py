@@ -1,7 +1,11 @@
 """Live public-source smoke check for the current nflverse injury release."""
 from __future__ import annotations
 
+import sys
+from pathlib import Path
 from datetime import datetime, timezone
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from dna.nflverse_public import NflverseInjuryFeedConfig, NflverseInjuryReportAdapter
 

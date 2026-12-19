@@ -20,6 +20,7 @@
 | Per-source polling runner | Implemented; prior CI-verified | `dna/polling.py`; independent cursors, partial success, durable health/alerts; live runner separately gated |
 | Evidence-gated event assessment | Implemented; CI-verified | `dna/event_intelligence.py`; conflict/staleness/UNKNOWN blocks promotion; missing evidence fails closed |
 | Opportunity triage | Implemented; CI-verified | Qualitative review tiers only; no projections or calibrated probabilities |
+| NFL-wide contract snapshot/change detection | Implemented; CI pending | `dna/contract_monitoring.py`; provider-neutral normalized snapshots, stable player identity, contract change classification, duplicate suppression, evidence-gated boost hypotheses, descriptive pre/post usage windows with chronology and sample-size checks |
 | Contract event assessment | Implemented; tests added; CI pending | `dna/contracts.py`, `tests/test_contracts.py`; evidence-gated contract, contract-year, incentive and shutdown review flags; no production projection or calibrated probability |
 | Test suite | Previous CI-verified baseline: 99 tests passed | [Run #118](https://github.com/ejbm2001/Fantasy-System/actions/runs/49697820323), commit `c76b73b69d34efc99b2e646a62e423cb8c213ec1`; new contract tests require a fresh CI run |
 | Provider credentials and field mappings | Blocked on external access/review | Confirm commercial NFL data rights, vendor dictionary, sanitized examples, and secret configuration |

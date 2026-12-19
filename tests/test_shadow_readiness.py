@@ -190,6 +190,10 @@ class ShadowReadinessTests(unittest.TestCase):
         result = self.assess(league_truth=truth(schedule=mismatched))
         self.assertIn("schedule_team_set_mismatch", result.blockers)
 
+    def test_target_week_baseline_count_must_match_schedule(self):
+        result = self.assess(league_truth=truth(target_week_matchup_count=2))
+        self.assertIn("target_week_matchup_count_mismatch", result.blockers)
+
     def test_target_week_schedule_must_cover_every_team_exactly_once(self):
         incomplete = YahooScheduleResult(
             matchups=(YahooMatchup(16, "m-16", TEAMS[0], "470.l.131831.t.99"),),

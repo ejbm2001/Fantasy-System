@@ -410,6 +410,18 @@ class SQLiteContractHistoryStore:
             self._db.execute(
                 "ALTER TABLE contract_history ADD COLUMN contract_history_json TEXT NOT NULL DEFAULT '[]'"
             )
+        self._db.execute("""CREATE TABLE IF NOT EXISTS contract_events (
+            event_id TEXT PRIMARY KEY, player_id TEXT NOT NULL, player_name TEXT NOT NULL,
+            team TEXT NOT NULL, position TEXT NOT NULL, year_signed INTEGER,
+            contract_type TEXT, status TEXT, years INTEGER, total_value_usd INTEGER,
+            apy_usd INTEGER, guaranteed_usd INTEGER, amount_earned_usd INTEGER,
+            effective_apy_usd INTEGER, percent_earned REAL, is_active INTEGER,
+            source TEXT NOT NULL, evidence_status TEXT NOT NULL,
+            retrieved_at TEXT NOT NULL, source_url TEXT, statement TEXT NOT NULL,
+            data_quality_flags TEXT NOT NULL DEFAULT '[]',
+            first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL,
+            occurrence_count INTEGER NOT NULL CHECK (occurrence_count >= 1)
+        )""")
         self._db.commit()
 
     @staticmethod
@@ -455,6 +467,68 @@ class SQLiteContractHistoryStore:
                   occurrence_count=contract_history.occurrence_count + 1""", rows)
         return len(rows)
 
+    def upsert_events(
+        self, events: Iterable[HistoricalContractEvent], *, seen_at: datetime
+    ) -> int:
+        seen = self._timestamp(seen_at)
+        rows = []
+        for item in events:
+            retrieved = self._timestamp(item.evidence.retrieved_at)
+            rows.append((
+                item.event_id, item.player_id, item.player_name, item.team,
+                item.position, item.year_signed, item.contract_type, item.status,
+                item.years, item.total_value_usd, item.apy_usd,
+                item.guaranteed_usd, item.amount_earned_usd,
+                item.effective_apy_usd, item.percent_earned,
+                None if item.is_active is None else int(item.is_active),
+                item.evidence.source, item.evidence.status.value, retrieved,
+                item.evidence.source_url, item.evidence.statement,
+                json.dumps(item.data_quality_flags), seen, seen,
+            ))
+        with self._lock, self._db:
+            self._db.executemany("""INSERT INTO contract_events
+                (event_id, player_id, player_name, team, position, year_signed,
+                 contract_type, status, years, total_value_usd, apy_usd,
+                 guaranteed_usd, amount_earned_usd, effective_apy_usd,
+                 percent_earned, is_active, source, evidence_status,
+                 retrieved_at, source_url, statement, data_quality_flags,
+                 first_seen_at, last_seen_at, occurrence_count)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+                ON CONFLICT(event_id) DO UPDATE SET
+                  player_name=excluded.player_name, team=excluded.team,
+                  position=excluded.position, status=excluded.status,
+                  years=excluded.years, total_value_usd=excluded.total_value_usd,
+                  apy_usd=excluded.apy_usd, guaranteed_usd=excluded.guaranteed_usd,
+                  amount_earned_usd=excluded.amount_earned_usd,
+                  effective_apy_usd=excluded.effective_apy_usd,
+                  percent_earned=excluded.percent_earned, is_active=excluded.is_active,
+                  evidence_status=excluded.evidence_status,
+                  retrieved_at=excluded.retrieved_at, source_url=excluded.source_url,
+                  statement=excluded.statement,
+                  data_quality_flags=excluded.data_quality_flags,
+                  last_seen_at=excluded.last_seen_at,
+                  occurrence_count=contract_events.occurrence_count + 1""", rows)
+        return len(rows)
+
+    def list_events(self, *, limit: int = 1000) -> tuple[dict, ...]:
+        if limit < 1:
+            raise ValueError("limit must be positive")
+        names = (
+            "event_id", "player_id", "player_name", "team", "position",
+            "year_signed", "contract_type", "status", "years", "total_value_usd",
+            "apy_usd", "guaranteed_usd", "amount_earned_usd", "effective_apy_usd",
+            "percent_earned", "is_active", "source", "evidence_status",
+            "retrieved_at", "source_url", "statement", "data_quality_flags",
+            "first_seen_at", "last_seen_at", "occurrence_count",
+        )
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT " + ", ".join(names) +
+                " FROM contract_events ORDER BY year_signed DESC, player_name LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return tuple(dict(zip(names, row)) for row in rows)
+
     def list_records(self, *, limit: int = 1000) -> tuple[dict, ...]:
         if limit < 1:
             raise ValueError("limit must be positive")
@@ -484,6 +558,8 @@ class ContractHistoryRefresh:
     records_stored: int
     source: str
     retrieved_at: datetime
+    events_fetched: int = 0
+    events_stored: int = 0
 
 
 def refresh_contract_history(
@@ -497,9 +573,13 @@ def refresh_contract_history(
     else:
         retrieved_at = adapter.clock()
     stored = store.upsert_many(records, seen_at=retrieved_at)
+    events = normalize_contract_history(records)
+    stored_events = store.upsert_events(events, seen_at=retrieved_at)
     return ContractHistoryRefresh(
         records_fetched=len(records),
         records_stored=stored,
         source=adapter.source_name,
         retrieved_at=retrieved_at,
+        events_fetched=len(events),
+        events_stored=stored_events,
     )

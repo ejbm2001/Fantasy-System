@@ -109,3 +109,13 @@ not equivalent to a complete fantasy decision test.
 
 No merge, deployment, paid data subscription, or provider write action is
 part of this readiness work.
+
+## 2026-12-19 acceptance-hardening update
+
+- The offline acceptance-hardening branch now verifies the Yahoo-free preflight path: when the protected token is absent, it exits safely, records ready=false, performs zero provider writes, and reports no leagues as ready.
+- The fail-closed readiness gate now requires the target week's actual schedule to contain exactly one matchup appearance for every expected team, exactly team_count / 2 matchups, and a baseline count equal to the schedule count. A merely nonempty schedule is insufficient.
+- Regression coverage includes cross-league isolation, scoring-validation sample/mismatch/incomplete blockers, future timestamps, duplicate sources, mismatched schedule team sets, incomplete/duplicated target-week matchups, and schedule/baseline count disagreement.
+- Verification on commit 5976bae28b1135b68c0910189f39144076a65478: 335 unit tests passed; source compilation passed. Run #50554261224.
+- Verification on commit 800d07afc656bc0b27381ad031d5864d94e60821: full unit suite passed after adding baseline-to-schedule count reconciliation. Run #50554313962.
+- Authenticated Yahoo execution remains blocked until the repository's protected YAHOO_ACCESS_TOKEN secret is configured. No live Yahoo league data was accessed by these offline runs.
+- These checks establish offline readiness-gate safety only. They do not establish live fantasy projections, win probabilities, optimized lineups, or calibrated prediction performance.

@@ -10,6 +10,7 @@ import csv
 import io
 import json
 import math
+import hashlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -223,6 +224,157 @@ class NflverseContractsAdapter:
             except (KeyError, TypeError, ValueError) as exc:
                 raise ValueError(f"invalid nflverse contract row {index}: {exc}") from exc
         return tuple(rows)
+
+
+@dataclass(frozen=True)
+class HistoricalContractEvent:
+    """One year-granular contract-history entry; never fabricates a signing date."""
+
+    event_id: str
+    player_id: str
+    player_name: str
+    team: str
+    position: str
+    year_signed: int | None
+    contract_type: str | None
+    status: str | None
+    years: int | None
+    total_value_usd: int | None
+    apy_usd: int | None
+    guaranteed_usd: int | None
+    amount_earned_usd: int | None
+    effective_apy_usd: int | None
+    percent_earned: float | None
+    is_active: bool | None
+    evidence: EvidenceRecord
+    data_quality_flags: tuple[str, ...] = ()
+
+
+def normalize_contract_history(
+    records: Iterable[HistoricalContractRecord],
+) -> tuple[HistoricalContractEvent, ...]:
+    """Flatten preserved nested OverTheCap history into typed contract events."""
+    output: list[HistoricalContractEvent] = []
+    seen: set[str] = set()
+    for parent in records:
+        entries: list[dict[str, object] | None] = (
+            list(parent.contract_history) if parent.contract_history else [None]
+        )
+        for entry in entries:
+            entry = entry or {}
+            flags = list(parent.data_quality_flags)
+
+            def text_value(key: str, fallback: str = "") -> str:
+                value = entry.get(key)
+                return fallback if value is None or str(value).strip() == "" else str(value).strip()
+
+            raw_year = entry.get("year_signed")
+            if raw_year is None or str(raw_year).strip() == "":
+                year = parent.year_signed if entry == {} else None
+            else:
+                try:
+                    year = _optional_int(str(raw_year), "contract_history.year_signed")
+                except ValueError:
+                    year = None
+                    flags.append("nested_signing_year_unusable")
+            if year is not None and (year < 1900 or year > 2100):
+                year = None
+                flags.append("nested_signing_year_outside_supported_range")
+
+            team = text_value("team", parent.team)
+            contract_type = text_value("contract_type") or None
+            status = text_value("status") or None
+
+            def money(key: str, fallback: int | None = None) -> int | None:
+                value = entry.get(key)
+                if value is None or str(value).strip() == "":
+                    return fallback if entry == {} else None
+                try:
+                    return _millions_to_usd(str(value), f"contract_history.{key}")
+                except ValueError:
+                    flags.append(f"nested_{key}_unusable")
+                    return None
+
+            def integer(key: str, fallback: int | None = None) -> int | None:
+                value = entry.get(key)
+                if value is None or str(value).strip() == "":
+                    return fallback if entry == {} else None
+                try:
+                    return _optional_int(str(value), f"contract_history.{key}")
+                except ValueError:
+                    flags.append(f"nested_{key}_unusable")
+                    return None
+
+            percent_raw = entry.get("percent_earned")
+            percent = None
+            if percent_raw is not None and str(percent_raw).strip() != "":
+                try:
+                    percent = _optional_number(str(percent_raw), "contract_history.percent_earned")
+                    if percent is not None and percent > 1:
+                        flags.append("nested_percent_earned_outside_zero_to_one")
+                except ValueError:
+                    flags.append("nested_percent_earned_unusable")
+
+            total = money("total", parent.total_value_usd)
+            apy = money("apy", parent.apy_usd)
+            guaranteed = money("guarantees", parent.guaranteed_usd)
+            if total is not None and guaranteed is not None and guaranteed > total:
+                flags.append("reported_guarantees_exceed_total_value")
+
+            active = (
+                True if status and status.casefold() == "active"
+                else False if status
+                else parent.is_active if entry == {}
+                else None
+            )
+            years = integer("yrs", parent.years)
+            amount_earned = money("amount_earned")
+            effective_apy = money("effective_apy")
+
+            identity_parts = (
+                parent.player_id, team, str(year), contract_type or "",
+                status or "", str(total), str(apy), str(guaranteed),
+            )
+            event_id = "contract-event-" + hashlib.sha256(
+                "\x1f".join(identity_parts).encode("utf-8")
+            ).hexdigest()[:24]
+            if event_id in seen:
+                continue
+            seen.add(event_id)
+            evidence = EvidenceRecord(
+                evidence_id=f"{parent.evidence.evidence_id}-{event_id}",
+                status=parent.evidence.status,
+                source=parent.evidence.source,
+                retrieved_at=parent.evidence.retrieved_at,
+                statement=(
+                    f"Historical contract entry for {parent.player_name} ({team}); "
+                    f"year_signed={year if year is not None else 'unknown'}, "
+                    f"type={contract_type or 'unknown'}, status={status or 'unknown'}. "
+                    "Signing precision is year-only; no exact date is established."
+                ),
+                source_url=parent.evidence.source_url,
+            )
+            output.append(HistoricalContractEvent(
+                event_id=event_id,
+                player_id=parent.player_id,
+                player_name=parent.player_name,
+                team=team,
+                position=parent.position,
+                year_signed=year,
+                contract_type=contract_type,
+                status=status,
+                years=years,
+                total_value_usd=total,
+                apy_usd=apy,
+                guaranteed_usd=guaranteed,
+                amount_earned_usd=amount_earned,
+                effective_apy_usd=effective_apy,
+                percent_earned=percent,
+                is_active=active,
+                evidence=evidence,
+                data_quality_flags=tuple(dict.fromkeys(flags)),
+            ))
+    return tuple(output)
 
 
 import sqlite3

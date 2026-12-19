@@ -45,7 +45,8 @@ __version__ = "0.1.0"
 __all__ = [
     "ContractAssessment", "ContractEvent", "ContractEventKind", "assess_contract_event",
     "NflverseInjuryFeedConfig", "NflverseInjuryReportAdapter",
-    "YahooMatchup", "YahooScheduleParseError", "YahooScheduleResult", "parse_yahoo_team_matchups",\n    "YahooApiError", "YahooFantasyScheduleClient",
+    "YahooMatchup", "YahooScheduleParseError", "YahooScheduleResult", "parse_yahoo_team_matchups",
+    "YahooApiError", "YahooFantasyScheduleClient",
     "HistoricalContractRecord", "NflverseContractsAdapter",
     "ContractChange", "ContractChangeClass", "ContractProductionReview", "ContractSnapshot",
     "UsageWindow", "compare_contract_usage", "detect_contract_change",

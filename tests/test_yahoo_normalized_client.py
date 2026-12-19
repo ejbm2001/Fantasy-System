@@ -15,7 +15,8 @@ def xml_resources():
         f"league/{LEAGUE}/settings": f"""<fantasy_content><league><league_key>{LEAGUE}</league_key>
         <num_teams>2</num_teams><settings><scoring_type>head</scoring_type>
         <roster_positions><roster_position><position>QB</position><count>1</count>
-        </roster_position></roster_positions></settings></league></fantasy_content>""",
+        </roster_position></roster_positions><stat_modifiers><stats><stat>
+        <stat_id>4</stat_id><value>6</value></stat></stats></stat_modifiers></settings></league></fantasy_content>""",
         f"league/{LEAGUE}/teams": f"""<fantasy_content><league><league_key>{LEAGUE}</league_key>
         <teams><team><team_key>{TEAMS[0]}</team_key></team>
         <team><team_key>{TEAMS[1]}</team_key></team></teams></league></fantasy_content>""",
@@ -26,7 +27,7 @@ def xml_resources():
         f"team/{TEAMS[0]}/roster;week={WEEK}": f"""<fantasy_content><team><team_key>{TEAMS[0]}</team_key>
         <roster><players><player><player_key>p1</player_key><name><full>Player One</full></name>
         <primary_position>QB</primary_position><eligible_positions><position>QB</position>
-        </eligible_positions></player></players></roster></team></fantasy_content>""",
+        </eligible_positions><selected_position><position>QB</position></selected_position></player></players></roster></team></fantasy_content>""",
         f"team/{TEAMS[1]}/roster;week={WEEK}": f"""<fantasy_content><team><team_key>{TEAMS[1]}</team_key>
         <roster><players><player><player_key>p2</player_key><name><full>Player Two</full></name>
         <primary_position>QB</primary_position><eligible_positions><position>QB</position>

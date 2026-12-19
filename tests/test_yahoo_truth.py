@@ -106,10 +106,7 @@ class YahooTruthParserTests(unittest.TestCase):
     def test_rejects_standings_coverage_missing(self):
         payloads, times = fixtures()
         payloads[f"league/{LEAGUE}/standings"] = standings_xml().replace(
-            f"<team><team_key>{TEAMS[1]}</team_key><name>Beta</name><team_standings>"
-            "<rank>2</rank><playoff_seed>2</playoff_seed><wins>9</wins><losses>5</losses>"
-            "<ties>0</ties><points_for>1400</points_for><points_against>1300</points_against>"
-            "</team_standings></team>", ""
+            TEAMS[1], TEAMS[0]
         )
         with self.assertRaisesRegex(YahooTruthParseError, "standings"):
             self.parse(payloads, times)

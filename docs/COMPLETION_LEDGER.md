@@ -79,6 +79,8 @@
 
 | Yahoo league-scored historical player points | Implemented; authenticated live verification pending | `YahooFantasyReadOnlyClient.fetch_weekly_player_points` requests past weekly player points in the exact league scoring context, preserves zero vs missing, hashes payloads, and rejects cross-league/unrequested player keys. `dna/yahoo_projection_baseline.py` builds a low-confidence rolling actual-points baseline from the last three observed appearances. This is not a future projection or calibrated win probability. |
 
+| Immutable prediction ledger and calibration store | Implemented; CI verification pending; not yet fed by live prediction engine | `dna/prediction_ledger.py` stores league-isolated matchup predictions with deterministic IDs, input hashes, model version, confidence, and immutable contents. Outcomes are append-only revisions requiring explicit correction notes. Calibration summary computes score MAE, Brier score, and win accuracy. No matchup prediction engine currently writes records, so no calibration claim is made. |
+
 ## Verification notes
 
 - Event assessments are conservative evidence summaries, not player-status adjudications or fantasy recommendations.

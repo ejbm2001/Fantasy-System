@@ -29,6 +29,7 @@ class ContractEventKind(str, Enum):
     INCENTIVE_MISSED = "incentive_missed"
     USAGE_RESTRICTION = "usage_restriction"
     SHUTDOWN = "shutdown"
+    FIRST_RECORDED_DEAL = "first_recorded_deal"
 
 
 @dataclass(frozen=True)

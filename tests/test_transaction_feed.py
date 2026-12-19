@@ -1,6 +1,7 @@
 import json
 import unittest
 from datetime import datetime, timezone
+from urllib.parse import urlparse, parse_qs
 
 from dna.models import EvidenceStatus
 from dna.transaction_feed import ESPNTransactionAdapter, TransactionFeedError
@@ -39,7 +40,7 @@ class ESPNTransactionAdapterTests(unittest.TestCase):
         tx = result.transactions[0]
         self.assertEqual(tx.record_id, "tx-1")
         self.assertEqual(tx.team, "BUF")
-        self.assertEqual(tx.transaction_type, "contract")
+        self.assertEqual(tx.transaction_type, "signing")
         self.assertEqual(tx.occurred_at, datetime(2026, 12, 18, 18, 30, tzinfo=timezone.utc))
         self.assertEqual(tx.evidence.status, EvidenceStatus.INFERRED)
         self.assertTrue(result.complete)
@@ -72,6 +73,49 @@ class ESPNTransactionAdapterTests(unittest.TestCase):
         self.assertEqual(result.transactions, ())
         self.assertFalse(result.complete)
         self.assertIn("team.abbreviation", result.rejected[0])
+
+
+    def test_fetches_all_reported_pages(self):
+        first = json.loads(document(count=2))
+        first["pageCount"] = 2
+        first["pageIndex"] = 1
+        first["pageSize"] = 1
+        second = json.loads(document(count=2))
+        second["pageCount"] = 2
+        second["pageIndex"] = 2
+        second["pageSize"] = 1
+        second["transactions"][0]["description"] = "Placed Example Player on injured reserve"
+        calls = []
+
+        def transport(url, timeout):
+            page = int(parse_qs(urlparse(url).query)["page"][0])
+            calls.append(page)
+            return json.dumps(first if page == 1 else second)
+
+        adapter = ESPNTransactionAdapter(transport=transport, clock=lambda: NOW)
+        result = adapter.fetch_transactions()
+        self.assertEqual(calls, [1, 2])
+        self.assertEqual(result.pages_retrieved, 2)
+        self.assertEqual(result.page_count, 2)
+        self.assertEqual(len(result.transactions), 2)
+        self.assertTrue(result.complete)
+        self.assertEqual(result.transactions[1].transaction_type, "injured_reserve")
+
+    def test_rejects_provider_pagination_mismatch(self):
+        first = json.loads(document(count=2))
+        first["pageCount"] = 2
+        first["pageIndex"] = 1
+        second = json.loads(document(count=2))
+        second["pageCount"] = 2
+        second["pageIndex"] = 1
+
+        def transport(url, timeout):
+            page = int(parse_qs(urlparse(url).query)["page"][0])
+            return json.dumps(first if page == 1 else second)
+
+        adapter = ESPNTransactionAdapter(transport=transport, clock=lambda: NOW)
+        with self.assertRaisesRegex(TransactionFeedError, "pagination mismatch"):
+            adapter.fetch_transactions()
 
     def test_deduplicates_repeated_ids(self):
         payload = json.loads(document(count=2))

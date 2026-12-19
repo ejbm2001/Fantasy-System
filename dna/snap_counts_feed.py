@@ -139,7 +139,8 @@ class NflverseSnapCountsAdapter:
                 if game_type not in {"REG", "POST", "PRE"}:
                     raise ValueError("unsupported game_type")
                 game_id = self._text(row["game_id"], "game_id")
-                position = self._text(row["position"], "position")
+                raw_position = row.get("position")
+                position = raw_position.strip().upper() if isinstance(raw_position, str) and raw_position.strip() else "UNKNOWN"
                 raw_player_id_value = row.get("pfr_player_id")
                 raw_player_id = raw_player_id_value.strip() if isinstance(raw_player_id_value, str) else ""
                 player = self._text(row["player"], "player")

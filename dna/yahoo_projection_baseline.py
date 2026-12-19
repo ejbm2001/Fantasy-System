@@ -52,6 +52,8 @@ def build_yahoo_rolling_baselines(
         if result.week >= target_week:
             raise ValueError("historical baseline includes target/future week")
         for item in result.players:
+            if item.league_key != league_key:
+                raise ValueError("Yahoo player points belong to another league")
             if item.player_key not in expected:
                 raise ValueError("Yahoo points result contains an unrequested player")
             if item.points is None:

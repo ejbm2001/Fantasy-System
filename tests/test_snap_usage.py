@@ -83,6 +83,25 @@ class SnapUsageTrendTests(unittest.TestCase):
         ])
         self.assertEqual(trends, ())
 
+
+    def test_never_joins_unresolved_player_identity(self):
+        unresolved = [
+            SnapCountRecord(
+                game_id=f"g{week}", season=2026, game_type="REG", week=week,
+                player_name="Unresolved", pfr_player_id="unresolved:abc",
+                position="WR", team="BUF", opponent="MIA", offense_snaps=40,
+                offense_pct=.8, defense_snaps=0, defense_pct=0,
+                special_teams_snaps=0, special_teams_pct=0, retrieved_at=NOW,
+                evidence=EvidenceRecord(
+                    evidence_id=f"u{week}", status=EvidenceStatus.INFERRED,
+                    source="snap", retrieved_at=NOW, statement="unresolved"
+                ),
+                identity_verified=False,
+            )
+            for week in (1, 2, 3)
+        ]
+        self.assertEqual(build_snap_usage_trends(unresolved), ())
+
     def test_requires_minimum_sample_size(self):
         with self.assertRaisesRegex(ValueError, "at least two"):
             build_snap_usage_trends([], min_appearances=1)

@@ -98,6 +98,8 @@ def build_matchup_baselines(
         raise ValueError("team baseline contains another Yahoo league")
     target_matchups = tuple(item for item in schedule.matchups if item.week == week)
     expected_teams = set(schedule.requested_team_keys)
+    if set(baseline_map) != expected_teams:
+        raise ValueError("team lineup baseline coverage is incomplete")
     seen_teams: list[str] = [
         team_key for item in target_matchups
         for team_key in (item.home_team_key, item.away_team_key)

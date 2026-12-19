@@ -38,6 +38,9 @@ jobs:
       - name: Live Open-Meteo stadium weather smoke check
         if: ${{ !cancelled() && steps.unit_tests.outcome == 'success' }}
         run: python scripts/check_public_weather_feed.py
+      - name: Live nflverse player usage smoke check
+        if: ${{ !cancelled() && steps.unit_tests.outcome == 'success' }}
+        run: python scripts/check_public_player_stats_feed.py
       - name: Live nflverse snap-count usage smoke check
         if: ${{ !cancelled() && steps.unit_tests.outcome == 'success' }}
         run: python scripts/check_public_snap_counts_feed.py

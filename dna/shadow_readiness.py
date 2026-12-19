@@ -74,7 +74,10 @@ def evaluate_shadow_readiness(
     league_truth: LeagueTruthSnapshot | None,
     nfl_sources: Iterable[NFLSourceSnapshot],
     now: datetime,
-    required_nfl_sources: Iterable[str] = ("injuries", "contracts"),
+    required_nfl_sources: Iterable[str] = (
+        "injuries", "transactions", "usage", "weather", "markets", "contracts"
+    ),
+    require_available_players: bool = False,
     max_age: timedelta = timedelta(hours=24),
 ) -> ShadowReadiness:
     """Allow shadow processing only when all requested truth gates pass."""
@@ -109,7 +112,7 @@ def evaluate_shadow_readiness(
             blockers.append("roster_coverage_incomplete")
         if set(league_truth.standings_team_keys) != set(expected):
             blockers.append("standings_coverage_incomplete")
-        if not league_truth.available_players_retrieved:
+        if require_available_players and not league_truth.available_players_retrieved:
             blockers.append("available_player_pool_missing")
         if not league_truth.schedule.complete:
             blockers.append("matchup_schedule_coverage_incomplete")

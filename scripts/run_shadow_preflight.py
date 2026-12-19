@@ -1,0 +1,190 @@
+"""Read-only D.N.A. shadow readiness preflight for both isolated Yahoo leagues.
+
+The runner fetches public NFL evidence once, then evaluates each Yahoo league
+separately. It never calls a Yahoo write endpoint and never emits roster names,
+raw XML, tokens, or provider payloads.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+from datetime import datetime, timezone, timedelta
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from dna.market_feed import ESPNMarketAdapter
+from dna.models import EvidenceStatus
+from dna.nflverse_contracts import NflverseContractsAdapter, normalize_contract_history
+from dna.nflverse_public import NflverseInjuryFeedConfig, NflverseInjuryReportAdapter
+from dna.shadow_readiness import NFLSourceSnapshot, evaluate_shadow_readiness
+from dna.shadow_sources import (
+    snapshot_from_contracts, snapshot_from_injuries, snapshot_from_markets,
+    snapshot_from_snap_counts, snapshot_from_transactions, snapshot_from_weather,
+)
+from dna.snap_counts_feed import NflverseSnapCountsAdapter
+from dna.stadium_registry import NflStadiumRegistryAdapter
+from dna.transaction_feed import ESPNTransactionAdapter
+from dna.weather_feed import OpenMeteoStadiumWeatherAdapter
+from dna.weather_orchestrator import fetch_week_weather
+from dna.yahoo_api import YahooFantasyReadOnlyClient
+
+
+LEAGUES = ("470.l.131831", "470.l.1308208")
+
+
+def _ints(name: str, default: str) -> list[int]:
+    return [int(item.strip()) for item in os.environ.get(name, default).split(",") if item.strip()]
+
+
+def _failed(key: str, name: str, now: datetime) -> NFLSourceSnapshot:
+    return NFLSourceSnapshot(
+        source_key=key, evidence_status=EvidenceStatus.UNKNOWN,
+        retrieved_at=now, record_count=0, complete=False, source_name=name,
+    )
+
+
+def _public_nfl_sources(season: int, week: int, now: datetime) -> tuple[NFLSourceSnapshot, ...]:
+    snapshots: dict[str, NFLSourceSnapshot] = {}
+
+    try:
+        injury = NflverseInjuryReportAdapter(
+            NflverseInjuryFeedConfig(season, timeout_seconds=30)
+        ).fetch_snapshot()
+        snapshots["injuries"] = snapshot_from_injuries(
+            injury.updates, retrieved_at=injury.retrieved_at, complete=injury.complete
+        )
+    except Exception as exc:
+        print(f"SHADOW_SOURCE_ERROR source=injuries error_type={type(exc).__name__}")
+        snapshots["injuries"] = _failed("injuries", "nflverse-injury-reports", now)
+
+    try:
+        parents = NflverseContractsAdapter(timeout_seconds=60).fetch_records()
+        history = normalize_contract_history(parents)
+        retrieved = (
+            min(item.evidence.retrieved_at for item in parents) if parents else now
+        )
+        snapshots["contracts"] = snapshot_from_contracts(
+            history, retrieved_at=retrieved, complete=bool(parents and history)
+        )
+    except Exception as exc:
+        print(f"SHADOW_SOURCE_ERROR source=contracts error_type={type(exc).__name__}")
+        snapshots["contracts"] = _failed("contracts", "nflverse-historical-contracts", now)
+
+    try:
+        snap_counts = NflverseSnapCountsAdapter(season, timeout_seconds=45).fetch_records()
+        snapshots["usage"] = snapshot_from_snap_counts(snap_counts)
+        print(
+            "SHADOW_USAGE_DETAIL "
+            f"records={len(snap_counts.records)} "
+            f"unresolved_identities={snap_counts.unresolved_identity_count} "
+            f"rejected={len(snap_counts.rejected_rows)} "
+            f"trends={len(__import__('dna.snap_usage', fromlist=['build_snap_usage_trends']).build_snap_usage_trends(snap_counts.records))}"
+        )
+    except Exception as exc:
+        print(f"SHADOW_SOURCE_ERROR source=usage error_type={type(exc).__name__}")
+        snapshots["usage"] = _failed("usage", "nflverse-pfr-snap-counts", now)
+
+    try:
+        transactions = ESPNTransactionAdapter(timeout_seconds=30).fetch_transactions()
+        snapshots["transactions"] = snapshot_from_transactions(transactions)
+    except Exception as exc:
+        print(f"SHADOW_SOURCE_ERROR source=transactions error_type={type(exc).__name__}")
+        snapshots["transactions"] = _failed("transactions", "espn-public-nfl-transactions", now)
+
+    market = None
+    try:
+        market = ESPNMarketAdapter(timeout_seconds=20).fetch_week(season, week)
+        snapshots["markets"] = snapshot_from_markets(market)
+    except Exception as exc:
+        print(f"SHADOW_SOURCE_ERROR source=markets error_type={type(exc).__name__}")
+        snapshots["markets"] = _failed("markets", "espn-public-market-lines", now)
+
+    try:
+        stadiums = NflStadiumRegistryAdapter(timeout_seconds=20).fetch_current_stadiums()
+        if market is None:
+            raise ValueError("market schedule unavailable")
+        weather = fetch_week_weather(
+            market, stadiums, OpenMeteoStadiumWeatherAdapter(timeout_seconds=45), now=now
+        )
+        forecasts = tuple(item.weather for item in weather.forecasts)
+        expected = max(1, weather.expected_games)
+        snapshots["weather"] = snapshot_from_weather(
+            forecasts, expected_games=expected, retrieved_at=weather.retrieved_at
+        )
+        if weather.rejected_events:
+            print("SHADOW_WEATHER_REJECTIONS " + repr(weather.rejected_events[:10]))
+    except Exception as exc:
+        print(f"SHADOW_SOURCE_ERROR source=weather error_type={type(exc).__name__}")
+        snapshots["weather"] = _failed("weather", "open-meteo-stadium-forecast", now)
+
+    return tuple(snapshots[key] for key in (
+        "injuries", "transactions", "usage", "weather", "markets", "contracts"
+    ))
+
+
+def main() -> int:
+    token = os.environ.get("YAHOO_ACCESS_TOKEN", "")
+    if not token:
+        print("SHADOW_PREFLIGHT_SKIPPED reason=YAHOO_ACCESS_TOKEN_not_configured")
+        return 0
+
+    season = datetime.now(timezone.utc).year
+    week = int(os.environ.get("YAHOO_TARGET_WEEK", "16"))
+    weeks = _ints("YAHOO_WEEKS", str(week))
+    team_ids = _ints("YAHOO_TEAM_IDS", "1,2,3,4,5,6,7,8,9,10,11,12")
+    league_keys = tuple(
+        item.strip() for item in os.environ.get("YAHOO_LEAGUE_KEYS", ",".join(LEAGUES)).split(",")
+        if item.strip()
+    )
+    if set(league_keys) != set(LEAGUES):
+        raise SystemExit("SHADOW_PREFLIGHT_ERROR unexpected league key set")
+
+    weather_now = datetime.now(timezone.utc)
+    nfl_sources = _public_nfl_sources(season, week, weather_now)
+    client = YahooFantasyReadOnlyClient(token)
+    reports = []
+    for league_key in LEAGUES:
+        expected_keys = tuple(f"{league_key}.t.{team_id}" for team_id in team_ids)
+        truth_snapshot = None
+        league_error = None
+        try:
+            truth = client.fetch_normalized_league_truth(
+                league_key, expected_keys, week
+            )
+            schedule = client.fetch_team_matchups(league_key, expected_keys, weeks)
+            truth_snapshot = truth.as_readiness_snapshot(schedule)
+        except Exception as exc:
+            league_error = type(exc).__name__
+        evaluated_at = datetime.now(timezone.utc)
+        result = evaluate_shadow_readiness(
+            league_key=league_key,
+            target_week=week,
+            expected_team_keys=expected_keys,
+            league_truth=truth_snapshot,
+            nfl_sources=nfl_sources,
+            now=evaluated_at,
+            require_available_players=False,
+            max_age=timedelta(hours=24),
+        )
+        reports.append({
+            "league_key": league_key,
+            "ready": result.ready,
+            "league_error_type": league_error,
+            "blockers": result.blockers,
+            "warnings": result.warnings,
+            "source_keys": result.source_keys,
+            "target_week": week,
+        })
+    print(json.dumps({
+        "shadow_only": True,
+        "provider_write_actions": 0,
+        "raw_roster_payloads_logged": False,
+        "leagues": reports,
+    }, sort_keys=True))
+    return 0 if all(item["ready"] for item in reports) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

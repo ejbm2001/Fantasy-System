@@ -164,6 +164,10 @@ def _parse_roster_player(node: ElementTree.Element, context: str) -> YahooRoster
         )
     selected_container = _first(node, "selected_position")
     selected = _text(selected_container, "position") if selected_container is not None else None
+    if not eligible:
+        raise YahooTruthParseError(f"{context} is missing eligible positions")
+    if selected is None:
+        raise YahooTruthParseError(f"{context} is missing selected roster position")
     status = _text(node, "status")
     return YahooRosterPlayer(
         player_key=player_key, full_name=full_name, primary_position=primary,
@@ -253,6 +257,8 @@ def parse_yahoo_league_truth(
             value = _text(node, "value")
             if stat_id is not None and value is not None:
                 scoring_modifiers.append((stat_id, value))
+    if not scoring_modifiers:
+        raise YahooTruthParseError("league scoring modifiers are missing")
 
     teams_resource = f"league/{league_key}/teams"
     team_nodes = _team_nodes(parsed_roots[teams_resource], teams_resource)

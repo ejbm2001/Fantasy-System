@@ -60,7 +60,9 @@ class ShadowReadinessTests(unittest.TestCase):
             target_week=16,
             expected_team_keys=TEAMS,
             league_truth=truth(),
-            nfl_sources=(source("injuries"), source("contracts")),
+            nfl_sources=tuple(source(key) for key in (
+                "injuries", "transactions", "usage", "weather", "markets", "contracts"
+            )),
             now=NOW,
         )
         values.update(overrides)
@@ -89,7 +91,7 @@ class ShadowReadinessTests(unittest.TestCase):
 
     def test_missing_roster_or_player_pool_blocks(self):
         incomplete = truth(roster_team_keys=TEAMS[:1], available_players_retrieved=False)
-        result = self.assess(league_truth=incomplete)
+        result = self.assess(league_truth=incomplete, require_available_players=True)
         self.assertIn("roster_coverage_incomplete", result.blockers)
         self.assertIn("available_player_pool_missing", result.blockers)
 

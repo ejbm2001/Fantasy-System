@@ -63,7 +63,12 @@ def build_player_usage_trends(
         raise ValueError("usage trend thresholds are invalid")
     grouped: dict[tuple[int, str, str, str], list[PlayerUsageRecord]] = defaultdict(list)
     for record in records:
-        if not record.identity_verified:
+        if (
+            not record.identity_verified
+            or record.position.upper() in {"", "UNKNOWN", "UNK", "NA"}
+            or record.team.upper() in {"", "UNKNOWN", "UNK", "NA"}
+            or record.player_name.upper() in {"", "UNKNOWN", "UNK", "NA"}
+        ):
             continue
         grouped[(
             record.season, record.season_type, record.player_id, record.team
@@ -80,8 +85,14 @@ def build_player_usage_trends(
             continue
         targets = tuple(item.targets for item in sample)
         carries = tuple(item.carries for item in sample)
-        target_shares = tuple(item.target_share for item in sample)
-        air_shares = tuple(item.air_yards_share for item in sample)
+        target_shares = tuple(
+            item.target_share if item.target_share is not None and 0 <= item.target_share <= 1 else None
+            for item in sample
+        )
+        air_shares = tuple(
+            item.air_yards_share if item.air_yards_share is not None and 0 <= item.air_yards_share <= 1 else None
+            for item in sample
+        )
         wopr = tuple(item.wopr for item in sample)
         target_change = _change(target_shares)
         target_volume_change = _change(targets)

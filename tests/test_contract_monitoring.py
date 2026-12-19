@@ -31,7 +31,8 @@ class ContractMonitoringTests(unittest.TestCase):
     def test_first_recorded_contract_is_flagged_but_not_projected(self):
         result = detect_contract_change(snapshot())
         self.assertEqual(result.change_class, ContractChangeClass.FIRST_RECORDED_DEAL)
-        self.assertTrue(result.production_boost_hypothesis)
+        self.assertFalse(result.production_boost_hypothesis)
+        self.assertEqual(result.event_kind, ContractEventKind.FIRST_RECORDED_DEAL)
         self.assertEqual(result.projection_effect, "not_estimated")
 
     def test_team_change_is_separate_from_raise(self):

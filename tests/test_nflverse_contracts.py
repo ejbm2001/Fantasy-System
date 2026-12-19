@@ -93,11 +93,13 @@ class NflverseContractsAdapterTests(unittest.TestCase):
             with self.subTest(value=bad), self.assertRaisesRegex(ValueError, "invalid nflverse contract row"):
                 adapter.fetch_records()
 
-    def test_guarantees_cannot_exceed_total_value(self):
+    def test_guarantees_exceeding_total_are_preserved_with_quality_flag(self):
         row = ROW.replace(",80,20,50,", ",80,20,90,")
         adapter, _ = self.adapter((HEADER + row).encode())
-        with self.assertRaisesRegex(ValueError, "guaranteed value exceeds"):
-            adapter.fetch_records()
+        record = adapter.fetch_records()[0]
+        self.assertEqual(record.guaranteed_usd, 90_000_000)
+        self.assertIn("reported_guarantees_exceed_total_value", record.data_quality_flags)
+        self.assertIn("Data-quality warning", record.evidence.statement)
 
     def test_year_granularity_is_preserved_without_fabricated_signing_date(self):
         adapter, _ = self.adapter((HEADER + ROW).encode())
@@ -125,6 +127,7 @@ class NflverseContractsAdapterTests(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["occurrence_count"], 2)
         self.assertEqual(rows[0]["evidence_status"], "inferred")
+        self.assertEqual(rows[0]["data_quality_flags"], "[]")
         self.assertEqual(rows[0]["first_seen_at"], NOW.isoformat())
 
     def test_store_rejects_naive_seen_timestamp(self):

@@ -49,6 +49,24 @@ class YahooStanding:
 
 
 @dataclass(frozen=True)
+class YahooStatCategory:
+    stat_id: str
+    name: str
+    display_name: str
+    sort_order: int | None
+    position_types: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class YahooScoringRule:
+    stat_id: str
+    name: str
+    display_name: str
+    value: str
+    position_types: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class YahooLeagueTruth:
     league_key: str
     week: int
@@ -58,6 +76,7 @@ class YahooLeagueTruth:
     num_teams: int
     roster_positions: tuple[tuple[str, int], ...]
     scoring_modifiers: tuple[tuple[str, str], ...]
+    stat_categories: tuple[YahooStatCategory, ...]
     standings: tuple[YahooStanding, ...]
     rosters: tuple[YahooTeamRoster, ...]
     retrieved_at: datetime
@@ -77,6 +96,18 @@ class YahooLeagueTruth:
             schedule=schedule,
             retrieved_at=self.retrieved_at,
             source="yahoo",
+        )
+
+    @property
+    def scoring_rules(self) -> tuple[YahooScoringRule, ...]:
+        categories = {item.stat_id: item for item in self.stat_categories}
+        return tuple(
+            YahooScoringRule(
+                stat_id=stat_id, name=categories[stat_id].name,
+                display_name=categories[stat_id].display_name,
+                value=value, position_types=categories[stat_id].position_types,
+            )
+            for stat_id, value in self.scoring_modifiers
         )
 
     @property
@@ -198,6 +229,7 @@ def parse_yahoo_league_truth(
         f"league/{league_key}/settings",
         f"league/{league_key}/teams",
         f"league/{league_key}/standings",
+        f"game/{league_key.split('.', 1)[0]}/stat_categories",
         *(f"team/{key}/roster;week={week}" for key in expected),
     }
     missing = required_resources - set(payloads)
@@ -259,6 +291,52 @@ def parse_yahoo_league_truth(
                 scoring_modifiers.append((stat_id, value))
     if not scoring_modifiers:
         raise YahooTruthParseError("league scoring modifiers are missing")
+
+    stat_categories_resource = f"game/{league_key.split('.', 1)[0]}/stat_categories"
+    stat_categories_root = parsed_roots[stat_categories_resource]
+    if _text(stat_categories_root, "game_key") not in {
+        league_key.split(".", 1)[0], "nfl"
+    }:
+        raise YahooTruthParseError("Yahoo stat categories belong to another game")
+    categories_container = _first(stat_categories_root, "stat_categories")
+    if categories_container is None:
+        raise YahooTruthParseError("Yahoo game stat_categories are missing")
+    stat_categories: list[YahooStatCategory] = []
+    seen_stat_ids: set[str] = set()
+    for node in categories_container.iter():
+        if _local(node.tag) != "stat":
+            continue
+        stat_id = _text(node, "stat_id")
+        name = _text(node, "name")
+        if stat_id is None or name is None:
+            continue
+        if stat_id in seen_stat_ids:
+            raise YahooTruthParseError(f"duplicate Yahoo stat category {stat_id}")
+        sort_order_text = _text(node, "sort_order")
+        try:
+            sort_order = int(sort_order_text) if sort_order_text is not None else None
+        except ValueError:
+            sort_order = None
+        position_types = tuple(dict.fromkeys(
+            child.text.strip()
+            for child in node.iter()
+            if _local(child.tag) == "position_type" and child.text and child.text.strip()
+        ))
+        stat_categories.append(YahooStatCategory(
+            stat_id=stat_id, name=name,
+            display_name=_text(node, "display_name") or name,
+            sort_order=sort_order, position_types=position_types,
+        ))
+        seen_stat_ids.add(stat_id)
+    if not stat_categories:
+        raise YahooTruthParseError("Yahoo stat category mapping is empty")
+    unknown_stat_ids = sorted(
+        set(stat_id for stat_id, _ in scoring_modifiers) - seen_stat_ids
+    )
+    if unknown_stat_ids:
+        raise YahooTruthParseError(
+            "Yahoo scoring modifiers contain unknown stat IDs: " + ", ".join(unknown_stat_ids)
+        )
 
     teams_resource = f"league/{league_key}/teams"
     team_nodes = _team_nodes(parsed_roots[teams_resource], teams_resource)
@@ -323,6 +401,7 @@ def parse_yahoo_league_truth(
         settings_verified=True, scoring_type=scoring_type, num_teams=num_teams,
         roster_positions=tuple(roster_positions),
         scoring_modifiers=tuple(scoring_modifiers),
+        stat_categories=tuple(stat_categories),
         standings=tuple(standings), rosters=tuple(rosters),
         retrieved_at=oldest, payload_hashes=hashes,
     )

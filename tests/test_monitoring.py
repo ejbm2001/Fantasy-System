@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from dna.data_ingestion import RawNFLUpdate
 from dna.models import EventKind, EvidenceStatus
 from dna.monitoring import refresh_adapters, build_alerts
+from dna.contract_monitoring import ContractSnapshot, detect_contract_change
 from dna.reliability import SourceHealthRegistry
 
 
@@ -30,6 +31,23 @@ class Adapter:
 
 
 class MonitoringTests(unittest.TestCase):
+    def test_contract_changes_create_deduplicable_review_alerts(self):
+        from dna.models import EvidenceRecord
+        evidence = EvidenceRecord(
+            "contract-evidence", EvidenceStatus.VERIFIED, "official-team",
+            NOW - timedelta(hours=1), "Extension announced", "https://example.com/extension",
+        )
+        snapshot = ContractSnapshot(
+            "player-1", "Example Player", "Example Team", "WR", NOW - timedelta(hours=1),
+            "Extension", 3, 30000000, 10000000, 20000000, 2029, evidence,
+        )
+        change = detect_contract_change(snapshot)
+        refresh = refresh_adapters([], now=NOW)
+        alerts = build_alerts(refresh, contract_changes=(change,))
+        self.assertEqual(len(alerts), 1)
+        self.assertEqual(alerts[0].category, "contract_change")
+        self.assertIn("unproven", alerts[0].summary)
+
     def test_refresh_keeps_partial_success_and_reports_failed_source(self):
         registry = SourceHealthRegistry()
         result = refresh_adapters(

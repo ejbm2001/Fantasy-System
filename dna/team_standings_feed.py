@@ -57,13 +57,14 @@ class TeamStandingsResult:
     season: int
     teams: tuple[NFLTeamStanding, ...]
     retrieved_at: datetime
+    expected_team_count: int
     rejected_rows: tuple[str, ...]
 
     @property
     def complete(self) -> bool:
         return (
-            len(self.teams) == 32
-            and len({item.team for item in self.teams}) == 32
+            len(self.teams) == self.expected_team_count
+            and len({item.team for item in self.teams}) == self.expected_team_count
             and not self.rejected_rows
         )
 
@@ -115,6 +116,7 @@ class ESPNStandingsAdapter:
                     team.get("displayName") or team.get("name"), "team.displayName"
                 )
                 if team_abbr in seen:
+                    rejected.append(f"entry[{index}]: duplicate team row for {team_abbr}")
                     continue
                 stats = self._stats(entry)
                 record = self._record_summary(entry)
@@ -167,7 +169,8 @@ class ESPNStandingsAdapter:
                 rejected.append(f"entry[{index}]: {exc}")
         return TeamStandingsResult(
             season=season, teams=tuple(sorted(teams, key=lambda item: item.team)),
-            retrieved_at=now, rejected_rows=tuple(rejected),
+            retrieved_at=now, expected_team_count=self.expected_team_count,
+            rejected_rows=tuple(rejected),
         )
 
     @classmethod
@@ -203,7 +206,10 @@ class ESPNStandingsAdapter:
                     continue
                 name = item.get("name") or item.get("abbreviation") or item.get("shortDisplayName")
                 if isinstance(name, str):
-                    result[name] = item.get("value", item.get("displayValue"))
+                    value = item.get("value")
+                    if value is None:
+                        value = item.get("displayValue")
+                    result[name] = value
         elif isinstance(raw, Mapping):
             result.update(raw)
         return result

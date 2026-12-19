@@ -83,6 +83,10 @@ def fetch_week_weather(
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("now must be timezone-aware")
     now = now.astimezone(timezone.utc)
+    if not market.complete:
+        raise ValueError("market feed must be complete before it can drive the game-weather join")
+    if not stadiums.complete:
+        raise ValueError("current stadium registry is incomplete")
     # Multiple bookmakers may provide a line for one game; weather is per event.
     by_event: dict[str, NFLMarketLine] = {}
     for line in market.lines:

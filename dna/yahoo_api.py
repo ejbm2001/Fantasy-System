@@ -315,13 +315,15 @@ class YahooFantasyReadOnlyClient(YahooFantasyScheduleClient):
                         None,
                     )
                 points = None
-                if total_text is not None:
+                if total_text is not None and total_text.strip().casefold() not in {"", "-", "--", "na", "n/a"}:
                     try:
                         points = float(total_text)
-                    except ValueError as exc:
-                        raise YahooApiError("Yahoo returned a non-numeric player-points total") from exc
-                    if points != points or points in (float("inf"), float("-inf")):
-                        raise YahooApiError("Yahoo returned a non-finite player-points total")
+                    except ValueError:
+                        points = None
+                    if points is not None and (
+                        points != points or points in (float("inf"), float("-inf"))
+                    ):
+                        points = None
                 stats: list[tuple[str, str]] = []
                 stats_node = next(
                     (child for child in node.iter()

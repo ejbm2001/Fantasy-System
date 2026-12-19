@@ -77,6 +77,8 @@
 
 | Yahoo custom scoring ID decoding | Implemented; CI verification pending | Read-only client now retrieves the official game `stat_categories` resource and maps each league `stat_id` modifier to a named category, display label, and position type. Missing or mismatched IDs block truth normalization. Yahoo roster parsing also retains NFL team abbreviation for exact player-stat joins. |
 
+| Yahoo league-scored historical player points | Implemented; authenticated live verification pending | `YahooFantasyReadOnlyClient.fetch_weekly_player_points` requests past weekly player points in the exact league scoring context, preserves zero vs missing, hashes payloads, and rejects cross-league/unrequested player keys. `dna/yahoo_projection_baseline.py` builds a low-confidence rolling actual-points baseline from the last three observed appearances. This is not a future projection or calibrated win probability. |
+
 ## Verification notes
 
 - Event assessments are conservative evidence summaries, not player-status adjudications or fantasy recommendations.

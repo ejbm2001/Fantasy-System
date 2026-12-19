@@ -129,3 +129,6 @@ See [the completion ledger](./COMPLETION_LEDGER.md). Requirements are not implem
 - Batch related tasks and parallelize independent work.
 - Run focused and full regression tests; record exact results and gaps.
 - Never merge or deploy without explicit user approval.
+
+### 2.17 Historical NFL Contract Backfill Source
+Use the nflverse historical contracts CSV release sourced from OverTheCap as a year-granular backfill input. Preserve the documented player, position, team, active-contract flag, signed year, years, total value, APY, guarantees, GSIS/OTC identity, retrieval timestamp, and source provenance. Convert documented monetary values from millions to integer USD only after finite/non-negative validation. Do not fabricate an exact signing date from year_signed. Treat this third-party historical dataset as inferred evidence until independently corroborated; do not use a historical row by itself as a new live contract alert or a production-boost trigger. Live contract announcements require a separate current, timestamped source and explicit evidence validation.

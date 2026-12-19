@@ -129,6 +129,7 @@ class SQLitePredictionLedger:
             raise ValueError("probability and confidence must be between zero and one")
         if len(input_hash) != 64 or any(ch not in "0123456789abcdef" for ch in input_hash.casefold()):
             raise ValueError("input_hash must be a SHA-256 hex digest")
+        input_hash = input_hash.casefold()
         created = _utc(created_at, "created_at")
         prediction_id = prediction_identity(
             league_key, team_key, opponent_team_key, season, week,
@@ -162,7 +163,7 @@ class SQLitePredictionLedger:
         if not source.strip():
             raise ValueError("outcome source is required")
         recorded = _utc(recorded_at, "recorded_at")
-        if actual_win not in (True, False, None):
+        if actual_win is not None and not isinstance(actual_win, bool):
             raise ValueError("actual_win must be boolean or None")
         with self.connection:
             exists = self.connection.execute(

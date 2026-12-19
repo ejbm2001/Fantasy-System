@@ -91,6 +91,7 @@ class PlayerUsageRecord:
     special_teams_tds: float | None = None
     fantasy_points: float | None = None
     fantasy_points_ppr: float | None = None
+    data_quality_flags: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -107,6 +108,10 @@ class PlayerStatsResult:
     @property
     def unresolved_identity_count(self) -> int:
         return sum(not item.identity_verified for item in self.records)
+
+    @property
+    def quality_flag_count(self) -> int:
+        return sum(len(item.data_quality_flags) for item in self.records)
 
 
 class NflversePlayerStatsAdapter:
@@ -198,20 +203,27 @@ class NflversePlayerStatsAdapter:
                             return self._optional_number(row.get(name), name, minimum, maximum)
                     return None
 
+                target_share = stat("target_share", minimum=None)
+                air_yards_share = stat("air_yards_share", minimum=None)
+                quality_flags: list[str] = []
+                if target_share is not None and not 0 <= target_share <= 1:
+                    quality_flags.append("target_share_outside_fraction_range")
+                if air_yards_share is not None and not 0 <= air_yards_share <= 1:
+                    quality_flags.append("air_yards_share_outside_fraction_range")
                 values = {
                     "carries": stat("carries"),
                     "targets": stat("targets"),
                     "receptions": stat("receptions"),
-                    "rushing_yards": stat("rushing_yards"),
-                    "receiving_yards": stat("receiving_yards"),
+                    "rushing_yards": stat("rushing_yards", minimum=None),
+                    "receiving_yards": stat("receiving_yards", minimum=None),
                     "rushing_tds": stat("rushing_tds"),
                     "receiving_tds": stat("receiving_tds"),
-                    "target_share": stat("target_share", minimum=0, maximum=1),
-                    "air_yards_share": stat("air_yards_share", minimum=0, maximum=1),
+                    "target_share": target_share,
+                    "air_yards_share": air_yards_share,
                     "wopr": stat("wopr", minimum=None),
                     "completions": stat("completions"),
                     "attempts": stat("attempts"),
-                    "passing_yards": stat("passing_yards"),
+                    "passing_yards": stat("passing_yards", minimum=None),
                     "passing_tds": stat("passing_tds"),
                     "interceptions": stat("interceptions", "passing_interceptions"),
                     "sacks": stat("sacks", "sacks_suffered"),
@@ -244,6 +256,7 @@ class NflversePlayerStatsAdapter:
                     opponent=opponent, season=season, week=week,
                     season_type=season_type, **values,
                     retrieved_at=retrieved_at, evidence=evidence,
+                    data_quality_flags=tuple(quality_flags),
                 ))
                 seen.add(identity)
             except (KeyError, TypeError, ValueError) as exc:

@@ -19,6 +19,9 @@ shadow run observes and records; it never executes a fantasy transaction.
 | Shadow lineup/matchup predictions | NOT READY | The fail-closed readiness gate is implemented and tested; decision orchestration, scoring integration, and a full end-to-end prediction run have not been acceptance-tested. |
 | Prediction ledger/calibration | NOT READY | No validated end-to-end prediction persistence, outcome scoring, or calibration results yet. |
 
+
+| Stadium weather | Adapter implemented; live CI verification pending | `dna/weather_feed.py` retrieves hourly temperature, precipitation, rain/snow, sustained wind, gusts, and weather code for a supplied stadium coordinate and kickoff time. Forecast evidence is inferred; roof status and stadium coordinates must be supplied from validated game/stadium data. `scripts/check_public_weather_feed.py` performs a live read-only smoke request. This is not yet wired to a verified NFL schedule/stadium registry or to player scoring. |
+
 ## League isolation contract
 
 These are two separate data domains and must be executed as separate runs:

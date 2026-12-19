@@ -1,15 +1,19 @@
 """Read-only ESPN public NFL transaction feed adapter.
 
-ESPN's public endpoint is undocumented and may change without notice. This
-adapter marks every record INFERRED, validates the observed response shape,
-and never treats a partial page as a complete transaction history.
+The ESPN endpoint is undocumented and has no stable transaction IDs or
+transaction-type field in the observed payload. This adapter derives a stable
+record key from source text and classifies descriptions conservatively; both
+are explicitly inferred. It fetches every reported page and fails closed if
+pagination or row coverage is incomplete.
 """
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from hashlib import sha256
 import json
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from .models import EvidenceRecord, EvidenceStatus
@@ -53,19 +57,23 @@ class TransactionFeedResult:
     complete: bool
     duplicates_ignored: int
     rejected: tuple[str, ...]
+    pages_retrieved: int = 1
+    page_count: int = 1
 
 
 class ESPNTransactionAdapter:
-    """Fetch and normalize one ESPN transaction page with explicit completeness."""
+    """Fetch all reported ESPN transaction pages with schema and coverage checks."""
 
     source_name = SOURCE_NAME
+    page_limit = 500
+    max_pages = 100
 
     def __init__(
         self,
         *,
         transport: Callable[[str, float], str] = _https_get,
         clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
-        timeout_seconds: float = 15.0,
+        timeout_seconds: float = 20.0,
     ) -> None:
         if timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive")
@@ -74,19 +82,6 @@ class ESPNTransactionAdapter:
         self.timeout_seconds = timeout_seconds
 
     def fetch_transactions(self) -> TransactionFeedResult:
-        try:
-            raw = self.transport(ESPN_TRANSACTIONS_URL, self.timeout_seconds)
-            document = json.loads(raw)
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise TransactionFeedError("ESPN transaction request or JSON parsing failed") from exc
-        if not isinstance(document, Mapping):
-            raise TransactionFeedError("ESPN transaction payload root must be an object")
-        rows = document.get("transactions")
-        if not isinstance(rows, list):
-            raise TransactionFeedError("ESPN transaction array is missing")
-        reported = document.get("count", len(rows))
-        if isinstance(reported, bool) or not isinstance(reported, int) or reported < 0:
-            raise TransactionFeedError("ESPN reported transaction count is invalid")
         retrieved_at = self.clock()
         if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
             raise ValueError("adapter clock must be timezone-aware")
@@ -96,56 +91,107 @@ class ESPNTransactionAdapter:
         rejected: list[str] = []
         seen: set[str] = set()
         duplicates = 0
-        for index, row in enumerate(rows):
+        raw_count = 0
+        reported_count: int | None = None
+        expected_pages: int | None = None
+        pages_retrieved = 0
+
+        for page in range(1, self.max_pages + 1):
+            url = ESPN_TRANSACTIONS_URL + "?" + urlencode({
+                "limit": self.page_limit, "page": page,
+            })
             try:
-                if not isinstance(row, Mapping):
-                    raise ValueError("transaction row must be an object")
-                record_id = self._required_text(row.get("id"), "id")
-                if record_id in seen:
-                    duplicates += 1
-                    continue
-                raw_date = self._required_text(row.get("date"), "date")
-                occurred_at = datetime.fromisoformat(raw_date.replace("Z", "+00:00"))
-                if occurred_at.tzinfo is None or occurred_at.utcoffset() is None:
-                    raise ValueError("date must include a timezone")
-                description = self._required_text(row.get("description"), "description")
-                team_obj = row.get("team")
-                if not isinstance(team_obj, Mapping):
-                    raise ValueError("team must be an object")
-                team = self._required_text(team_obj.get("abbreviation"), "team.abbreviation")
-                transaction_type = self._required_text(row.get("type"), "type")
-                evidence = EvidenceRecord(
-                    evidence_id=f"espn-transaction-{record_id}",
-                    status=EvidenceStatus.INFERRED,
-                    source=SOURCE_NAME,
-                    retrieved_at=retrieved_at,
-                    statement=(
-                        f"ESPN public transaction record {record_id}: "
-                        f"{description} ({team}, {transaction_type})."
-                    ),
-                    source_url=ESPN_TRANSACTIONS_URL,
+                document = json.loads(self.transport(url, self.timeout_seconds))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise TransactionFeedError(
+                    f"ESPN transaction request or JSON parsing failed on page {page}"
+                ) from exc
+            if not isinstance(document, Mapping):
+                raise TransactionFeedError("ESPN transaction payload root must be an object")
+            rows = document.get("transactions")
+            if not isinstance(rows, list):
+                raise TransactionFeedError("ESPN transaction array is missing")
+            total = self._positive_int(document.get("count", len(rows)), "count", allow_zero=True)
+            page_count = self._positive_int(document.get("pageCount", 1), "pageCount")
+            page_index = self._positive_int(document.get("pageIndex", page), "pageIndex")
+            if page_index != page:
+                raise TransactionFeedError(
+                    f"ESPN pagination mismatch: requested page {page}, received {page_index}"
                 )
-                output.append(NFLTransaction(
-                    record_id=record_id,
-                    occurred_at=occurred_at.astimezone(timezone.utc),
-                    retrieved_at=retrieved_at,
-                    description=description,
-                    team=team,
-                    transaction_type=transaction_type,
-                    evidence=evidence,
-                ))
-                seen.add(record_id)
-            except (TypeError, ValueError) as exc:
-                rejected.append(f"record[{index}]: {exc}")
-        # The endpoint is paginated. Never call a single page complete if the
-        # provider says more records exist than this response contains.
-        complete = reported <= len(rows) and not rejected
+            if page_count > self.max_pages:
+                raise TransactionFeedError("ESPN transaction feed exceeds configured page safety limit")
+            if reported_count is None:
+                reported_count = total
+                expected_pages = page_count
+            elif total != reported_count or page_count != expected_pages:
+                raise TransactionFeedError("ESPN pagination metadata changed during retrieval")
+            pages_retrieved += 1
+            raw_count += len(rows)
+
+            for index, row in enumerate(rows):
+                try:
+                    if not isinstance(row, Mapping):
+                        raise ValueError("transaction row must be an object")
+                    raw_date = self._required_text(row.get("date"), "date")
+                    occurred_at = datetime.fromisoformat(raw_date.replace("Z", "+00:00"))
+                    if occurred_at.tzinfo is None or occurred_at.utcoffset() is None:
+                        raise ValueError("date must include a timezone")
+                    description = self._required_text(row.get("description"), "description")
+                    team_obj = row.get("team")
+                    if not isinstance(team_obj, Mapping):
+                        raise ValueError("team must be an object")
+                    team = self._required_text(team_obj.get("abbreviation"), "team.abbreviation")
+                    # ESPN's observed public response has no transaction ID or
+                    # type field. Hash the exact date/team/description tuple.
+                    record_id = "espn-tx-" + sha256(
+                        "\x1f".join((occurred_at.isoformat(), team, description)).encode("utf-8")
+                    ).hexdigest()[:24]
+                    if record_id in seen:
+                        duplicates += 1
+                        continue
+                    transaction_type = self._classify(description)
+                    evidence = EvidenceRecord(
+                        evidence_id=record_id,
+                        status=EvidenceStatus.INFERRED,
+                        source=SOURCE_NAME,
+                        retrieved_at=retrieved_at,
+                        statement=(
+                            f"ESPN public transaction description for {team}: "
+                            f"{transaction_type}; source text is retained as the event description."
+                        ),
+                        source_url=ESPN_TRANSACTIONS_URL,
+                    )
+                    output.append(NFLTransaction(
+                        record_id=record_id,
+                        occurred_at=occurred_at.astimezone(timezone.utc),
+                        retrieved_at=retrieved_at,
+                        description=description,
+                        team=team,
+                        transaction_type=transaction_type,
+                        evidence=evidence,
+                    ))
+                    seen.add(record_id)
+                except (TypeError, ValueError) as exc:
+                    rejected.append(f"page[{page}].record[{index}]: {exc}")
+
+            if page >= page_count:
+                break
+
+        if reported_count is None or expected_pages is None:
+            raise TransactionFeedError("ESPN transaction feed returned no page metadata")
+        complete = (
+            pages_retrieved == expected_pages
+            and raw_count == reported_count
+            and not rejected
+        )
         return TransactionFeedResult(
             transactions=tuple(output),
-            reported_count=reported,
+            reported_count=reported_count,
             complete=complete,
             duplicates_ignored=duplicates,
             rejected=tuple(rejected),
+            pages_retrieved=pages_retrieved,
+            page_count=expected_pages,
         )
 
     @staticmethod
@@ -156,3 +202,34 @@ class ESPNTransactionAdapter:
         if not result:
             raise ValueError(f"{field} cannot be empty")
         return result
+
+    @staticmethod
+    def _positive_int(value: object, field: str, *, allow_zero: bool = False) -> int:
+        if isinstance(value, bool):
+            raise TransactionFeedError(f"ESPN {field} is invalid")
+        try:
+            result = int(value)
+        except (TypeError, ValueError) as exc:
+            raise TransactionFeedError(f"ESPN {field} is invalid") from exc
+        if result < (0 if allow_zero else 1):
+            raise TransactionFeedError(f"ESPN {field} is outside valid range")
+        return result
+
+    @staticmethod
+    def _classify(description: str) -> str:
+        text = description.casefold()
+        rules = (
+            (("traded", "trade"), "trade"),
+            (("injured reserve", "injured list", "placed on ir"), "injured_reserve"),
+            (("activated", "activated from ir"), "activation"),
+            (("waived", "waiver"), "waiver"),
+            (("released", "release"), "release"),
+            (("signed", "re-signed", "resigned"), "signing"),
+            (("practice squad",), "practice_squad"),
+            (("suspended",), "suspension"),
+            (("retired",), "retirement"),
+        )
+        for needles, category in rules:
+            if any(needle in text for needle in needles):
+                return category
+        return "unclassified"

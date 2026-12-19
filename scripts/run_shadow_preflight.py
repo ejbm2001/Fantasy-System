@@ -21,10 +21,12 @@ from dna.nflverse_public import NflverseInjuryFeedConfig, NflverseInjuryReportAd
 from dna.shadow_readiness import NFLSourceSnapshot, evaluate_shadow_readiness
 from dna.shadow_sources import (
     snapshot_from_contracts, snapshot_from_injuries, snapshot_from_markets,
-    snapshot_from_snap_counts, snapshot_from_transactions, snapshot_from_weather,
+    snapshot_from_usage, snapshot_from_transactions, snapshot_from_weather,
 )
 from dna.snap_counts_feed import NflverseSnapCountsAdapter
 from dna.snap_usage import build_snap_usage_trends
+from dna.player_stats_feed import NflversePlayerStatsAdapter
+from dna.player_usage import build_player_usage_trends
 from dna.stadium_registry import NflStadiumRegistryAdapter
 from dna.transaction_feed import ESPNTransactionAdapter
 from dna.weather_feed import OpenMeteoStadiumWeatherAdapter
@@ -75,13 +77,18 @@ def _public_nfl_sources(season: int, week: int, now: datetime) -> tuple[NFLSourc
 
     try:
         snap_counts = NflverseSnapCountsAdapter(season, timeout_seconds=45).fetch_records()
-        snapshots["usage"] = snapshot_from_snap_counts(snap_counts)
+        player_stats = NflversePlayerStatsAdapter(season, timeout_seconds=45).fetch_records()
+        snapshots["usage"] = snapshot_from_usage(snap_counts, player_stats)
         print(
             "SHADOW_USAGE_DETAIL "
-            f"records={len(snap_counts.records)} "
-            f"unresolved_identities={snap_counts.unresolved_identity_count} "
-            f"rejected={len(snap_counts.rejected_rows)} "
-            f"trends={len(build_snap_usage_trends(snap_counts.records))}"
+            f"snap_records={len(snap_counts.records)} "
+            f"player_stat_records={len(player_stats.records)} "
+            f"unresolved_snap_ids={snap_counts.unresolved_identity_count} "
+            f"unresolved_player_ids={player_stats.unresolved_identity_count} "
+            f"snap_rejected={len(snap_counts.rejected_rows)} "
+            f"player_stats_rejected={len(player_stats.rejected_rows)} "
+            f"snap_trends={len(build_snap_usage_trends(snap_counts.records))} "
+            f"player_trends={len(build_player_usage_trends(player_stats.records))}"
         )
     except Exception as exc:
         print(f"SHADOW_SOURCE_ERROR source=usage error_type={type(exc).__name__}")

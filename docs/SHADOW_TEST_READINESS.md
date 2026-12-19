@@ -27,6 +27,8 @@ shadow run observes and records; it never executes a fantasy transaction.
 
 | Player usage | Snap-count adapter implemented; live CI verification pending; usage intelligence incomplete | Current-season nflverse/PFR snap counts provide game-level offense/defense/special-teams participation with week-granular source precision and inferred provenance. They do not supply route participation, target share, carry share, red-zone usage, or goal-line usage. Full usage intelligence still requires those complementary inputs and identity-safe joins. |
 
+| Yahoo normalized truth parser | Implemented; unit verification pending | `dna/yahoo_truth.py` parses league scoring/roster settings, all 12 team keys, standings rows, and every team roster into typed player records. `YahooFantasyReadOnlyClient.fetch_normalized_league_truth` retrieves these resources and stores only hashes/timestamps in audit output; `scripts/fetch_yahoo_normalized_truth.py` also validates team-by-team schedule coverage. Cross-league keys, incomplete teams/standings/rosters, missing settings, and malformed responses fail closed. Direct live execution still requires the protected OAuth secret. |
+
 ## League isolation contract
 
 These are two separate data domains and must be executed as separate runs:

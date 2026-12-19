@@ -177,5 +177,26 @@ class ShadowReadinessTests(unittest.TestCase):
         self.assertIn("nfl_source_timestamp_in_future:injuries", result.blockers)
 
 
+    def test_future_league_truth_timestamp_blocks(self):
+        result = self.assess(league_truth=truth(retrieved_at=NOW + timedelta(seconds=1)))
+        self.assertIn("league_truth_timestamp_in_future", result.blockers)
+
+    def test_schedule_team_set_mismatch_blocks(self):
+        mismatched = YahooScheduleResult(
+            matchups=(), requested_team_keys=(TEAMS[0],),
+            teams_with_response=(TEAMS[0],), missing_team_responses=(),
+            unmatched_team_keys=(), conflicts=(),
+        )
+        result = self.assess(league_truth=truth(schedule=mismatched))
+        self.assertIn("schedule_team_set_mismatch", result.blockers)
+
+    def test_duplicate_required_source_blocks(self):
+        sources = tuple(source(key) for key in (
+            "injuries", "transactions", "usage", "weather", "markets", "contracts", "team_context"
+        )) + (source("injuries"),)
+        result = self.assess(nfl_sources=sources)
+        self.assertIn("duplicate_nfl_source:injuries", result.blockers)
+
+
 if __name__ == "__main__":
     unittest.main()

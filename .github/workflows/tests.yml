@@ -50,6 +50,11 @@ jobs:
       - name: Live current NFL stadium registry smoke check
         if: ${{ !cancelled() && steps.unit_tests.outcome == 'success' }}
         run: python scripts/check_stadium_registry.py
+      - name: Live per-game NFL stadium weather join
+        if: ${{ !cancelled() && steps.unit_tests.outcome == 'success' }}
+        env:
+          DNA_NFL_WEEK: "16"
+        run: python scripts/check_live_weather_join.py
       - name: Live Yahoo schedule shadow check
         if: ${{ !cancelled() && steps.unit_tests.outcome == 'success' }}
         env:

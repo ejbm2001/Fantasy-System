@@ -124,9 +124,9 @@ class NflverseContractsAdapter:
                 gsis_id = row["gsis_id"].strip()
                 otc_id = row["otc_id"].strip()
                 player_id = gsis_id or (f"otc:{otc_id}" if otc_id else "")
-                record_id = f"{player_id}:{row['year_signed'].strip()}:{otc_id}"
-                if not all((name, position, team, player_id, otc_id)):
-                    raise ValueError("player, position, team, GSIS/OTC identity are required")
+                record_id = f"{player_id}:{row['year_signed'].strip()}:{otc_id or 'no-otc-id'}"
+                if not all((name, position, team, player_id)):
+                    raise ValueError("player, position, team, and GSIS or OTC identity are required")
                 if record_id in seen:
                     continue
                 year_signed = _optional_int(row["year_signed"], "year_signed")

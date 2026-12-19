@@ -35,6 +35,8 @@ shadow run observes and records; it never executes a fantasy transaction.
 
 | Recent snap-share trends | Implemented; CI verification pending | Three-appearance descriptive trends are computed from PFR IDs and team-specific records. Shares are source fractions from 0 to 1. Missing appearances are not treated as zero; the feed remains incomplete if any source rows are rejected. Targets, routes, carries, and red-zone/goal-line touches remain separate missing usage dimensions. |
 
+| Stadium-to-game weather integration | Implemented; live CI verification pending | Current stadium registry maps all 32 NFL teams to coordinates. Weather orchestration joins the ESPN venue/city/state against the home stadium before fetching kickoff forecasts. Retractable roof structure is distinct from actual roof position; actual state remains unknown without a game-time source. Completed/in-progress games are skipped; neutral/alternate venues fail closed until explicitly mapped. |
+
 ## League isolation contract
 
 These are two separate data domains and must be executed as separate runs:

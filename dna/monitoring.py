@@ -14,6 +14,7 @@ from collections.abc import Iterable
 
 from .data_ingestion import IngestionConflict, IngestionResult, NFLDataAdapter, RawNFLUpdate, normalize_updates
 from .models import EventKind, NFLSignal
+from .contract_monitoring import ContractChange
 from .reliability import (
     HealthTrackedAdapter, SourceHealth, SourceHealthRegistry, SourceHealthState,
 )
@@ -112,6 +113,7 @@ def build_alerts(
     refresh: RefreshResult,
     *,
     health: Iterable[SourceHealth] = (),
+    contract_changes: Iterable[ContractChange] = (),
 ) -> tuple[OperationalAlert, ...]:
     """Create stable, deduplicable alerts from event and operational evidence."""
     alerts: list[OperationalAlert] = []
@@ -133,6 +135,16 @@ def build_alerts(
         alerts.append(OperationalAlert(
             _alert_id(category, "event", signal.event_id), category, severity,
             "event_feed", summary, signal.occurred_at, signal.event_id,
+        ))
+
+    for change in contract_changes:
+        identity = f"{change.player_id}:{change.event_kind.value}:{change.current.signed_at.isoformat()}"
+        alerts.append(OperationalAlert(
+            _alert_id("contract_change", change.current.evidence.source, identity),
+            "contract_change", "medium", change.current.evidence.source,
+            (f"Contract change for {change.player_name} ({change.team}): "
+             f"{change.change_class.value}; production effect remains unproven."),
+            change.current.signed_at,
         ))
 
     for failure in refresh.failed_sources:

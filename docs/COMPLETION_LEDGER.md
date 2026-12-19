@@ -71,6 +71,8 @@
 
 | Transaction-to-roster identity resolution | Implemented; CI verification pending | `dna/transaction_resolution.py` matches ESPN transaction descriptions only when exactly one full rostered-player name appears as an exact normalized substring in the isolated Yahoo league's rosters. Ambiguous/unmatched descriptions are held; no fuzzy identity or cross-league matching is allowed. The preflight reports resolved/ambiguous/unmatched counts separately for each league. |
 
+| NFL team standings and playoff context | Adapter implemented; live CI verification pending | `dna/team_standings_feed.py` reads ESPN's v2 standings endpoint and normalizes all 32 teams' W/L/T, win percentage, points for/against, seed, games behind, streak, and explicit clinch/elimination markers when supplied. Missing clinch/seed-lock data remains unknown; no rest/shutdown conclusion is inferred from a playoff seed alone. Team context is now a required shadow-readiness source. |
+
 ## Verification notes
 
 - Event assessments are conservative evidence summaries, not player-status adjudications or fantasy recommendations.

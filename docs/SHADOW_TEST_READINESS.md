@@ -37,6 +37,8 @@ shadow run observes and records; it never executes a fantasy transaction.
 
 | Stadium-to-game weather integration | Implemented; live CI verification pending | Current stadium registry maps all 32 NFL teams to coordinates. Weather orchestration joins the ESPN venue/city/state against the home stadium before fetching kickoff forecasts. Retractable roof structure is distinct from actual roof position; actual state remains unknown without a game-time source. Completed/in-progress games are skipped; neutral/alternate venues fail closed until explicitly mapped. |
 
+| Observed market movement history | Implemented; CI verification pending | SQLite persists timestamped provider-specific line snapshots and calculates spread/total changes after two or more observations. First observed line is not mislabeled as bookmaker opening line. Handle and ticket percentage values remain independent nullable fields. |
+
 ## League isolation contract
 
 These are two separate data domains and must be executed as separate runs:

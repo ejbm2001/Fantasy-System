@@ -61,6 +61,16 @@ class NflverseSnapCountsTests(unittest.TestCase):
         with self.assertRaisesRegex(SnapCountsFeedError, "no usable"):
             adapter.fetch_records()
 
+
+    def test_preserves_missing_pfr_identity_as_unresolved_without_guessing(self):
+        row = ROW.replace("ExamPl00", "")
+        adapter, _ = self.adapter(HEADER + "\\n" + row + "\\n")
+        result = adapter.fetch_records()
+        self.assertTrue(result.complete)
+        self.assertEqual(result.unresolved_identity_count, 1)
+        self.assertFalse(result.records[0].identity_verified)
+        self.assertTrue(result.records[0].pfr_player_id.startswith("unresolved:"))
+
     def test_rejects_duplicate_game_player_identity(self):
         adapter, _ = self.adapter(HEADER + "\n" + ROW + "\n" + ROW + "\n")
         result = adapter.fetch_records()

@@ -285,12 +285,19 @@ def parse_yahoo_league_truth(
     if not roster_positions:
         raise YahooTruthParseError("league roster positions are empty")
     scoring_modifiers: list[tuple[str, str]] = []
-    for node in settings.iter():
+    modifiers_container = _first(settings, "stat_modifiers")
+    if modifiers_container is None:
+        raise YahooTruthParseError("league stat_modifiers are missing")
+    seen_modifier_ids: set[str] = set()
+    for node in modifiers_container.iter():
         if _local(node.tag) == "stat":
             stat_id = _text(node, "stat_id")
             value = _text(node, "value")
             if stat_id is not None and value is not None:
+                if stat_id in seen_modifier_ids:
+                    raise YahooTruthParseError(f"duplicate Yahoo scoring modifier {stat_id}")
                 scoring_modifiers.append((stat_id, value))
+                seen_modifier_ids.add(stat_id)
     if not scoring_modifiers:
         raise YahooTruthParseError("league scoring modifiers are missing")
 

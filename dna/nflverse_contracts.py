@@ -155,8 +155,8 @@ class NflverseContractsAdapter:
                 if record_id in seen:
                     continue
                 year_signed = _optional_int(row["year_signed"], "year_signed")
-                if year_signed is None or year_signed < 1900 or year_signed > 2100:
-                    raise ValueError("year_signed is outside the supported range")
+                if year_signed is None or year_signed > 2100:
+                    raise ValueError(f"year_signed is missing or outside the supported range: {row['year_signed']!r}")
                 years = _optional_int(row["years"], "years")
                 if years is not None and years == 0:
                     raise ValueError("years must be positive when supplied")
@@ -164,6 +164,8 @@ class NflverseContractsAdapter:
                 apy = _millions_to_usd(row["apy"], "apy")
                 guaranteed = _millions_to_usd(row["guaranteed"], "guaranteed")
                 quality_flags = []
+                if year_signed < 1900:
+                    quality_flags.append("reported_signing_year_is_invalid_or_unknown")
                 if year_signed > retrieved_at.year + 1:
                     quality_flags.append("reported_signing_year_is_in_future")
                 if value is not None and guaranteed is not None and guaranteed > value:

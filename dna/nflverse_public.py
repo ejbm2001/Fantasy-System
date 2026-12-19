@@ -66,7 +66,8 @@ class NflverseInjuryReportAdapter(NFLDataAdapter):
         required = {"season", "week", "team", "gsis_id", "full_name", "position",
                     "report_primary_injury", "report_status", "practice_status", "date_modified"}
         if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
-            missing = sorted(required.difference(reader.fieldnames or ()))\n            raise ValueError(f"nflverse injury CSV schema missing columns {missing}; actual headers={reader.fieldnames}")
+            missing = sorted(required.difference(reader.fieldnames or ()))
+            raise ValueError(f"nflverse injury CSV schema missing columns {missing}; actual headers={reader.fieldnames}")
         retrieved = self.clock()
         if retrieved.tzinfo is None or retrieved.utcoffset() is None:
             raise ValueError("adapter clock must return a timezone-aware datetime")

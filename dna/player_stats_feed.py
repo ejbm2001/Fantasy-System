@@ -133,7 +133,7 @@ class NflversePlayerStatsAdapter:
         retrieved_at = retrieved_at.astimezone(timezone.utc)
         output: list[PlayerUsageRecord] = []
         rejected: list[str] = []
-        seen: set[tuple[str, int, int, str]] = set()
+        seen: set[tuple[str, int, int, str, str]] = set()
         for index, row in enumerate(rows, start=2):
             try:
                 season = self._integer(row.get("season"), "season", 1999, 2100)
@@ -156,7 +156,7 @@ class NflversePlayerStatsAdapter:
                         "\x1f".join((str(season), str(week), season_type, player_name, team, position)).encode("utf-8")
                     ).hexdigest()[:20]
                 )
-                identity = (player_id, season, week, season_type)
+                identity = (player_id, season, week, season_type, team)
                 if identity in seen:
                     raise ValueError("duplicate player/week record")
                 values = {

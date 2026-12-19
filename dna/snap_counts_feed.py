@@ -167,7 +167,9 @@ class NflverseSnapCountsAdapter:
                     retrieved_at=retrieved_at,
                     statement=(
                         f"nflverse/PFR snap participation for {player} ({team}) "
-                        f"in season {self.season} week {week}; week-level source precision."
+                        f"in season {self.season} week {week}; week-level source precision. "
+                        + ("PFR identity verified." if identity_verified else
+                           "PFR ID missing; fallback identity is quarantined from player joins.")
                     ),
                     source_url=url,
                 )

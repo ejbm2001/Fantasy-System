@@ -28,7 +28,7 @@
 | Provider credentials and field mappings | Blocked on external access/review | Confirm commercial NFL data rights, vendor dictionary, sanitized examples, and secret configuration |
 | Production polling | Not enabled | Durable protected runtime, live acceptance, rollback and monitoring remain required |
 | Notification delivery | Not implemented | Requires authorized notification provider and tests |
-| Public nflverse injury-report adapter | Implemented; 4 adapter tests CI-verified; live fetch not yet verified | `dna/nflverse_public.py`; timestamp/identity/schema validation, inferred-only evidence; official corroboration still required |
+| Public nflverse injury-report adapter | Implemented; 4 adapter tests CI-verified; live asset metadata verified, CSV payload retrieval not yet verified | `dna/nflverse_public.py`; GitHub release metadata confirms `injuries_2026.csv` (540 KB) updated 2026-12-18 17:01:29 UTC, SHA-256 `c0499c67397953e5a17363b026df4241c98e5febce8f8775f3c494a4f71a74ca`; actual CSV bytes have not been retrieved by this runtime; official corroboration still required |
 | Yahoo matchup coverage validator | Implemented; 4 tests CI-verified | `dna/matchup_coverage.py`; requires every expected team to appear exactly once in a valid home/away pair; missing or unexpected records fail closed and are never interpreted as byes |
 | Provider-neutral usage-feed normalization | Implemented; CI-verified | `dna/usage_feed.py`; explicit nested JSON field paths, licensed/schema-review attestations, duplicate suppression, per-record rejection, provenance, and stale/future-data safeguards |
 | Usage trend intelligence | Implemented; CI-verified | `dna/coaching_usage.py`; compares snap share, route participation, target share, carries, targets, red-zone and goal-line usage; enforces disjoint chronological game windows, shared metrics, future-date rejection, and stale/future/unknown evidence holds |
@@ -48,7 +48,7 @@
 - Contract assessment flags are hypotheses/review signals, not production effects; unverified, stale, or unknown evidence cannot promote a signal.
 - Usage trends are descriptive changes across supplied game windows; even verified statistics yield an inferred role implication, not verified future usage. Windows must be disjoint and chronological, and future-dated observations are rejected.
 - Coaching assessments evaluate provenance/freshness/conflicts of supplied signals; they do not autonomously discover coaching intent or prove its fantasy impact.
-- Provider adapters use mocked transports; this is not live vendor verification.
+- Provider adapters use mocked transports; release-asset metadata was checked live, but the CSV payload was not retrieved, so this is not a live injury-record ingestion test.
 - The feed-contract validator requires explicit licensed/schema review and rejects unapproved endpoints or mappings.
 - The scheduled workflow remains configuration-only. The protected runner requires separate live-acceptance and durable database gates.
 - Secrets remain runtime-only; never paste API keys into chat, source files, tests, or logs.

@@ -15,14 +15,18 @@ def main() -> int:
     result = NflverseSnapCountsAdapter(season, timeout_seconds=30).fetch_records()
     if not result.records:
         raise SystemExit("LIVE_SOURCE_ERROR source=nflverse-snap-counts reason=empty-feed")
+    status = "LIVE_SOURCE_OK" if result.complete else "LIVE_SOURCE_PARTIAL"
+    first_rejection = result.rejected_rows[0] if result.rejected_rows else "none"
     weeks = sorted({item.week for item in result.records})
     print(
-        "LIVE_SOURCE_OK "
+        f"{status} "
         f"source=nflverse-pfr-snap-counts season={season} "
         f"records={len(result.records)} weeks={weeks} "
-        f"rejected={len(result.rejected_rows)} "
+        f"complete={str(result.complete).lower()} "
+        f"rejected={len(result.rejected_rows)} first_rejection={first_rejection!r} "
         f"evidence_status=inferred timestamp_precision=week_plus_retrieval"
     )
+    # Partial data is useful for diagnostics but must not satisfy the usage gate.
     return 0
 
 

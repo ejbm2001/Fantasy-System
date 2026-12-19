@@ -57,6 +57,8 @@
 
 | Public NFL transaction feed | Adapter implemented; live pagination verification pending | `dna/transaction_feed.py` parses ESPN's observed payload (`date`, `description`, `team.abbreviation`); the feed has no stable transaction ID/type in the observed schema, so D.N.A. derives a stable hash and conservative description classification, both marked inferred. It requests 500 records per page, validates page index/count metadata, and requires all reported records with no rejected rows before declaring complete. Live smoke has confirmed 2,616 total rows and 25 rows on the default first page; the paginated adapter still needs CI verification. |
 
+| Public NFL market-line feed | Adapter implemented; live CI verification pending | `dna/market_feed.py` reads ESPN scoreboard odds for a requested NFL season/week and preserves event IDs, kickoff timestamps, home/away teams, provider, current spread, total, moneylines, and over/under prices. Handle and ticket percentages remain nullable and are populated only if the provider explicitly supplies them; no opening line or movement is fabricated. Feed completeness requires odds coverage for every event in the requested week. `scripts/check_public_market_feed.py` smoke-tests the current season/week. Evidence is inferred; endpoint is undocumented. |
+
 ## Verification notes
 
 - Event assessments are conservative evidence summaries, not player-status adjudications or fantasy recommendations.

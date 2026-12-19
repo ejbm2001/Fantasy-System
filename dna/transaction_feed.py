@@ -47,6 +47,7 @@ class NFLTransaction:
     description: str
     team: str
     transaction_type: str
+    description_missing: bool
     evidence: EvidenceRecord
 
 
@@ -136,7 +137,9 @@ class ESPNTransactionAdapter:
                     occurred_at = datetime.fromisoformat(raw_date.replace("Z", "+00:00"))
                     if occurred_at.tzinfo is None or occurred_at.utcoffset() is None:
                         raise ValueError("date must include a timezone")
-                    description = self._required_text(row.get("description"), "description")
+                    raw_description = row.get("description")
+                    description = "" if raw_description is None else str(raw_description).strip()
+                    description_missing = not description
                     team_obj = row.get("team")
                     if not isinstance(team_obj, Mapping):
                         raise ValueError("team must be an object")
@@ -157,7 +160,8 @@ class ESPNTransactionAdapter:
                         retrieved_at=retrieved_at,
                         statement=(
                             f"ESPN public transaction description for {team}: "
-                            f"{transaction_type}; source text is retained as the event description."
+                            (f"{transaction_type}; source text is retained as the event description."
+                             if description else "no description was supplied by ESPN.")
                         ),
                         source_url=ESPN_TRANSACTIONS_URL,
                     )
@@ -168,6 +172,7 @@ class ESPNTransactionAdapter:
                         description=description,
                         team=team,
                         transaction_type=transaction_type,
+                        description_missing=description_missing,
                         evidence=evidence,
                     ))
                     seen.add(record_id)

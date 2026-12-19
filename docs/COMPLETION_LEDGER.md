@@ -69,6 +69,8 @@
 
 | Weekly player opportunity stats | Adapter and trend engine implemented; live CI verification pending | `dna/player_stats_feed.py` ingests weekly carries, targets, receptions, yards, target share, air-yards share, and WOPR with week-level precision. `dna/player_usage.py` computes recent target/carry usage trends without imputing missing games or values; unresolved GSIS identities are excluded from player joins. Combined usage readiness now requires both this feed and snap participation. Routes, red-zone/goal-line opportunities, and direct team carry-share remain outstanding. |
 
+| Transaction-to-roster identity resolution | Implemented; CI verification pending | `dna/transaction_resolution.py` matches ESPN transaction descriptions only when exactly one full rostered-player name appears as an exact normalized substring in the isolated Yahoo league's rosters. Ambiguous/unmatched descriptions are held; no fuzzy identity or cross-league matching is allowed. The preflight reports resolved/ambiguous/unmatched counts separately for each league. |
+
 ## Verification notes
 
 - Event assessments are conservative evidence summaries, not player-status adjudications or fantasy recommendations.

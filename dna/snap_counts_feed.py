@@ -140,9 +140,9 @@ class NflverseSnapCountsAdapter:
                 offense_snaps = self._number(row["offense_snaps"], "offense_snaps", 0)
                 defense_snaps = self._number(row["defense_snaps"], "defense_snaps", 0)
                 st_snaps = self._number(row["st_snaps"], "st_snaps", 0)
-                offense_pct = self._number(row["offense_pct"], "offense_pct", 0, 100)
-                defense_pct = self._number(row["defense_pct"], "defense_pct", 0, 100)
-                st_pct = self._number(row["st_pct"], "st_pct", 0, 100)
+                offense_pct = self._number(row["offense_pct"], "offense_pct", 0, 1)
+                defense_pct = self._number(row["defense_pct"], "defense_pct", 0, 1)
+                st_pct = self._number(row["st_pct"], "st_pct", 0, 1)
                 evidence = EvidenceRecord(
                     evidence_id=f"nflverse-snap-{game_id}-{player_id}",
                     status=EvidenceStatus.INFERRED,

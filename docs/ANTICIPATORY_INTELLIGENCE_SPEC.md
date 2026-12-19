@@ -28,7 +28,12 @@ Model direct and downstream effects across offense and defense, including replac
 ### 2.3 Hidden Usage Intelligence
 Evaluate snaps, routes, route participation, target share, carries, red-zone/goal-line work, third-down and two-minute usage, personnel groupings, and opportunity trends. Separate volume from efficiency and small-sample noise.
 
-### 2.4 Usage Trend & Coaching Evidence (implementation increment)\nCompare supplied baseline and recent game windows for snap share, route participation, target share, carries, targets, red-zone touches, and goal-line touches. Require minimum sample sizes, consistent player/team identity, unique game IDs, valid metric ranges, and fresh evidence. Material increases/decreases create review flags; future role effects remain inferred even when the underlying statistics are verified.\n\nRepresent coaching changes with separate observed-change and possible-usage-implication fields. Assess evidence status, freshness, and conflicts without converting a coach quote or scheme observation into a guaranteed workload prediction. Live discovery and scheme modeling remain future work. A provider-neutral usage payload normalizer now accepts only explicit nested-field mappings backed by licensed-access and schema-review attestations; no vendor-specific usage field names are assumed.\n\n### 2.5 Defensive Weakness Identification
+### 2.4 Usage Trend & Coaching Evidence
+Compare supplied baseline and recent game windows for snap share, route participation, target share, carries, targets, red-zone touches, and goal-line touches. Require minimum sample sizes, consistent player/team identity, unique game IDs, valid metric ranges, and fresh evidence. Material increases/decreases create review flags; future role effects remain inferred even when the underlying statistics are verified.
+
+Represent coaching changes with separate observed-change and possible-usage-implication fields. Assess evidence status, freshness, and conflicts without converting a coach quote or scheme observation into a guaranteed workload prediction. Live discovery and scheme modeling remain future work. A provider-neutral usage payload normalizer accepts only explicit nested-field mappings backed by licensed-access and schema-review attestations; no vendor-specific usage field names are assumed.
+
+### 2.5 Defensive Weakness Identification
 Identify opponent vulnerabilities by position, personnel, scheme, coverage, front, pressure, and recent availability. Evaluate player-specific fit.
 
 ### 2.6 Game Script Prediction
@@ -54,6 +59,13 @@ Compare each action with no action and realistic alternatives, including drop co
 
 ### 2.13 Self-Learning Prediction & Correction Engine
 Maintain an immutable, timestamped Prediction Ledger with inputs, provenance, model version, confidence, predicted range, and outcome. Evaluate calibration, decision value, and subgroup performance without leakage; use champion/challenger evaluation.
+
+
+### 2.14 Contract, Incentive & Motivation Intelligence
+Track verified contract extensions, new-team deals, raises, guarantees, restructures, franchise tags, options, contract-year status, holdouts, negotiations, and player/team incentive milestones. A new deal may create a production-boost hypothesis through role security, financial motivation, team commitment, or changing opportunity, but must never be treated as causal proof. Test the hypothesis against pre/post usage, efficiency, health, coaching, scheme, age, role, team context, and comparable historical cases. Track incentive thresholds and end-of-season reduced-usage/rest/shutdown risk separately. Distinguish confirmed terms from reporting and inference; do not allege intentional bonus avoidance without reliable evidence. Every signal carries provenance, retrieval time, evidence status, freshness, and an explicit unknown/uncalibrated state where appropriate.
+
+### 2.15 Contract Announcement Early-Warning
+Flag material contract events promptly for review and route them to player opportunity, usage, projection, waiver, trade, and playoff decision layers. Record the prediction before outcomes and evaluate actual changes in snaps, routes, touches, targets, efficiency, availability, and fantasy production. Alerts are not projections; production effects and probabilities remain unestimated until supported by validated data and backtesting.
 
 ## 3. Cross-cutting operating requirements
 
@@ -82,16 +94,19 @@ Every actionable recommendation includes recommendation/deadline; verified evide
 2. Event/injury ingestion, provenance, direct and cascading impact graph.
 3. Evidence-gated event assessment and qualitative opportunity triage.
 4. Usage, coaching/scheme, underperformance and breakout intelligence.
-5. Matchup, game-script, Vegas, weather and schedule context.
-6. Waiver, opponent roster and counterfactual decision layer.
-7. Prediction ledger, calibration, backtesting and champion/challenger.
-8. Operational hardening, freshness, source conflicts, isolation and regression.
+5. Contract/incentive event tracking and evidence-gated early-warning flags.
+6. Matchup, game-script, Vegas, weather and schedule context.
+7. Waiver, opponent roster and counterfactual decision layer.
+8. Prediction ledger, calibration, backtesting and champion/challenger.
+9. Operational hardening, freshness, source conflicts, isolation and regression.
 
 ## 7. Acceptance criteria
 
 - Injury, transaction, return, role-loss and underperformance events yield traceable direct/cascading candidates.
 - NFL-wide scans surface candidates without user-supplied names.
 - Observed facts are separated from inferred coaching/usage signals.
+- Contract changes, contract-year signals, incentives and shutdown signals retain sourced terms, timestamps, freshness and evidence status.
+- Contract-related production hypotheses are measured against actual usage and outcomes; no causal boost or probability is claimed without backtesting.
 - Matchup, market, weather and schedule inputs retain provenance/timestamps.
 - Waiver/start-sit choices compare action, alternatives and no-action using verified league settings.
 - Missing/conflicting critical inputs lower confidence or block unsafe advice.

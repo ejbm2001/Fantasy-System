@@ -90,7 +90,7 @@ def build_player_usage_trends(
         if position in {"WR", "TE"}:
             primary_change = target_change
             threshold = target_share_threshold
-        elif position in {"RB", "FB"}:
+        elif position in {"QB", "RB", "FB"}:
             candidates = [
                 (target_change, target_share_threshold),
                 (carry_volume_change, volume_threshold),

@@ -88,10 +88,16 @@ class YahooPlayerWeekPointsTests(unittest.TestCase):
         with self.assertRaisesRegex(YahooApiError, "unrequested player"):
             client.fetch_weekly_player_points(LEAGUE, [P1], 15)
 
-    def test_rejects_non_finite_points(self):
+    def test_non_finite_or_placeholder_points_remain_unknown(self):
         client, _ = self.client([document(player_xml(P1, "nan"))])
-        with self.assertRaisesRegex(YahooApiError, "non-finite"):
-            client.fetch_weekly_player_points(LEAGUE, [P1], 15)
+        result = client.fetch_weekly_player_points(LEAGUE, [P1], 15)
+        self.assertFalse(result.complete)
+        self.assertIsNone(result.players[0].points)
+
+        client, _ = self.client([document(player_xml(P1, "DNP"))])
+        result = client.fetch_weekly_player_points(LEAGUE, [P1], 15)
+        self.assertFalse(result.complete)
+        self.assertIsNone(result.players[0].points)
 
 
 if __name__ == "__main__":

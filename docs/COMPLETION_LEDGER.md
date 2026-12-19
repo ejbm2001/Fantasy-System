@@ -45,6 +45,9 @@
 | Read-only shadow test readiness plan | Implemented; documentation only | `docs/SHADOW_TEST_READINESS.md` defines per-gate pass/block states, league isolation, safe execution sequence, OAuth boundary, and explicit end-to-end go/no-go criteria |
 | Fail-closed shadow readiness gate | Implemented; CI-verified | `dna/shadow_readiness.py`; requires exact league/team identity, verified settings, complete rosters/standings/player pool/schedule, fresh timestamps, and all configured NFL sources; inferred evidence produces explicit warnings, unknown/stale/empty evidence blocks readiness |
 | Shadow readiness gate | Implemented; CI-verified | `dna/shadow_readiness.py`; exact league/team isolation, settings, roster/standings coverage, complete schedule, fresh timestamps, and six required NFL evidence sources (injuries, transactions, usage, weather, markets, contracts); available-player pool is an additional waiver-specific gate |
+
+| Public stadium weather adapter | Implemented; CI/live-source verification pending | `dna/weather_feed.py` queries Open-Meteo hourly temperature, precipitation probability/amount, rain, snowfall, sustained wind, gusts, and weather code for caller-supplied stadium coordinates and exact kickoff. Forecast is explicitly INFERRED, timestamps are retained, roof state is caller-supplied (never guessed), and requests outside the 16-day forecast horizon or without a close hourly sample fail closed. `scripts/check_public_weather_feed.py` exercises a live read-only forecast in CI. Open-Meteo's free API has no API key requirement for non-commercial use; commercial-use terms and attribution must be reviewed before commercial deployment.
+
 ## Verification notes
 
 - Event assessments are conservative evidence summaries, not player-status adjudications or fantasy recommendations.

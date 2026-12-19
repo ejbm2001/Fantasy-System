@@ -38,6 +38,10 @@ from .models import (
     EventKind, EvidenceRecord, EvidenceStatus, ImpactLink, NFLSignal, OpportunityCandidate,
 )
 from .opportunities import detect_opportunities
+from .rookie_opportunity import (
+    RookieOpportunityAssessment, RookieProfile, RookieRoleSignal,
+    RookieUsageObservation, assess_eliminated_team_rookies,
+)
 from .providers.sportsdataio import SportsDataIOEndpoints, build_sportsdataio_adapter
 
 __version__ = "0.1.0"
@@ -60,6 +64,8 @@ __all__ = [
     "retrying_transport", "SportsDataIOEndpoints", "build_sportsdataio_adapter",
     "ValidatedFeedContract", "load_feed_contract", "validate_feed_contract_document",
     "detect_opportunities", "ingest_from_adapters", "normalize_updates",
+    "RookieProfile", "RookieUsageObservation", "RookieRoleSignal",
+    "RookieOpportunityAssessment", "assess_eliminated_team_rookies",
     "propagate_player_impacts", "EventAssessment", "PrioritizedOpportunity",
     "assess_events", "prioritize_opportunities", "UsageObservation", "UsageTrend",
     "CoachingSignal", "CoachingAssessment", "analyze_usage_change",

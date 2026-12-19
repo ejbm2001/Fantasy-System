@@ -29,7 +29,7 @@ class YahooScheduleResult:
 
     @property
     def complete(self) -> bool:
-        return not self.missing_team_responses and not self.conflicts
+        return not self.missing_team_responses and not self.unmatched_team_keys and not self.conflicts
 
 
 def _local(tag: str) -> str:

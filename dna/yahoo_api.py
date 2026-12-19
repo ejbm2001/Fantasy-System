@@ -147,12 +147,16 @@ class YahooFantasyReadOnlyClient(YahooFantasyScheduleClient):
         values = {}
         for node in root.iter():
             name = self._local_name(node.tag)
-            if name in {"league_key", "team_key"} and node.text:
+            if name in {"league_key", "team_key", "game_key"} and node.text:
                 values.setdefault(name, node.text.strip())
         if values.get("league_key") and values["league_key"] != league_key:
             raise YahooApiError("Yahoo resource response belongs to a different league")
         if team_key and values.get("team_key") and values["team_key"] != team_key:
             raise YahooApiError("Yahoo roster response belongs to a different team")
+        if resource_name.startswith("game/"):
+            requested_game = resource_name.split("/", 2)[1]
+            if values.get("game_key") != requested_game:
+                raise YahooApiError("Yahoo stat category response belongs to a different or unknown game")
         retrieved_at = self.clock()
         if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
             raise ValueError("Yahoo resource clock must be timezone-aware")
@@ -185,6 +189,9 @@ class YahooFantasyReadOnlyClient(YahooFantasyScheduleClient):
             snapshots.append(self._fetch_resource(
                 league_key, f"league/{league_key}/{suffix}"
             ))
+        snapshots.append(self._fetch_resource(
+            league_key, f"game/{league_key.split('.', 1)[0]}/stat_categories"
+        ))
         for team_key in keys:
             snapshots.append(self._fetch_resource(
                 league_key, f"team/{team_key}/roster;week={week}", team_key=team_key
@@ -212,6 +219,7 @@ class YahooFantasyReadOnlyClient(YahooFantasyScheduleClient):
             f"league/{league_key}/settings",
             f"league/{league_key}/teams",
             f"league/{league_key}/standings",
+            f"game/{league_key.split('.', 1)[0]}/stat_categories",
         ]
         resources.extend(f"team/{team_key}/roster;week={week}" for team_key in keys)
         payloads: dict[str, str] = {}

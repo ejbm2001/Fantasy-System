@@ -1,10 +1,10 @@
-"""Live, read-only Open-Meteo API smoke check (no API key required)."""
+"""Live, read-only Open-Meteo stadium forecast smoke check."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
-
 import sys
+import time
 from pathlib import Path
+from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -19,9 +19,22 @@ def main() -> int:
         "Lincoln Financial Field", latitude=39.9008, longitude=-75.1675,
         roof="open",
     )
-    forecast = OpenMeteoStadiumWeatherAdapter(timeout_seconds=20).fetch_kickoff_weather(
-        stadium, kickoff
-    )
+    last_error = None
+    for attempt in range(2):
+        try:
+            forecast = OpenMeteoStadiumWeatherAdapter(timeout_seconds=45).fetch_kickoff_weather(
+                stadium, kickoff
+            )
+            break
+        except Exception as exc:
+            last_error = type(exc).__name__
+            if attempt == 0:
+                time.sleep(2)
+    else:
+        raise SystemExit(
+            "LIVE_SOURCE_ERROR source=open-meteo reason=retry-exhausted "
+            f"error_type={last_error}"
+        )
     print(
         "LIVE_SOURCE_OK "
         f"source={forecast.evidence.source} "

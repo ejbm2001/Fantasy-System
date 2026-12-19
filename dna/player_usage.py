@@ -92,11 +92,14 @@ def build_player_usage_trends(
             threshold = target_share_threshold
         elif position in {"RB", "FB"}:
             candidates = [
-                value for value in (target_change, carry_volume_change)
-                if value is not None
+                (target_change, target_share_threshold),
+                (carry_volume_change, volume_threshold),
             ]
-            primary_change = max(candidates, key=abs) if candidates else None
-            threshold = target_share_threshold if primary_change == target_change else volume_threshold
+            candidates = [item for item in candidates if item[0] is not None]
+            if candidates:
+                primary_change, threshold = max(candidates, key=lambda item: abs(item[0]))
+            else:
+                primary_change, threshold = None, volume_threshold
         else:
             primary_change = target_volume_change
             threshold = volume_threshold

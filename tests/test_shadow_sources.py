@@ -9,10 +9,12 @@ from dna.shadow_sources import (
     snapshot_from_injuries,
     snapshot_from_markets,
     snapshot_from_snap_counts,
+    snapshot_from_usage,
     snapshot_from_transactions,
     snapshot_from_weather,
 )
 from dna.snap_counts_feed import SnapCountRecord, SnapCountsResult
+from dna.player_stats_feed import PlayerStatsResult
 from dna.transaction_feed import TransactionFeedResult
 
 NOW = datetime(2026, 12, 19, 12, tzinfo=timezone.utc)
@@ -44,6 +46,24 @@ class ShadowSourceSnapshotTests(unittest.TestCase):
         partial = SnapCountsResult(2026, (snap_record(),), NOW, ("bad row",))
         self.assertTrue(snapshot_from_snap_counts(complete).complete)
         self.assertFalse(snapshot_from_snap_counts(partial).complete)
+
+
+    def test_usage_snapshot_requires_both_snap_and_player_stats_feeds(self):
+        snap = SnapCountsResult(2026, (snap_record(),), NOW, ())
+        stats = PlayerStatsResult(
+            season=2026,
+            records=(SimpleNamespace(evidence=evidence("player-stats")),),
+            retrieved_at=NOW,
+            rejected_rows=(),
+        )
+        combined = snapshot_from_usage(snap, stats)
+        self.assertTrue(combined.complete)
+        self.assertEqual(combined.source_key, "usage")
+        partial_stats = PlayerStatsResult(
+            season=2026, records=stats.records, retrieved_at=NOW,
+            rejected_rows=("bad row",),
+        )
+        self.assertFalse(snapshot_from_usage(snap, partial_stats).complete)
 
     def test_transaction_and_market_snapshots_preserve_completeness(self):
         tx = TransactionFeedResult(

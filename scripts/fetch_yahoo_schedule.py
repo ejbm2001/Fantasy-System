@@ -4,6 +4,9 @@ from __future__ import annotations
 import json
 import os
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from dna.yahoo_api import YahooFantasyScheduleClient
 
@@ -31,11 +34,8 @@ def main() -> int:
         "unmatched_team_keys": result.unmatched_team_keys,
         "conflicts": result.conflicts,
         "matchups": [
-            {
-                "week": row.week,
-                "matchup_id": row.matchup_id,
-                "team_keys": [row.home_team_key, row.away_team_key],
-            }
+            {"week": row.week, "matchup_id": row.matchup_id,
+             "team_keys": [row.home_team_key, row.away_team_key]}
             for row in result.matchups
         ],
     }, indent=2))

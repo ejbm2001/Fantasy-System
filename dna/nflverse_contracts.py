@@ -18,7 +18,7 @@ from .models import EvidenceRecord, EvidenceStatus
 
 NFLVERSE_CONTRACTS_URL = (
     "https://github.com/nflverse/nflverse-data/releases/download/"
-    "contracts/historical_contracts.csv"
+    "contracts/historical_contracts.parquet"
 )
 SOURCE_NAME = "nflverse_over_the_cap_contracts"
 REQUIRED_COLUMNS = {
@@ -69,8 +69,10 @@ def _optional_int(value: str, field: str) -> int | None:
     return int(number)
 
 
-def _parse_bool(value: str) -> bool:
-    normalized = value.strip().casefold()
+def _parse_bool(value: object) -> bool:
+    if isinstance(value, bool):
+        return value
+    normalized = str(value).strip().casefold()
     if normalized in {"true", "1", "t", "yes"}:
         return True
     if normalized in {"false", "0", "f", "no"}:
@@ -98,15 +100,36 @@ class NflverseContractsAdapter:
             raise ValueError("adapter clock must return a timezone-aware datetime")
 
         payload = self.transport(
-            NFLVERSE_CONTRACTS_URL, {"Accept": "text/csv"}, self.timeout_seconds
+            NFLVERSE_CONTRACTS_URL,
+            {"Accept": "application/vnd.apache.parquet, application/octet-stream"},
+            self.timeout_seconds,
         )
-        try:
-            text = payload.decode("utf-8-sig")
-            reader = csv.DictReader(io.StringIO(text))
-        except (UnicodeDecodeError, csv.Error) as exc:
-            raise ValueError("nflverse contracts response is not valid UTF-8 CSV") from exc
+        if payload[:4] == b"PAR1":
+            try:
+                import pyarrow.parquet as parquet
+                table = parquet.read_table(io.BytesIO(payload))
+                parquet_rows = table.to_pylist()
+            except ImportError as exc:
+                raise RuntimeError(
+                    "pyarrow is required to parse the live nflverse Parquet contract feed"
+                ) from exc
+            except Exception as exc:
+                raise ValueError("nflverse contracts response is not valid Parquet") from exc
+            columns = set(table.column_names)
+            reader_rows = [
+                {key: ("" if value is None else str(value).lower() if isinstance(value, bool) else str(value))
+                 for key, value in row.items()}
+                for row in parquet_rows
+            ]
+        else:
+            try:
+                text = payload.decode("utf-8-sig")
+                reader = csv.DictReader(io.StringIO(text))
+            except (UnicodeDecodeError, csv.Error) as exc:
+                raise ValueError("nflverse contracts response is neither valid Parquet nor UTF-8 CSV") from exc
+            columns = set(reader.fieldnames or ())
+            reader_rows = list(reader)
 
-        columns = set(reader.fieldnames or ())
         missing = REQUIRED_COLUMNS - columns
         if missing:
             raise ValueError(
@@ -116,7 +139,7 @@ class NflverseContractsAdapter:
 
         rows: list[HistoricalContractRecord] = []
         seen: set[str] = set()
-        for index, row in enumerate(reader):
+        for index, row in enumerate(reader_rows):
             try:
                 name = row["player"].strip()
                 position = row["position"].strip()

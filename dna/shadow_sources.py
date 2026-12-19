@@ -10,6 +10,7 @@ from .snap_counts_feed import SnapCountsResult
 from .player_stats_feed import PlayerStatsResult
 from .transaction_feed import TransactionFeedResult
 from .market_feed import MarketFeedResult
+from .team_standings_feed import TeamStandingsResult
 from .weather_feed import KickoffWeather
 
 
@@ -107,6 +108,15 @@ def snapshot_from_markets(result: MarketFeedResult) -> NFLSourceSnapshot:
         "markets", "espn-public-market-lines", result.retrieved_at,
         len(result.lines), result.complete,
         _status(item.evidence.status for item in result.lines),
+    )
+
+
+
+def snapshot_from_team_standings(result: TeamStandingsResult) -> NFLSourceSnapshot:
+    return _snapshot(
+        "team_context", "espn-public-nfl-standings", result.retrieved_at,
+        len(result.teams), result.complete,
+        _status(item.evidence.status for item in result.teams),
     )
 
 

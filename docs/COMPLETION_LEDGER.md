@@ -42,6 +42,7 @@
 | Prediction ledger/self-learning | Not implemented | Requires immutable storage, evaluation, leakage controls |
 | Merge/deployment | Not authorized | Requires explicit user approval |
 
+| Read-only shadow test readiness plan | Implemented; documentation only | `docs/SHADOW_TEST_READINESS.md` defines per-gate pass/block states, league isolation, safe execution sequence, OAuth boundary, and explicit end-to-end go/no-go criteria |
 ## Verification notes
 
 - Event assessments are conservative evidence summaries, not player-status adjudications or fantasy recommendations.

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterable, Mapping
+from typing import Iterable
 
 from .yahoo_projection_baseline import YahooPlayerBaseline
 from .yahoo_schedule import YahooScheduleResult
@@ -53,7 +53,10 @@ def build_team_lineup_baselines(
         not item.team_key.startswith(league_key + ".t.") for item in roster_rows
     ):
         raise ValueError("all rosters must belong to the exact Yahoo league")
-    baseline_map = {item.player_key: item for item in player_baselines}
+    baseline_rows = tuple(player_baselines)
+    baseline_map = {item.player_key: item for item in baseline_rows}
+    if len(baseline_map) != len(baseline_rows):
+        raise ValueError("duplicate player baseline identities")
     if any(item.league_key != league_key for item in baseline_map.values()):
         raise ValueError("player baselines contain another Yahoo league")
     output: list[TeamLineupBaseline] = []
@@ -93,10 +96,20 @@ def build_matchup_baselines(
     baseline_map = {item.team_key: item for item in team_baselines}
     if any(not key.startswith(league_key + ".t.") for key in baseline_map):
         raise ValueError("team baseline contains another Yahoo league")
+    target_matchups = tuple(item for item in schedule.matchups if item.week == week)
+    expected_teams = set(schedule.requested_team_keys)
+    seen_teams: list[str] = [
+        team_key for item in target_matchups
+        for team_key in (item.home_team_key, item.away_team_key)
+    ]
+    if (
+        not target_matchups
+        or set(seen_teams) != expected_teams
+        or len(seen_teams) != len(set(seen_teams))
+    ):
+        raise ValueError("target-week matchup coverage is incomplete")
     output: list[MatchupBaseline] = []
-    for matchup in schedule.matchups:
-        if matchup.week != week:
-            continue
+    for matchup in target_matchups:
         if not matchup.home_team_key.startswith(league_key + ".t.") or not matchup.away_team_key.startswith(league_key + ".t."):
             raise ValueError("matchup contains a team from another Yahoo league")
         home = baseline_map.get(matchup.home_team_key)

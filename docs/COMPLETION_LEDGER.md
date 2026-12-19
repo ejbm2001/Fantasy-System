@@ -65,6 +65,8 @@
 
 | Observed sportsbook line history | Implemented; CI verification pending | `dna/market_history.py` stores timestamped provider-specific spread, total, handle, and ticket snapshots idempotently in SQLite. It reports movement only after at least two observations and labels the baseline `first_observed`, never the bookmaker's true opening line. Handle and ticket percentages remain separate nullable values. |
 
+| Two-league read-only shadow preflight runner | Implemented; authenticated execution blocked by missing protected Yahoo token | `scripts/run_shadow_preflight.py` retrieves public NFL sources once, then evaluates Return of the Masters and House of Pain in separate Yahoo truth/schedule snapshots. It prints only blockers, warnings, counts, and source keys; no roster names, raw XML, tokens, or provider writes. It is wired into CI and safely skips when `YAHOO_ACCESS_TOKEN` is absent. It performs readiness evaluation only; it does not yet generate fantasy lineup projections or win probabilities. |
+
 ## Verification notes
 
 - Event assessments are conservative evidence summaries, not player-status adjudications or fantasy recommendations.

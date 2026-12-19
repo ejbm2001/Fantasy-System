@@ -39,6 +39,8 @@ shadow run observes and records; it never executes a fantasy transaction.
 
 | Observed market movement history | Implemented; CI verification pending | SQLite persists timestamped provider-specific line snapshots and calculates spread/total changes after two or more observations. First observed line is not mislabeled as bookmaker opening line. Handle and ticket percentage values remain independent nullable fields. |
 
+| Full two-league preflight runner | Implemented; not live-authenticated | `scripts/run_shadow_preflight.py` collects public NFL evidence once and independently evaluates each Yahoo league's normalized settings, roster, standings, and team-level schedule. The runner is read-only and redacts raw provider payloads. It is wired into CI but skips until the protected Yahoo OAuth secret is configured. Even after readiness passes, a separate end-to-end prediction/ledger acceptance test remains required. |
+
 ## League isolation contract
 
 These are two separate data domains and must be executed as separate runs:

@@ -1,0 +1,123 @@
+import unittest
+from datetime import datetime, timedelta, timezone
+
+from dna.models import EvidenceStatus
+from dna.shadow_readiness import (
+    LeagueTruthSnapshot,
+    NFLSourceSnapshot,
+    evaluate_shadow_readiness,
+)
+from dna.yahoo_schedule import YahooScheduleResult
+
+NOW = datetime(2026, 12, 19, 12, tzinfo=timezone.utc)
+LEAGUE = "470.l.131831"
+TEAMS = (f"{LEAGUE}.t.1", f"{LEAGUE}.t.2")
+
+
+def schedule(complete=True):
+    return YahooScheduleResult(
+        matchups=(),
+        requested_team_keys=TEAMS,
+        teams_with_response=TEAMS,
+        missing_team_responses=() if complete else (TEAMS[1],),
+        unmatched_team_keys=() if complete else (TEAMS[1],),
+        conflicts=(),
+    )
+
+
+def truth(**overrides):
+    values = dict(
+        league_key=LEAGUE,
+        team_keys=TEAMS,
+        settings_verified=True,
+        roster_team_keys=TEAMS,
+        standings_team_keys=TEAMS,
+        available_players_retrieved=True,
+        schedule=schedule(),
+        retrieved_at=NOW - timedelta(minutes=5),
+    )
+    values.update(overrides)
+    return LeagueTruthSnapshot(**values)
+
+
+def source(key, status=EvidenceStatus.INFERRED, **overrides):
+    values = dict(
+        source_key=key,
+        evidence_status=status,
+        retrieved_at=NOW - timedelta(minutes=5),
+        record_count=25,
+        complete=True,
+        source_name=f"public-{key}",
+    )
+    values.update(overrides)
+    return NFLSourceSnapshot(**values)
+
+
+class ShadowReadinessTests(unittest.TestCase):
+    def assess(self, **overrides):
+        values = dict(
+            league_key=LEAGUE,
+            target_week=16,
+            expected_team_keys=TEAMS,
+            league_truth=truth(),
+            nfl_sources=(source("injuries"), source("contracts")),
+            now=NOW,
+        )
+        values.update(overrides)
+        return evaluate_shadow_readiness(**values)
+
+    def test_complete_fresh_truth_and_sources_are_ready_with_inferred_warning(self):
+        result = self.assess()
+        self.assertTrue(result.ready)
+        self.assertEqual(result.blockers, ())
+        self.assertIn("nfl_source_is_inferred:injuries", result.warnings)
+
+    def test_missing_league_truth_blocks(self):
+        result = self.assess(league_truth=None)
+        self.assertFalse(result.ready)
+        self.assertIn("league_truth_snapshot_missing", result.blockers)
+
+    def test_cross_league_truth_is_blocked(self):
+        other = truth(league_key="470.l.1308208",
+                      team_keys=("470.l.1308208.t.1", "470.l.1308208.t.2"),
+                      roster_team_keys=("470.l.1308208.t.1", "470.l.1308208.t.2"),
+                      standings_team_keys=("470.l.1308208.t.1", "470.l.1308208.t.2"),
+                      schedule=YahooScheduleResult((), (), (), (), (), ()))
+        result = self.assess(league_truth=other)
+        self.assertIn("league_key_mismatch", result.blockers)
+        self.assertIn("expected_team_set_mismatch", result.blockers)
+
+    def test_missing_roster_or_player_pool_blocks(self):
+        incomplete = truth(roster_team_keys=TEAMS[:1], available_players_retrieved=False)
+        result = self.assess(league_truth=incomplete)
+        self.assertIn("roster_coverage_incomplete", result.blockers)
+        self.assertIn("available_player_pool_missing", result.blockers)
+
+    def test_incomplete_schedule_blocks(self):
+        result = self.assess(league_truth=truth(schedule=schedule(False)))
+        self.assertIn("matchup_schedule_coverage_incomplete", result.blockers)
+
+    def test_stale_league_truth_blocks(self):
+        result = self.assess(league_truth=truth(retrieved_at=NOW - timedelta(days=2)))
+        self.assertIn("league_truth_snapshot_stale", result.blockers)
+
+    def test_missing_stale_empty_or_unknown_required_source_blocks(self):
+        result = self.assess(nfl_sources=(source("injuries", EvidenceStatus.UNKNOWN,
+                                                 record_count=0),
+                                          source("contracts", retrieved_at=NOW - timedelta(days=2))))
+        self.assertIn("nfl_source_evidence_unknown:injuries", result.blockers)
+        self.assertIn("nfl_source_incomplete_or_empty:injuries", result.blockers)
+        self.assertIn("nfl_source_stale:contracts", result.blockers)
+
+    def test_invalid_cross_league_expected_keys_rejected(self):
+        with self.assertRaisesRegex(ValueError, "belong"):
+            self.assess(expected_team_keys=("470.l.1308208.t.1",))
+
+    def test_future_timestamp_blocks(self):
+        result = self.assess(nfl_sources=(source("injuries", retrieved_at=NOW + timedelta(minutes=1)),
+                                          source("contracts")))
+        self.assertIn("nfl_source_timestamp_in_future:injuries", result.blockers)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -24,6 +24,7 @@ from dna.shadow_sources import (
     snapshot_from_snap_counts, snapshot_from_transactions, snapshot_from_weather,
 )
 from dna.snap_counts_feed import NflverseSnapCountsAdapter
+from dna.snap_usage import build_snap_usage_trends
 from dna.stadium_registry import NflStadiumRegistryAdapter
 from dna.transaction_feed import ESPNTransactionAdapter
 from dna.weather_feed import OpenMeteoStadiumWeatherAdapter
@@ -80,7 +81,7 @@ def _public_nfl_sources(season: int, week: int, now: datetime) -> tuple[NFLSourc
             f"records={len(snap_counts.records)} "
             f"unresolved_identities={snap_counts.unresolved_identity_count} "
             f"rejected={len(snap_counts.rejected_rows)} "
-            f"trends={len(__import__('dna.snap_usage', fromlist=['build_snap_usage_trends']).build_snap_usage_trends(snap_counts.records))}"
+            f"trends={len(build_snap_usage_trends(snap_counts.records))}"
         )
     except Exception as exc:
         print(f"SHADOW_SOURCE_ERROR source=usage error_type={type(exc).__name__}")

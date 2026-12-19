@@ -53,6 +53,10 @@ class NFLMarketLine:
     ticket_pct: float | None
     retrieved_at: datetime
     evidence: EvidenceRecord
+    venue_name: str | None = None
+    venue_city: str | None = None
+    venue_state: str | None = None
+    game_state: str | None = None
 
 
 @dataclass(frozen=True)
@@ -123,6 +127,26 @@ class ESPNMarketAdapter:
                 if not isinstance(competition, Mapping):
                     raise ValueError("competition must be an object")
                 home, away = self._teams(competition.get("competitors"))
+                venue = competition.get("venue")
+                venue_name = (
+                    venue.get("fullName") if isinstance(venue, Mapping)
+                    and isinstance(venue.get("fullName"), str) else None
+                )
+                venue_address = venue.get("address") if isinstance(venue, Mapping) else None
+                venue_city = (
+                    venue_address.get("city") if isinstance(venue_address, Mapping)
+                    and isinstance(venue_address.get("city"), str) else None
+                )
+                venue_state = (
+                    venue_address.get("state") if isinstance(venue_address, Mapping)
+                    and isinstance(venue_address.get("state"), str) else None
+                )
+                status = event.get("status")
+                status_type = status.get("type") if isinstance(status, Mapping) else None
+                game_state = (
+                    status_type.get("state") if isinstance(status_type, Mapping)
+                    and isinstance(status_type.get("state"), str) else None
+                )
                 odds = competition.get("odds")
                 if isinstance(odds, Mapping):
                     odds_rows = [odds]
@@ -183,7 +207,9 @@ class ESPNMarketAdapter:
                         spread=spread, total=total, home_moneyline=home_ml,
                         away_moneyline=away_ml, over_odds=over_odds, under_odds=under_odds,
                         handle_pct=handle, ticket_pct=tickets, retrieved_at=now,
-                        evidence=evidence,
+                        evidence=evidence, venue_name=venue_name,
+                        venue_city=venue_city, venue_state=venue_state,
+                        game_state=game_state,
                     ))
                     seen.add(identity)
             except (TypeError, ValueError) as exc:

@@ -138,7 +138,7 @@ class YahooTruthParserTests(unittest.TestCase):
     def test_rejects_settings_without_scoring_modifiers(self):
         payloads, times = fixtures()
         payloads[f"league/{LEAGUE}/settings"] = settings_xml().replace(
-            "<stat_modifiers><stats><stat><stat_id>4</stat_id><value>6</value></stat></stats></stat_modifiers>",
+            "<stat_id>4</stat_id><value>6</value>",
             ""
         )
         with self.assertRaisesRegex(YahooTruthParseError, "scoring modifiers"):

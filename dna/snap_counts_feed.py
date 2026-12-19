@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 import csv
 import io
 import math
+from hashlib import sha256
 from urllib.request import Request, urlopen
 
 from .models import EvidenceRecord, EvidenceStatus
@@ -63,6 +64,7 @@ class SnapCountRecord:
     special_teams_pct: float
     retrieved_at: datetime
     evidence: EvidenceRecord
+    identity_verified: bool = True
 
 
 @dataclass(frozen=True)
@@ -75,6 +77,10 @@ class SnapCountsResult:
     @property
     def complete(self) -> bool:
         return bool(self.records) and not self.rejected_rows
+
+    @property
+    def unresolved_identity_count(self) -> int:
+        return sum(not item.identity_verified for item in self.records)
 
 
 class NflverseSnapCountsAdapter:
@@ -133,9 +139,15 @@ class NflverseSnapCountsAdapter:
                 if game_type not in {"REG", "POST", "PRE"}:
                     raise ValueError("unsupported game_type")
                 game_id = self._text(row["game_id"], "game_id")
-                player_id = self._text(row["pfr_player_id"], "pfr_player_id")
+                raw_player_id = row["pfr_player_id"].strip()
                 player = self._text(row["player"], "player")
                 team = self._text(row["team"], "team").upper()
+                identity_verified = bool(raw_player_id)
+                player_id = raw_player_id or (
+                    "unresolved:" + sha256(
+                        "\\x1f".join((game_id, player, team, row["position"])).encode("utf-8")
+                    ).hexdigest()[:20]
+                )
                 identity = (game_id, player_id)
                 if identity in seen:
                     raise ValueError("duplicate game/player record")
@@ -166,6 +178,7 @@ class NflverseSnapCountsAdapter:
                     defense_snaps=defense_snaps, defense_pct=defense_pct,
                     special_teams_snaps=st_snaps, special_teams_pct=st_pct,
                     retrieved_at=retrieved_at, evidence=evidence,
+                    identity_verified=identity_verified,
                 ))
                 seen.add(identity)
             except (KeyError, TypeError, ValueError) as exc:

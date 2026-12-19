@@ -24,7 +24,7 @@
 | NFL-wide contract snapshot/change detection | Implemented; CI-verified | `dna/contract_monitoring.py`; provider-neutral normalized snapshots, stable player identity, contract change classification, duplicate suppression, evidence-gated boost hypotheses, descriptive pre/post usage windows with chronology and sample-size checks |
 | Contract change alert integration | Implemented; CI-verified | `dna/monitoring.py`; contract changes route into the existing stable-ID operational alert pipeline; alert copy explicitly states production effects remain unproven |
 | Contract event assessment | Implemented; CI-verified | `dna/contracts.py`, `tests/test_contracts.py`; evidence-gated contract, contract-year, incentive and shutdown review flags; no production projection or calibrated probability |
-| Test suite | 139 tests passed; live injury source smoke passed | [Run #50426343783](https://github.com/ejbm2001/Fantasy-System/actions/runs/50426343783), commit `eae972dbcdd7c74da7b118140c892378a6e782ca` |
+| Test suite | 139 tests passed; live injury source smoke passed; Yahoo live check skipped because protected OAuth secret is absent | [Run #50427458734](https://github.com/ejbm2001/Fantasy-System/actions/runs/50427458734), commit `351bdef16ae30048265ae95e3af43305f39f54b0` |
 | Provider credentials and field mappings | Blocked on external access/review | Confirm commercial NFL data rights, vendor dictionary, sanitized examples, and secret configuration |
 | Production polling | Not enabled | Durable protected runtime, live acceptance, rollback and monitoring remain required |
 | Notification delivery | Not implemented | Requires authorized notification provider and tests |

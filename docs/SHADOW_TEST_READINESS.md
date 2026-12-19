@@ -55,6 +55,8 @@ shadow run observes and records; it never executes a fantasy transaction.
 
 | Prediction ledger / calibration | Storage implemented; end-to-end prediction feed not implemented | SQLite ledger supports immutable matchup prediction records, append-only outcome corrections, and score MAE/Brier/accuracy metrics. It is not considered operational until a validated D.N.A. matchup model writes predictions and real outcomes are recorded. |
 
+| Target-week matchup shadow baseline | Implemented; authenticated live verification pending | The runner compares current selected lineups using rolling actual Yahoo points under each league's scoring. Every active starter must have a three-appearance baseline and every target-week matchup must be present. These are descriptive baselines only—not calibrated future projections, optimized lineups, win probabilities, or start/sit recommendations. |
+
 ## League isolation contract
 
 These are two separate data domains and must be executed as separate runs:

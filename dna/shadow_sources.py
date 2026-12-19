@@ -50,7 +50,10 @@ def snapshot_from_injuries(
     return _snapshot(
         "injuries", "nflverse-injury-reports", retrieved_at, len(rows),
         complete and bool(rows),
-        _status(getattr(item, "evidence").status for item in rows),
+        _status(
+            getattr(getattr(item, "evidence", None), "status", getattr(item, "status", EvidenceStatus.UNKNOWN))
+            for item in rows
+        ),
     )
 
 

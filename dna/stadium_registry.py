@@ -28,6 +28,9 @@ TEAM_ALIASES = {
     "WSH": "WAS", "WAS": "WSH",
     "JAC": "JAX", "JAX": "JAC",
     "LA": "LAR", "LAR": "LA",
+    # The registry's current Raiders row is keyed as OAK even though its
+    # stadium coordinates describe Allegiant Stadium in Las Vegas.
+    "LV": "OAK",
 }
 
 

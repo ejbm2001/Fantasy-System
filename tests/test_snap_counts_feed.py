@@ -74,7 +74,7 @@ class NflverseSnapCountsTests(unittest.TestCase):
 
     def test_preserves_missing_position_as_unknown_without_guessing(self):
         row = ROW.replace(",WR,BUF,", ",,BUF,")
-        adapter, _ = self.adapter(HEADER + "\\n" + row + "\\n")
+        adapter, _ = self.adapter(HEADER + "\n" + row + "\n")
         result = adapter.fetch_records()
         self.assertTrue(result.complete)
         self.assertEqual(result.records[0].position, "UNKNOWN")

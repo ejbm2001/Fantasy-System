@@ -73,6 +73,8 @@
 
 | NFL team standings and playoff context | Adapter implemented; live CI verification pending | `dna/team_standings_feed.py` reads ESPN's v2 standings endpoint and normalizes all 32 teams' W/L/T, win percentage, points for/against, seed, games behind, streak, and explicit clinch/elimination markers when supplied. Missing clinch/seed-lock data remains unknown; no rest/shutdown conclusion is inferred from a playoff seed alone. Team context is now a required shadow-readiness source. |
 
+| NFL team motivation / shutdown watch | Implemented; CI verification pending | `dna/team_motivation.py` converts only explicit standings clinch/elimination markers into watch signals. A playoff clinch is not treated as a locked seed or rest decision; elimination is not treated as proof of reduced player effort. Conflicting markers are held. No player projection adjustment is made from standings alone. |
+
 ## Verification notes
 
 - Event assessments are conservative evidence summaries, not player-status adjudications or fantasy recommendations.

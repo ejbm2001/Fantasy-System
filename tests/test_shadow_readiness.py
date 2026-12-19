@@ -7,7 +7,7 @@ from dna.shadow_readiness import (
     NFLSourceSnapshot,
     evaluate_shadow_readiness,
 )
-from dna.yahoo_schedule import YahooScheduleResult
+from dna.yahoo_schedule import YahooMatchup, YahooScheduleResult
 
 NOW = datetime(2026, 12, 19, 12, tzinfo=timezone.utc)
 LEAGUE = "470.l.131831"
@@ -16,7 +16,7 @@ TEAMS = (f"{LEAGUE}.t.1", f"{LEAGUE}.t.2")
 
 def schedule(complete=True):
     return YahooScheduleResult(
-        matchups=(),
+        matchups=(YahooMatchup(16, "m-16", TEAMS[0], TEAMS[1]),),
         requested_team_keys=TEAMS,
         teams_with_response=TEAMS,
         missing_team_responses=() if complete else (TEAMS[1],),
@@ -189,6 +189,33 @@ class ShadowReadinessTests(unittest.TestCase):
         )
         result = self.assess(league_truth=truth(schedule=mismatched))
         self.assertIn("schedule_team_set_mismatch", result.blockers)
+
+    def test_target_week_schedule_must_cover_every_team_exactly_once(self):
+        incomplete = YahooScheduleResult(
+            matchups=(YahooMatchup(16, "m-16", TEAMS[0], "470.l.131831.t.99"),),
+            requested_team_keys=TEAMS,
+            teams_with_response=TEAMS,
+            missing_team_responses=(),
+            unmatched_team_keys=(),
+            conflicts=(),
+        )
+        result = self.assess(league_truth=truth(schedule=incomplete))
+        self.assertIn("target_week_schedule_coverage_incomplete", result.blockers)
+
+    def test_duplicate_target_week_matchup_is_rejected(self):
+        duplicated = YahooScheduleResult(
+            matchups=(
+                YahooMatchup(16, "m-16a", TEAMS[0], TEAMS[1]),
+                YahooMatchup(16, "m-16b", TEAMS[0], TEAMS[1]),
+            ),
+            requested_team_keys=TEAMS,
+            teams_with_response=TEAMS,
+            missing_team_responses=(),
+            unmatched_team_keys=(),
+            conflicts=(),
+        )
+        result = self.assess(league_truth=truth(schedule=duplicated))
+        self.assertIn("target_week_schedule_coverage_incomplete", result.blockers)
 
     def test_duplicate_required_source_blocks(self):
         sources = tuple(source(key) for key in (

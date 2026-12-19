@@ -1,16 +1,17 @@
 """Tests for the public nflverse injury report adapter."""
 import unittest
 from datetime import datetime, timezone
+
 from dna.nflverse_public import NflverseInjuryFeedConfig, NflverseInjuryReportAdapter
 from dna.models import EvidenceStatus
 
-CSV = """season,week,team,gsis_id,full_name,position,report_primary_injury,report_status,practice_status,date_modified
-2026,15,KC,00-0000001,Example Player,WR,ankle,Questionable,Limited,2026-12-17T20:00:00Z
-2026,15,KC,00-0000002,Second Player,RB,,Out,DNP,2026-12-17T21:00:00Z
+CSV = """season,season_type,game_type,team,week,gsis_id,position,full_name,first_name,last_name,report_primary_injury,report_secondary_injury,report_status,practice_primary_injury,practice_secondary_injury,practice_status
+2026,REG,REG,KC,15,00-0000001,WR,Example Player,Example,Player,ankle,,Questionable,ankle,,Limited
+2026,REG,REG,KC,15,00-0000002,RB,Second Player,Second,Player,,,Out,,,DNP
 """
 
 class NflversePublicTests(unittest.TestCase):
-    def test_maps_rows_with_provenance_and_inferred_status(self):
+    def test_maps_live_schema_rows_with_provenance_and_inferred_status(self):
         adapter = NflverseInjuryReportAdapter(
             NflverseInjuryFeedConfig(2026), transport=lambda url, timeout: CSV.encode(),
             clock=lambda: datetime(2026, 12, 18, tzinfo=timezone.utc))
@@ -19,28 +20,28 @@ class NflversePublicTests(unittest.TestCase):
         self.assertEqual(rows[0].player_name, "Example Player")
         self.assertEqual(rows[0].status, EvidenceStatus.INFERRED)
         self.assertIn("Questionable", rows[0].statement)
+        self.assertIn("no per-row report timestamp", rows[0].statement)
         self.assertTrue(rows[0].source_url.startswith("https://github.com/nflverse/"))
 
-    def test_since_filters_old_rows(self):
+    def test_since_filter_fails_closed_without_source_timestamps(self):
         adapter = NflverseInjuryReportAdapter(
             NflverseInjuryFeedConfig(2026), transport=lambda url, timeout: CSV.encode(),
             clock=lambda: datetime(2026, 12, 18, tzinfo=timezone.utc))
-        rows = adapter.fetch_updates(since=datetime(2026, 12, 17, 20, 30, tzinfo=timezone.utc))
-        self.assertEqual([row.player_name for row in rows], ["Second Player"])
+        with self.assertRaisesRegex(ValueError, "no per-row source timestamp"):
+            adapter.fetch_updates(since=datetime(2026, 12, 17, 20, 30, tzinfo=timezone.utc))
 
-    def test_schema_drift_fails_closed(self):
+    def test_schema_drift_fails_closed_with_actual_headers(self):
         adapter = NflverseInjuryReportAdapter(
             NflverseInjuryFeedConfig(2026), transport=lambda url, timeout: b"season,week,team",
             clock=lambda: datetime(2026, 12, 18, tzinfo=timezone.utc))
         with self.assertRaisesRegex(ValueError, "schema"):
             adapter.fetch_updates()
 
-    def test_naive_source_timestamp_rejected(self):
-        bad = CSV.replace("2026-12-17T20:00:00Z", "2026-12-17T20:00:00")
+    def test_naive_adapter_clock_rejected(self):
         adapter = NflverseInjuryReportAdapter(
-            NflverseInjuryFeedConfig(2026), transport=lambda url, timeout: bad.encode(),
-            clock=lambda: datetime(2026, 12, 18, tzinfo=timezone.utc))
-        with self.assertRaisesRegex(ValueError, "timezone"):
+            NflverseInjuryFeedConfig(2026), transport=lambda url, timeout: CSV.encode(),
+            clock=lambda: datetime(2026, 12, 18))
+        with self.assertRaisesRegex(ValueError, "timezone-aware"):
             adapter.fetch_updates()
 
 if __name__ == "__main__":

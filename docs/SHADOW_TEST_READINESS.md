@@ -53,6 +53,8 @@ shadow run observes and records; it never executes a fantasy transaction.
 
 | Historical scoring baseline | Implemented; authenticated live verification pending | The preflight requests up to four prior weeks of Yahoo player points in each league's scoring context and builds a three-appearance rolling actual-points baseline. Missing points are not treated as zero. The result is explicitly a low-confidence historical baseline, not a player projection or recommendation. At least 10 player-week stat payloads must recompute to Yahoo's reported points with zero mismatches before readiness can pass. |
 
+| Prediction ledger / calibration | Storage implemented; end-to-end prediction feed not implemented | SQLite ledger supports immutable matchup prediction records, append-only outcome corrections, and score MAE/Brier/accuracy metrics. It is not considered operational until a validated D.N.A. matchup model writes predictions and real outcomes are recorded. |
+
 ## League isolation contract
 
 These are two separate data domains and must be executed as separate runs:

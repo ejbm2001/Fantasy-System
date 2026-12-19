@@ -1,0 +1,73 @@
+# D.N.A. Read-Only Shadow Test Readiness
+
+## Purpose
+
+Run D.N.A. against real, timestamped NFL and fantasy-league data without
+changing a Yahoo lineup, roster, waiver claim, trade, or league setting. A
+shadow run observes and records; it never executes a fantasy transaction.
+
+## Current gate status
+
+| Gate | Status | Evidence / limitation |
+|---|---|---|
+| Automated regression suite | PASS | 139 unit tests passed in GitHub Actions run [#50427458734](https://github.com/ejbm2001/Fantasy-System/actions/runs/50427458734). |
+| Public NFL injury source | PASS, limited | Live 2026 nflverse injury CSV parsed 4,844 records in the same CI run. Rows are inferred aggregator evidence; source has no per-row report timestamp, so retrieval time is not the injury-report time. |
+| Historical contract adapter | UNIT TESTS ONLY | Fixture-based parsing and persistence tests pass. The previously configured CSV URL returned HTTP 404 in a live attempt; current release format/schema must be revalidated before live use. |
+| Yahoo schedule client | UNIT TESTS ONLY | Authenticated read-only client, league-key isolation, parser, and fail-closed coverage checks are tested with injected transport. |
+| Yahoo live schedule retrieval | BLOCKED | CI reports a safe skip because protected GitHub Actions secret `YAHOO_ACCESS_TOKEN` is not configured. Flaim's separate OAuth token is not exposed to this repository. |
+| Full league truth snapshot | NOT READY | The repository does not yet perform a single authenticated run that joins fresh Yahoo rosters, settings, standings, available players, and complete matchup coverage. |
+| Shadow lineup/matchup predictions | NOT READY | Decision orchestration, scoring integration, and a full end-to-end prediction run have not been acceptance-tested. |
+| Prediction ledger/calibration | NOT READY | No validated end-to-end prediction persistence, outcome scoring, or calibration results yet. |
+
+## League isolation contract
+
+These are two separate data domains and must be executed as separate runs:
+
+- Return of the Masters: `470.l.131831`, expected team IDs `1..12`.
+- House of Pain: `470.l.1308208`, expected team IDs `1..12`.
+
+Never combine team keys, settings, rosters, matchup rows, player availability,
+or evidence snapshots across these leagues. The matchup coverage validator
+requires every expected team to appear exactly once in a valid matchup pair;
+missing records are not byes.
+
+## Safe execution sequence
+
+1. Run the unit suite and public injury-feed smoke check.
+2. Run the Yahoo schedule client independently for each league, requesting
+   every team and each target week. Reject incomplete responses.
+3. Retrieve and validate league settings, rosters, standings, player
+   availability, and transactions from the provider. Attach source and
+   retrieval time to each snapshot.
+4. Normalize NFL injury, transaction, contract, usage, weather, and market
+   evidence. Preserve each source's timestamp precision and evidence status.
+5. Run the decision safety gate. Any missing league truth, stale evidence,
+   source conflict, or unknown status blocks the affected recommendation.
+6. Produce a shadow-only report. Do not call provider write endpoints.
+7. Persist the exact input snapshot, model/config version, recommendation,
+   confidence, uncertainty, and later outcome in an immutable prediction
+   ledger before evaluating accuracy.
+
+## Yahoo runtime authentication
+
+The optional CI step reads a protected Actions secret named
+`YAHOO_ACCESS_TOKEN`. The token is runtime-only and must never appear in
+source, logs, chat, or artifacts. The CI step is deliberately skipped when the
+secret is absent. Flaim's OAuth credential is held by its separate connector
+and is not available to this repository's process.
+
+To enable the direct client, configure the token through GitHub's repository
+Settings → Secrets and variables → Actions, then run the workflow on this
+branch. Do not paste a token into ChatGPT. The client requests only Yahoo
+team-level matchup reads; it does not write league data.
+
+## Explicit go/no-go rule
+
+D.N.A. is **not end-to-end live-shadow ready** until one run completes all
+league-truth, NFL-evidence, matchup-coverage, decision-safety, and prediction
+ledger gates for Return of the Masters, followed by a separate complete run
+for House of Pain. Passing unit tests or downloading one public NFL feed is
+not equivalent to a complete fantasy decision test.
+
+No merge, deployment, paid data subscription, or provider write action is
+part of this readiness work.

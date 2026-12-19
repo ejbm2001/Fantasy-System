@@ -71,6 +71,15 @@ class NflverseSnapCountsTests(unittest.TestCase):
         self.assertFalse(result.records[0].identity_verified)
         self.assertTrue(result.records[0].pfr_player_id.startswith("unresolved:"))
 
+
+    def test_preserves_missing_position_as_unknown_without_guessing(self):
+        row = ROW.replace(",WR,BUF,", ",,BUF,")
+        adapter, _ = self.adapter(HEADER + "\\n" + row + "\\n")
+        result = adapter.fetch_records()
+        self.assertTrue(result.complete)
+        self.assertEqual(result.records[0].position, "UNKNOWN")
+        self.assertTrue(result.records[0].identity_verified)
+
     def test_rejects_duplicate_game_player_identity(self):
         adapter, _ = self.adapter(HEADER + "\n" + ROW + "\n" + ROW + "\n")
         result = adapter.fetch_records()

@@ -107,5 +107,57 @@ class OpenMeteoWeatherTests(unittest.TestCase):
             )
 
 
+    def test_retries_transient_transport_failure_and_succeeds(self):
+        calls = []
+        def flaky_transport(url, timeout):
+            calls.append(url)
+            if len(calls) == 1:
+                raise OSError("temporary connection reset")
+            return payload()
+        adapter = OpenMeteoStadiumWeatherAdapter(
+            transport=flaky_transport,
+            clock=lambda: NOW,
+            sleeper=lambda delay: None,
+        )
+        result = adapter.fetch_kickoff_weather(
+            STADIUM, datetime(2026, 12, 20, 15, tzinfo=timezone.utc)
+        )
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(result.stadium, "Test Stadium")
+
+    def test_retries_truncated_json_and_succeeds(self):
+        calls = []
+        def flaky_transport(url, timeout):
+            calls.append(url)
+            return "{truncated" if len(calls) == 1 else payload()
+        adapter = OpenMeteoStadiumWeatherAdapter(
+            transport=flaky_transport,
+            clock=lambda: NOW,
+            sleeper=lambda delay: None,
+        )
+        result = adapter.fetch_kickoff_weather(
+            STADIUM, datetime(2026, 12, 20, 15, tzinfo=timezone.utc)
+        )
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(result.weather_code, 61)
+
+    def test_exhausted_transient_retries_fail_closed(self):
+        calls = []
+        def broken_transport(url, timeout):
+            calls.append(url)
+            raise OSError("service unavailable")
+        adapter = OpenMeteoStadiumWeatherAdapter(
+            transport=broken_transport,
+            clock=lambda: NOW,
+            sleeper=lambda delay: None,
+            max_attempts=3,
+        )
+        with self.assertRaisesRegex(WeatherFeedError, "after 3 attempts"):
+            adapter.fetch_kickoff_weather(
+                STADIUM, datetime(2026, 12, 20, 15, tzinfo=timezone.utc)
+            )
+        self.assertEqual(len(calls), 3)
+
+
 if __name__ == "__main__":
     unittest.main()

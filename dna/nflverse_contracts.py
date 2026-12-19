@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -41,6 +42,7 @@ class HistoricalContractRecord:
     apy_usd: int | None
     guaranteed_usd: int | None
     evidence: EvidenceRecord
+    data_quality_flags: tuple[str, ...] = ()
 
 
 def _optional_number(value: str, field: str) -> float | None:
@@ -161,8 +163,9 @@ class NflverseContractsAdapter:
                 value = _millions_to_usd(row["value"], "value")
                 apy = _millions_to_usd(row["apy"], "apy")
                 guaranteed = _millions_to_usd(row["guaranteed"], "guaranteed")
+                quality_flags = []
                 if value is not None and guaranteed is not None and guaranteed > value:
-                    raise ValueError("guaranteed value exceeds total contract value")
+                    quality_flags.append("reported_guarantees_exceed_total_value")
                 evidence = EvidenceRecord(
                     evidence_id=f"nflverse-contract-{record_id}",
                     status=EvidenceStatus.INFERRED,
@@ -171,6 +174,8 @@ class NflverseContractsAdapter:
                     statement=(
                         f"Historical contract dataset record for {name} ({team}), "
                         f"signed year {year_signed}; values are dataset-reported."
+                        + (" Data-quality warning: reported guarantees exceed total value."
+                           if quality_flags else "")
                     ),
                     source_url=NFLVERSE_CONTRACTS_URL,
                 )
@@ -187,6 +192,7 @@ class NflverseContractsAdapter:
                     apy_usd=apy,
                     guaranteed_usd=guaranteed,
                     evidence=evidence,
+                    data_quality_flags=tuple(quality_flags),
                 ))
                 seen.add(record_id)
             except (KeyError, TypeError, ValueError) as exc:
@@ -214,8 +220,14 @@ class SQLiteContractHistoryStore:
             apy_usd INTEGER, guaranteed_usd INTEGER, source TEXT NOT NULL,
             evidence_status TEXT NOT NULL, retrieved_at TEXT NOT NULL, source_url TEXT,
             first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL,
-            occurrence_count INTEGER NOT NULL CHECK (occurrence_count >= 1)
+            occurrence_count INTEGER NOT NULL CHECK (occurrence_count >= 1),
+            data_quality_flags TEXT NOT NULL DEFAULT '[]'
         )""")
+        columns = {row[1] for row in self._db.execute("PRAGMA table_info(contract_history)")}
+        if "data_quality_flags" not in columns:
+            self._db.execute(
+                "ALTER TABLE contract_history ADD COLUMN data_quality_flags TEXT NOT NULL DEFAULT '[]'"
+            )
         self._db.commit()
 
     @staticmethod
@@ -238,15 +250,15 @@ class SQLiteContractHistoryStore:
                 item.team, int(item.is_active), item.year_signed, item.years,
                 item.total_value_usd, item.apy_usd, item.guaranteed_usd,
                 item.evidence.source, item.evidence.status.value, retrieved,
-                item.evidence.source_url, seen, seen,
+                item.evidence.source_url, seen, seen, json.dumps(item.data_quality_flags),
             ))
         with self._lock, self._db:
             self._db.executemany("""INSERT INTO contract_history
                 (record_id, player_id, player_name, position, team, is_active,
                  year_signed, years, total_value_usd, apy_usd, guaranteed_usd,
                  source, evidence_status, retrieved_at, source_url, first_seen_at,
-                 last_seen_at, occurrence_count)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+                 last_seen_at, occurrence_count, data_quality_flags)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
                 ON CONFLICT(record_id) DO UPDATE SET
                   player_name=excluded.player_name, position=excluded.position,
                   team=excluded.team, is_active=excluded.is_active,
@@ -255,6 +267,7 @@ class SQLiteContractHistoryStore:
                   evidence_status=excluded.evidence_status,
                   retrieved_at=excluded.retrieved_at, source_url=excluded.source_url,
                   last_seen_at=excluded.last_seen_at,
+                  data_quality_flags=excluded.data_quality_flags,
                   occurrence_count=contract_history.occurrence_count + 1""", rows)
         return len(rows)
 
@@ -265,7 +278,7 @@ class SQLiteContractHistoryStore:
             "record_id", "player_id", "player_name", "position", "team", "is_active",
             "year_signed", "years", "total_value_usd", "apy_usd", "guaranteed_usd",
             "source", "evidence_status", "retrieved_at", "source_url",
-            "first_seen_at", "last_seen_at", "occurrence_count",
+            "first_seen_at", "last_seen_at", "occurrence_count", "data_quality_flags",
         )
         with self._lock:
             rows = self._db.execute(

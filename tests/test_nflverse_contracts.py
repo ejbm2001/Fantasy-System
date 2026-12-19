@@ -86,6 +86,15 @@ class NflverseContractsAdapterTests(unittest.TestCase):
         self.assertTrue(events[0].is_active)
         self.assertIn("year-only", events[0].evidence.statement)
         self.assertFalse(hasattr(events[0], "signed_at"))
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteContractHistoryStore(str(Path(directory) / "contracts.sqlite"))
+            store.upsert_many(records, seen_at=NOW)
+            store.upsert_events(events, seen_at=NOW)
+            stored_events = store.list_events()
+            store.close()
+        self.assertEqual(stored_events[0]["contract_type"], "Extension")
+        self.assertEqual(stored_events[0]["year_signed"], 2024)
+        self.assertIn("year-only", stored_events[0]["statement"])
         self.assertIn("parquet", calls[0][1]["Accept"])
 
     def test_otc_identity_fallback_when_gsis_missing(self):

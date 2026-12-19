@@ -28,7 +28,7 @@ def validate_matchup_coverage(
     A missing matchup is unknown, never a bye. Only explicit home/away team IDs
     count as coverage. The function deliberately does not infer pairings.
     """
-    expected = tuple(sorted({str(team_id) for team_id in expected_team_ids}))
+    expected = tuple(dict.fromkeys(str(team_id) for team_id in expected_team_ids))
     seen: list[str] = []
     malformed: list[int] = []
 

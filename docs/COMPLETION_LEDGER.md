@@ -20,7 +20,8 @@
 | Per-source polling runner | Implemented; prior CI-verified | `dna/polling.py`; independent cursors, partial success, durable health/alerts; live runner separately gated |
 | Evidence-gated event assessment | Implemented; CI-verified | `dna/event_intelligence.py`; conflict/staleness/UNKNOWN blocks promotion; missing evidence fails closed |
 | Opportunity triage | Implemented; CI-verified | Qualitative review tiers only; no projections or calibrated probabilities |
-| Test suite | CI-verified: 99 tests passed | [Run #118](https://github.com/ejbm2001/Fantasy-System/actions/runs/49697820323), commit `c76b73b69d34efc99b2e646a62e423cb8c213ec1`; command `python -m unittest discover -s tests -v` |
+| Contract event assessment | Implemented; tests added; CI pending | `dna/contracts.py`, `tests/test_contracts.py`; evidence-gated contract, contract-year, incentive and shutdown review flags; no production projection or calibrated probability |
+| Test suite | Previous CI-verified baseline: 99 tests passed | [Run #118](https://github.com/ejbm2001/Fantasy-System/actions/runs/49697820323), commit `c76b73b69d34efc99b2e646a62e423cb8c213ec1`; new contract tests require a fresh CI run |
 | Provider credentials and field mappings | Blocked on external access/review | Confirm commercial NFL data rights, vendor dictionary, sanitized examples, and secret configuration |
 | Production polling | Not enabled | Durable protected runtime, live acceptance, rollback and monitoring remain required |
 | Notification delivery | Not implemented | Requires authorized notification provider and tests |
@@ -39,6 +40,7 @@
 - Event assessments are conservative evidence summaries, not player-status adjudications or fantasy recommendations.
 - Conflicts, stale evidence, and UNKNOWN evidence place events/candidates on hold.
 - Opportunity tiers are qualitative queue ordering, not probabilities, projections, start/sit calls, or waiver claims.
+- Contract assessment flags are hypotheses/review signals, not production effects; unverified, stale, or unknown evidence cannot promote a signal.
 - Usage trends are descriptive changes across supplied game windows; even verified statistics yield an inferred role implication, not verified future usage. Windows must be disjoint and chronological, and future-dated observations are rejected.
 - Coaching assessments evaluate provenance/freshness/conflicts of supplied signals; they do not autonomously discover coaching intent or prove its fantasy impact.
 - Provider adapters use mocked transports; this is not live vendor verification.

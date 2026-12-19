@@ -99,7 +99,7 @@ class ShadowSourceSnapshotTests(unittest.TestCase):
     def test_team_standings_snapshot_is_a_required_team_context_source(self):
         standings = TeamStandingsResult(
             season=2026,
-            teams=(SimpleNamespace(evidence=evidence("standing")),),
+            teams=(SimpleNamespace(team="BUF", evidence=evidence("standing")),),
             retrieved_at=NOW, expected_team_count=1, rejected_rows=(),
         )
         snapshot = snapshot_from_team_standings(standings)

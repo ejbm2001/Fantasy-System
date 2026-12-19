@@ -146,6 +146,8 @@ def evaluate_shadow_readiness(
             for matchup in target_matchups
             for team_key in (matchup.home_team_key, matchup.away_team_key)
         ]
+        if league_truth.target_week_matchup_count != len(target_matchups):
+            blockers.append("target_week_matchup_count_mismatch")
         if (
             len(target_matchups) != len(expected) // 2
             or len(expected) % 2 != 0

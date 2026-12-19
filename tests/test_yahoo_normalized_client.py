@@ -31,7 +31,7 @@ def xml_resources():
         f"team/{TEAMS[1]}/roster;week={WEEK}": f"""<fantasy_content><team><team_key>{TEAMS[1]}</team_key>
         <roster><players><player><player_key>p2</player_key><name><full>Player Two</full></name>
         <primary_position>QB</primary_position><eligible_positions><position>QB</position>
-        </eligible_positions></player></players></roster></team></fantasy_content>""",
+        </eligible_positions><selected_position><position>QB</position></selected_position></player></players></roster></team></fantasy_content>""",
     }
 
 

@@ -89,11 +89,22 @@ class NflversePlayerStatsTests(unittest.TestCase):
         self.assertIsNone(record.targets)
         self.assertIsNone(record.target_share)
 
-    def test_rejects_share_outside_fraction_range(self):
-        row = dict(ROW, target_share=24)
+    def test_preserves_out_of_range_shares_with_quality_flags(self):
+        row = dict(ROW, target_share=1.2, air_yards_share=-0.2)
         adapter, _ = self.adapter(parquet_bytes([row]))
-        with self.assertRaisesRegex(PlayerStatsFeedError, "no usable"):
-            adapter.fetch_records()
+        result = adapter.fetch_records()
+        self.assertTrue(result.complete)
+        self.assertEqual(result.records[0].target_share, 1.2)
+        self.assertEqual(result.records[0].air_yards_share, -0.2)
+        self.assertIn("target_share_outside_fraction_range", result.records[0].data_quality_flags)
+        self.assertIn("air_yards_share_outside_fraction_range", result.records[0].data_quality_flags)
+
+    def test_preserves_negative_yardage_as_valid_stat(self):
+        row = dict(ROW, rushing_yards=-3, receiving_yards=-2)
+        adapter, _ = self.adapter(parquet_bytes([row]))
+        record = adapter.fetch_records().records[0]
+        self.assertEqual(record.rushing_yards, -3)
+        self.assertEqual(record.receiving_yards, -2)
 
     def test_preserves_missing_player_id_as_unresolved(self):
         row = dict(ROW, player_id="")

@@ -1,7 +1,7 @@
 """D.N.A. fantasy-football intelligence foundation."""
 
 from .contracts import ContractAssessment, ContractEvent, ContractEventKind, assess_contract_event
-from .nflverse_contracts import (
+from .nflverse_public import NflverseInjuryFeedConfig, NflverseInjuryReportAdapter\nfrom .nflverse_contracts import (
     ContractHistoryRefresh, HistoricalContractRecord, NflverseContractsAdapter,
     SQLiteContractHistoryStore, refresh_contract_history,
 )
@@ -40,7 +40,7 @@ from .providers.sportsdataio import SportsDataIOEndpoints, build_sportsdataio_ad
 __version__ = "0.1.0"
 
 __all__ = [
-    "ContractAssessment", "ContractEvent", "ContractEventKind", "assess_contract_event",
+    "ContractAssessment", "ContractEvent", "ContractEventKind", "assess_contract_event",\n    "NflverseInjuryFeedConfig", "NflverseInjuryReportAdapter",
     "HistoricalContractRecord", "NflverseContractsAdapter",
     "ContractChange", "ContractChangeClass", "ContractProductionReview", "ContractSnapshot",
     "UsageWindow", "compare_contract_usage", "detect_contract_change",

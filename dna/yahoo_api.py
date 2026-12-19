@@ -5,6 +5,10 @@ OAuth access tokens are supplied at runtime by the caller and are never stored.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from hashlib import sha256
+from xml.etree import ElementTree
 from urllib.request import Request, urlopen
 
 from .yahoo_schedule import YahooScheduleResult, parse_yahoo_team_matchups
@@ -90,3 +94,98 @@ class YahooFantasyScheduleClient:
                 f"unmatched={result.unmatched_team_keys}, conflicts={result.conflicts}"
             )
         return result
+
+
+@dataclass(frozen=True)
+class YahooResourceSnapshot:
+    resource_name: str
+    league_key: str
+    team_key: str | None
+    retrieved_at: datetime
+    payload_sha256: str
+
+
+class YahooFantasyReadOnlyClient(YahooFantasyScheduleClient):
+    """Fetch raw, hashed Yahoo league-truth resources without exposing payloads."""
+
+    def __init__(
+        self,
+        access_token: str,
+        *,
+        transport: Transport = _https_get_xml,
+        timeout_seconds: float = 20.0,
+        clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+    ):
+        super().__init__(
+            access_token, transport=transport, timeout_seconds=timeout_seconds
+        )
+        self.clock = clock
+
+    @staticmethod
+    def _local_name(tag: str) -> str:
+        return tag.rsplit("}", 1)[-1]
+
+    def _fetch_resource(
+        self, league_key: str, resource_name: str, *, team_key: str | None = None
+    ) -> YahooResourceSnapshot:
+        if not resource_name or resource_name.startswith("/") or ".." in resource_name:
+            raise ValueError("Yahoo resource path must be a safe relative path")
+        if team_key and not team_key.startswith(f"{league_key}.t."):
+            raise ValueError("team key does not belong to requested Yahoo league")
+        url = f"{self.base_url}/{resource_name}"
+        try:
+            payload = self.transport(url, self._access_token, self.timeout_seconds)
+        except Exception as exc:
+            raise YahooApiError(f"Yahoo resource request failed: {resource_name}") from exc
+        try:
+            root = ElementTree.fromstring(payload)
+        except (ElementTree.ParseError, TypeError) as exc:
+            raise YahooApiError(f"Yahoo returned malformed XML for {resource_name}") from exc
+        if self._local_name(root.tag) != "fantasy_content":
+            raise YahooApiError(f"Yahoo returned an unexpected XML root for {resource_name}")
+        values = {}
+        for node in root.iter():
+            name = self._local_name(node.tag)
+            if name in {"league_key", "team_key"} and node.text:
+                values.setdefault(name, node.text.strip())
+        if values.get("league_key") and values["league_key"] != league_key:
+            raise YahooApiError("Yahoo resource response belongs to a different league")
+        if team_key and values.get("team_key") and values["team_key"] != team_key:
+            raise YahooApiError("Yahoo roster response belongs to a different team")
+        retrieved_at = self.clock()
+        if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
+            raise ValueError("Yahoo resource clock must be timezone-aware")
+        return YahooResourceSnapshot(
+            resource_name=resource_name,
+            league_key=league_key,
+            team_key=team_key,
+            retrieved_at=retrieved_at.astimezone(timezone.utc),
+            payload_sha256=sha256(payload.encode("utf-8")).hexdigest(),
+        )
+
+    def fetch_league_truth_resources(
+        self, league_key: str, team_keys: Iterable[str], week: int
+    ) -> tuple[YahooResourceSnapshot, ...]:
+        """Read league settings/teams/standings and every expected team roster.
+
+        Raw XML is never returned or logged. Snapshots expose only request
+        identity, retrieval time, and a content hash for later normalization.
+        """
+        keys = tuple(dict.fromkeys(str(key) for key in team_keys))
+        if not league_key or not keys:
+            raise ValueError("league_key and team_keys are required")
+        if any(not key.startswith(f"{league_key}.t.") for key in keys):
+            raise ValueError("every team key must belong to the requested Yahoo league")
+        if not isinstance(week, int) or week < 1 or week > 30:
+            raise ValueError("week is outside supported range")
+
+        snapshots = []
+        for suffix in ("settings", "teams", "standings"):
+            snapshots.append(self._fetch_resource(
+                league_key, f"league/{league_key}/{suffix}"
+            ))
+        for team_key in keys:
+            snapshots.append(self._fetch_resource(
+                league_key, f"team/{team_key}/roster;week={week}", team_key=team_key
+            ))
+        return tuple(snapshots)

@@ -1,8 +1,8 @@
 """Public nflverse injury-report CSV adapter.
 
 nflverse aggregates injury-report fields but the current release does not
-provide a per-row report timestamp. Rows are therefore timestamped at retrieval
-as snapshot observations, never presented as exact injury-event times.
+provide a per-row report timestamp. Rows are timestamped at retrieval as
+snapshot observations, never presented as exact injury-event times.
 """
 from __future__ import annotations
 
@@ -16,12 +16,14 @@ from urllib.request import Request, urlopen
 from .data_ingestion import NFLDataAdapter, RawNFLUpdate
 from .models import EventKind, EvidenceStatus
 
-
 Transport = Callable[[str, float], bytes]
 
 
 def _https_get_csv(url: str, timeout: float) -> bytes:
-    request = Request(url, headers={"Accept": "text/csv", "User-Agent": "DNA-Fantasy-Intelligence/0.1"})
+    request = Request(url, headers={
+        "Accept": "text/csv",
+        "User-Agent": "DNA-Fantasy-Intelligence/0.1",
+    })
     with urlopen(request, timeout=timeout) as response:
         if response.status != 200:
             raise ValueError(f"nflverse returned HTTP {response.status}")
@@ -47,22 +49,34 @@ class NflverseInjuryFeedConfig:
         )
 
 
+@dataclass(frozen=True)
+class NflverseInjurySnapshot:
+    season: int
+    updates: tuple[RawNFLUpdate, ...]
+    season_rows: int
+    retrieved_at: datetime
+    rejected_rows: tuple[str, ...]
+
+    @property
+    def complete(self) -> bool:
+        return bool(self.updates) and not self.rejected_rows
+
+
 class NflverseInjuryReportAdapter(NFLDataAdapter):
     """Fetch and normalize one season of public nflverse injury-report rows."""
 
     source_name = "nflverse-injury-reports"
 
-    def __init__(self, config: NflverseInjuryFeedConfig, *, transport: Transport = _https_get_csv,
-                 clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)):
+    def __init__(
+        self,
+        config: NflverseInjuryFeedConfig,
+        *,
+        transport: Transport = _https_get_csv,
+        clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+    ):
         self.config, self.transport, self.clock = config, transport, clock
 
-    def fetch_updates(self, *, since: datetime | None = None) -> tuple[RawNFLUpdate, ...]:
-        if since is not None:
-            if since.tzinfo is None or since.utcoffset() is None:
-                raise ValueError("since must be timezone-aware")
-            raise ValueError(
-                "since filtering is unavailable: current nflverse injury rows have no per-row source timestamp"
-            )
+    def fetch_snapshot(self) -> NflverseInjurySnapshot:
         payload = self.transport(self.config.url, self.config.timeout_seconds)
         try:
             reader = csv.DictReader(io.StringIO(payload.decode("utf-8-sig")))
@@ -74,19 +88,27 @@ class NflverseInjuryReportAdapter(NFLDataAdapter):
         }
         if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
             missing = sorted(required.difference(reader.fieldnames or ()))
-            raise ValueError(f"nflverse injury CSV schema missing columns {missing}; actual headers={reader.fieldnames}")
+            raise ValueError(
+                f"nflverse injury CSV schema missing columns {missing}; "
+                f"actual headers={reader.fieldnames}"
+            )
         retrieved = self.clock()
         if retrieved.tzinfo is None or retrieved.utcoffset() is None:
             raise ValueError("adapter clock must return a timezone-aware datetime")
-        updates = []
+        retrieved = retrieved.astimezone(timezone.utc)
+        updates: list[RawNFLUpdate] = []
+        rejected: list[str] = []
+        season_rows = 0
         for index, row in enumerate(reader):
             try:
                 if int(row["season"]) != self.config.season:
                     continue
+                season_rows += 1
                 player = row["full_name"].strip()
                 team = row["team"].strip()
                 player_id = row["gsis_id"].strip()
                 if not player or not team or not player_id:
+                    rejected.append(f"row[{index}]: missing player/team/GSIS identity")
                     continue
                 status = row["report_status"].strip() or "not specified"
                 practice = row["practice_status"].strip() or "not specified"
@@ -113,5 +135,20 @@ class NflverseInjuryReportAdapter(NFLDataAdapter):
                     source_url=self.config.url,
                 ))
             except (TypeError, ValueError) as exc:
-                raise ValueError(f"invalid nflverse injury row {index}: {exc}") from exc
-        return tuple(updates)
+                rejected.append(f"row[{index}]: {type(exc).__name__}")
+        return NflverseInjurySnapshot(
+            season=self.config.season,
+            updates=tuple(updates),
+            season_rows=season_rows,
+            retrieved_at=retrieved,
+            rejected_rows=tuple(rejected),
+        )
+
+    def fetch_updates(self, *, since: datetime | None = None) -> tuple[RawNFLUpdate, ...]:
+        if since is not None:
+            if since.tzinfo is None or since.utcoffset() is None:
+                raise ValueError("since must be timezone-aware")
+            raise ValueError(
+                "since filtering is unavailable: current nflverse injury rows have no per-row source timestamp"
+            )
+        return self.fetch_snapshot().updates

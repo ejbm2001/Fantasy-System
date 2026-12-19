@@ -34,7 +34,9 @@ jobs:
         run: |
           if [ -n "$YAHOO_ACCESS_TOKEN" ]; then
             YAHOO_LEAGUE_KEY=470.l.131831 python scripts/fetch_yahoo_schedule.py
+            YAHOO_LEAGUE_KEY=470.l.131831 python scripts/fetch_yahoo_truth.py
             YAHOO_LEAGUE_KEY=470.l.1308208 python scripts/fetch_yahoo_schedule.py
+            YAHOO_LEAGUE_KEY=470.l.1308208 python scripts/fetch_yahoo_truth.py
           else
             echo "Yahoo live schedule check skipped: protected YAHOO_ACCESS_TOKEN secret is not configured."
           fi

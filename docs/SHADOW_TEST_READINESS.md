@@ -43,6 +43,8 @@ shadow run observes and records; it never executes a fantasy transaction.
 
 | Usage completeness | Snap counts plus weekly player stats required | The usage gate now requires both game-level snap participation and weekly box-score/opportunity stats (targets, carries, target share, air-yards share, WOPR). Both feeds must be complete. Route participation, red-zone/goal-line usage, and team carry-share are still not supplied by these two feeds. |
 
+| Transaction identity linkage | Implemented; CI verification pending | Transaction descriptions link to a Yahoo roster player only on one exact unique full-name match within that league. Unmatched and ambiguous records remain held. This prevents team-level ESPN transaction text from becoming a player-specific fantasy recommendation without identity evidence. |
+
 ## League isolation contract
 
 These are two separate data domains and must be executed as separate runs:

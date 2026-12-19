@@ -134,6 +134,26 @@ class YahooTruthParserTests(unittest.TestCase):
         with self.assertRaisesRegex(YahooTruthParseError, "num_teams"):
             self.parse(payloads, times)
 
+
+    def test_rejects_settings_without_scoring_modifiers(self):
+        payloads, times = fixtures()
+        payloads[f"league/{LEAGUE}/settings"] = settings_xml().replace(
+            "<stat_modifiers><stats><stat><stat_id>4</stat_id><value>6</value></stat></stats></stat_modifiers>",
+            ""
+        )
+        with self.assertRaisesRegex(YahooTruthParseError, "scoring modifiers"):
+            self.parse(payloads, times)
+
+    def test_rejects_roster_player_without_selected_position(self):
+        payloads, times = fixtures()
+        payloads[f"team/{TEAMS[0]}/roster;week={WEEK}"] = payloads[
+            f"team/{TEAMS[0]}/roster;week={WEEK}"
+        ].replace(
+            "<selected_position><position>QB</position></selected_position>", ""
+        )
+        with self.assertRaisesRegex(YahooTruthParseError, "selected roster position"):
+            self.parse(payloads, times)
+
     def test_converts_to_fail_closed_readiness_snapshot(self):
         result = self.parse()
         schedule = YahooScheduleResult((), TEAMS, TEAMS, (), (), ())

@@ -53,6 +53,8 @@
 
 | Public snap-count usage feed | Adapter implemented; live CI verification pending | `dna/snap_counts_feed.py` reads the current-season nflverse/PFR snap-count CSV and preserves game ID, player PFR identity, team/opponent, season/week, offense/defense/special-teams snaps and percentages. Source precision is week/game ID plus retrieval time; no kickoff timestamp is fabricated. Evidence is inferred. This is a useful usage input, not a complete target-share/carry-share/route-participation model. `scripts/check_public_snap_counts_feed.py` performs a live CI smoke check. |
 
+| Yahoo normalized truth parser | Implemented; unit verification pending | `dna/yahoo_truth.py` parses league scoring/roster settings, all 12 team keys, standings rows, and every team roster into typed player records. `YahooFantasyReadOnlyClient.fetch_normalized_league_truth` retrieves these resources and stores only hashes/timestamps in audit output; `scripts/fetch_yahoo_normalized_truth.py` also validates team-by-team schedule coverage. Cross-league keys, incomplete teams/standings/rosters, missing settings, and malformed responses fail closed. Direct live execution still requires the protected OAuth secret. |
+
 ## Verification notes
 
 - Event assessments are conservative evidence summaries, not player-status adjudications or fantasy recommendations.

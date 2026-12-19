@@ -169,3 +169,116 @@ class NflverseContractsAdapter:
             except (KeyError, TypeError, ValueError) as exc:
                 raise ValueError(f"invalid nflverse contract row {index}: {exc}") from exc
         return tuple(rows)
+
+
+import sqlite3
+from threading import RLock
+from collections.abc import Iterable
+
+
+class SQLiteContractHistoryStore:
+    """Durable, idempotent storage for historical contract backfill rows."""
+
+    def __init__(self, database_path: str) -> None:
+        if not database_path:
+            raise ValueError("database_path is required")
+        self._lock = RLock()
+        self._db = sqlite3.connect(database_path, timeout=10, check_same_thread=False)
+        self._db.execute("""CREATE TABLE IF NOT EXISTS contract_history (
+            record_id TEXT PRIMARY KEY, player_id TEXT NOT NULL, player_name TEXT NOT NULL,
+            position TEXT NOT NULL, team TEXT NOT NULL, is_active INTEGER NOT NULL,
+            year_signed INTEGER NOT NULL, years INTEGER, total_value_usd INTEGER,
+            apy_usd INTEGER, guaranteed_usd INTEGER, source TEXT NOT NULL,
+            evidence_status TEXT NOT NULL, retrieved_at TEXT NOT NULL, source_url TEXT,
+            first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL,
+            occurrence_count INTEGER NOT NULL CHECK (occurrence_count >= 1)
+        )""")
+        self._db.commit()
+
+    @staticmethod
+    def _timestamp(value: datetime) -> str:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("contract history timestamps must be timezone-aware")
+        return value.astimezone(timezone.utc).isoformat()
+
+    def upsert_many(
+        self, records: Iterable[HistoricalContractRecord], *, seen_at: datetime
+    ) -> int:
+        seen = self._timestamp(seen_at)
+        rows = []
+        for item in records:
+            retrieved = self._timestamp(item.evidence.retrieved_at)
+            if not item.record_id or not item.player_id:
+                raise ValueError("contract record and player IDs are required")
+            rows.append((
+                item.record_id, item.player_id, item.player_name, item.position,
+                item.team, int(item.is_active), item.year_signed, item.years,
+                item.total_value_usd, item.apy_usd, item.guaranteed_usd,
+                item.evidence.source, item.evidence.status.value, retrieved,
+                item.evidence.source_url, seen, seen,
+            ))
+        with self._lock, self._db:
+            self._db.executemany("""INSERT INTO contract_history
+                (record_id, player_id, player_name, position, team, is_active,
+                 year_signed, years, total_value_usd, apy_usd, guaranteed_usd,
+                 source, evidence_status, retrieved_at, source_url, first_seen_at,
+                 last_seen_at, occurrence_count)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+                ON CONFLICT(record_id) DO UPDATE SET
+                  player_name=excluded.player_name, position=excluded.position,
+                  team=excluded.team, is_active=excluded.is_active,
+                  years=excluded.years, total_value_usd=excluded.total_value_usd,
+                  apy_usd=excluded.apy_usd, guaranteed_usd=excluded.guaranteed_usd,
+                  evidence_status=excluded.evidence_status,
+                  retrieved_at=excluded.retrieved_at, source_url=excluded.source_url,
+                  last_seen_at=excluded.last_seen_at,
+                  occurrence_count=contract_history.occurrence_count + 1""", rows)
+        return len(rows)
+
+    def list_records(self, *, limit: int = 1000) -> tuple[dict, ...]:
+        if limit < 1:
+            raise ValueError("limit must be positive")
+        names = (
+            "record_id", "player_id", "player_name", "position", "team", "is_active",
+            "year_signed", "years", "total_value_usd", "apy_usd", "guaranteed_usd",
+            "source", "evidence_status", "retrieved_at", "source_url",
+            "first_seen_at", "last_seen_at", "occurrence_count",
+        )
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT " + ", ".join(names) +
+                " FROM contract_history ORDER BY year_signed DESC, player_name LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return tuple(dict(zip(names, row)) for row in rows)
+
+    def close(self) -> None:
+        with self._lock:
+            self._db.close()
+
+
+@dataclass(frozen=True)
+class ContractHistoryRefresh:
+    records_fetched: int
+    records_stored: int
+    source: str
+    retrieved_at: datetime
+
+
+def refresh_contract_history(
+    adapter: NflverseContractsAdapter,
+    store: SQLiteContractHistoryStore,
+) -> ContractHistoryRefresh:
+    """Fetch a full historical snapshot and persist it idempotently."""
+    records = adapter.fetch_records()
+    if records:
+        retrieved_at = max(item.evidence.retrieved_at for item in records)
+    else:
+        retrieved_at = adapter.clock()
+    stored = store.upsert_many(records, seen_at=retrieved_at)
+    return ContractHistoryRefresh(
+        records_fetched=len(records),
+        records_stored=stored,
+        source=adapter.source_name,
+        retrieved_at=retrieved_at,
+    )

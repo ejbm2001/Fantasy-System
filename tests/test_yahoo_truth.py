@@ -20,6 +20,14 @@ def settings_xml(num_teams="2"):
     </settings></league></fantasy_content>"""
 
 
+def stat_categories_xml():
+    return """<fantasy_content><game><game_key>470</game_key><stat_categories><stats>
+    <stat><stat_id>4</stat_id><name>Passing Yards</name><display_name>Pass Yds</display_name>
+    <sort_order>1</sort_order><stat_position_types><stat_position_type>
+    <position_type>O</position_type></stat_position_type></stat_position_types></stat>
+    </stats></stat_categories></game></fantasy_content>"""
+
+
 def teams_xml():
     return f"""<fantasy_content><league><league_key>{LEAGUE}</league_key><teams>
     <team><team_key>{TEAMS[0]}</team_key><name>Alpha</name></team>
@@ -55,6 +63,7 @@ def fixtures():
         f"league/{LEAGUE}/settings": settings_xml(),
         f"league/{LEAGUE}/teams": teams_xml(),
         f"league/{LEAGUE}/standings": standings_xml(),
+        "game/470/stat_categories": stat_categories_xml(),
         f"team/{TEAMS[0]}/roster;week={WEEK}": roster_xml(TEAMS[0], "p1", "Player One"),
         f"team/{TEAMS[1]}/roster;week={WEEK}": roster_xml(TEAMS[1], "p2", "Player Two"),
     }
@@ -80,12 +89,15 @@ class YahooTruthParserTests(unittest.TestCase):
         self.assertEqual(result.num_teams, 2)
         self.assertEqual(result.roster_positions, (("QB", 1), ("WR", 2)))
         self.assertEqual(result.scoring_modifiers, (("4", "6"),))
+        self.assertEqual(result.stat_categories[0].name, "Passing Yards")
+        self.assertEqual(result.scoring_rules[0].display_name, "Pass Yds")
+        self.assertEqual(result.scoring_rules[0].value, "6")
         self.assertEqual(result.roster_team_keys, TEAMS)
         self.assertEqual(result.standings_team_keys, TEAMS)
         self.assertEqual(result.rosters[0].players[0].full_name, "Player One")
         self.assertEqual(result.rosters[0].players[0].eligible_positions, ("QB", "W/R/T"))
         self.assertEqual(result.standings[0].rank, "1")
-        self.assertEqual(len(result.payload_hashes), 5)
+        self.assertEqual(len(result.payload_hashes), 6)
 
     def test_rejects_cross_league_settings_payload(self):
         payloads, times = fixtures()
@@ -142,6 +154,23 @@ class YahooTruthParserTests(unittest.TestCase):
             ""
         )
         with self.assertRaisesRegex(YahooTruthParseError, "scoring modifiers"):
+            self.parse(payloads, times)
+
+
+    def test_rejects_scoring_modifier_without_stat_category_mapping(self):
+        payloads, times = fixtures()
+        payloads["game/470/stat_categories"] = stat_categories_xml().replace(
+            "<stat_id>4</stat_id>", "<stat_id>5</stat_id>"
+        )
+        with self.assertRaisesRegex(YahooTruthParseError, "unknown stat IDs"):
+            self.parse(payloads, times)
+
+    def test_rejects_stat_categories_for_wrong_game(self):
+        payloads, times = fixtures()
+        payloads["game/470/stat_categories"] = stat_categories_xml().replace(
+            "<game_key>470</game_key>", "<game_key>461</game_key>"
+        )
+        with self.assertRaisesRegex(YahooTruthParseError, "another game"):
             self.parse(payloads, times)
 
     def test_rejects_roster_player_without_selected_position(self):

@@ -28,6 +28,8 @@ class LeagueTruthSnapshot:
     scoring_points_checked: int = 0
     scoring_points_mismatches: int = 0
     scoring_points_incomplete: int = 0
+    target_week_matchup_count: int = 0
+    target_week_matchup_incomplete_count: int = 0
 
     def __post_init__(self) -> None:
         if not self.league_key.strip() or not self.team_keys:
@@ -38,8 +40,8 @@ class LeagueTruthSnapshot:
             raise ValueError("league truth team keys must be unique")
         if any(not key.startswith(self.league_key + ".t.") for key in self.team_keys):
             raise ValueError("every team key must belong to the exact league key")
-        if min(self.scoring_points_checked, self.scoring_points_mismatches, self.scoring_points_incomplete) < 0:
-            raise ValueError("scoring validation counts must be non-negative")
+        if min(self.scoring_points_checked, self.scoring_points_mismatches, self.scoring_points_incomplete, self.target_week_matchup_count, self.target_week_matchup_incomplete_count) < 0:
+            raise ValueError("shadow readiness counts must be non-negative")
 
 
 @dataclass(frozen=True)

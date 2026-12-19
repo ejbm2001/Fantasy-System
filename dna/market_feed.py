@@ -157,6 +157,7 @@ class ESPNMarketAdapter:
                 if not odds_rows:
                     missing.append(event_id)
                     continue
+                line_count_before = len(lines)
                 for odds_index, item in enumerate(odds_rows):
                     if not isinstance(item, Mapping):
                         rejected.append(f"event[{index}].odds[{odds_index}]: not an object")
@@ -168,6 +169,8 @@ class ESPNMarketAdapter:
                     )
                     spread = self._optional_number(item.get("spread"), "spread")
                     total = self._optional_number(item.get("overUnder"), "overUnder")
+                    if spread is None or total is None:
+                        continue
                     home_odds = item.get("homeTeamOdds")
                     away_odds = item.get("awayTeamOdds")
                     home_ml = self._optional_number(
@@ -212,6 +215,8 @@ class ESPNMarketAdapter:
                         game_state=game_state,
                     ))
                     seen.add(identity)
+                if len(lines) == line_count_before:
+                    missing.append(event_id)
             except (TypeError, ValueError) as exc:
                 rejected.append(f"event[{index}]: {exc}")
         return MarketFeedResult(

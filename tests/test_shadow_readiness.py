@@ -116,6 +116,36 @@ class ShadowReadinessTests(unittest.TestCase):
             self.assess(expected_team_keys=("470.l.1308208.t.1",))
 
 
+
+    def test_insufficient_yahoo_scoring_validation_blocks(self):
+        snapshot = truth()
+        snapshot = LeagueTruthSnapshot(
+            league_key=snapshot.league_key, team_keys=snapshot.team_keys,
+            settings_verified=snapshot.settings_verified,
+            roster_team_keys=snapshot.roster_team_keys,
+            standings_team_keys=snapshot.standings_team_keys,
+            available_players_retrieved=snapshot.available_players_retrieved,
+            schedule=snapshot.schedule, retrieved_at=snapshot.retrieved_at,
+            source=snapshot.source, scoring_points_checked=9,
+        )
+        result = self.assess(league_truth=snapshot)
+        self.assertIn("yahoo_scoring_validation_sample_too_small", result.blockers)
+
+    def test_yahoo_scoring_mismatch_blocks(self):
+        snapshot = truth()
+        snapshot = LeagueTruthSnapshot(
+            league_key=snapshot.league_key, team_keys=snapshot.team_keys,
+            settings_verified=snapshot.settings_verified,
+            roster_team_keys=snapshot.roster_team_keys,
+            standings_team_keys=snapshot.standings_team_keys,
+            available_players_retrieved=snapshot.available_players_retrieved,
+            schedule=snapshot.schedule, retrieved_at=snapshot.retrieved_at,
+            source=snapshot.source, scoring_points_checked=20,
+            scoring_points_mismatches=1,
+        )
+        result = self.assess(league_truth=snapshot)
+        self.assertIn("yahoo_scoring_validation_mismatch", result.blockers)
+
     def test_missing_team_standings_context_blocks(self):
         result = self.assess(nfl_sources=tuple(
             source(key) for key in (

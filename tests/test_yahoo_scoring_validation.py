@@ -67,6 +67,16 @@ class YahooScoringValidationTests(unittest.TestCase):
         )
         self.assertEqual(result.status, "missing_reported_points")
 
+
+    def test_rejects_player_points_from_another_league(self):
+        other = YahooPlayerWeekPoint(
+            league_key="470.l.1308208", player_key="470.p.101", week=15,
+            points=16.0, stats=(("4", "250"), ("5", "1")),
+            retrieved_at=NOW, payload_sha256="a" * 64,
+        )
+        with self.assertRaisesRegex(ValueError, "another league"):
+            validate_yahoo_player_points(other, league())
+
     def test_rejects_negative_tolerance(self):
         with self.assertRaisesRegex(ValueError, "non-negative"):
             validate_yahoo_player_points(

@@ -206,6 +206,16 @@ def _public_nfl_sources(season: int, week: int, now: datetime) -> tuple[tuple[NF
 def main() -> int:
     token = os.environ.get("YAHOO_ACCESS_TOKEN", "")
     if not token:
+        report = {
+            "ready": False,
+            "shadow_only": True,
+            "provider_write_actions": 0,
+            "reason": "YAHOO_ACCESS_TOKEN_not_configured",
+            "leagues": [],
+        }
+        Path("shadow_preflight_report.json").write_text(
+            json.dumps(report, indent=2, sort_keys=True), encoding="utf-8"
+        )
         print("SHADOW_PREFLIGHT_SKIPPED reason=YAHOO_ACCESS_TOKEN_not_configured")
         return 0
 
@@ -301,13 +311,18 @@ def main() -> int:
             "source_keys": result.source_keys,
             "target_week": week,
         })
-    print(json.dumps({
+    report = {
+        "ready": all(item["ready"] for item in reports),
         "shadow_only": True,
         "provider_write_actions": 0,
         "raw_roster_payloads_logged": False,
         "leagues": reports,
-    }, sort_keys=True))
-    return 0 if all(item["ready"] for item in reports) else 1
+    }
+    Path("shadow_preflight_report.json").write_text(
+        json.dumps(report, indent=2, sort_keys=True), encoding="utf-8"
+    )
+    print(json.dumps(report, sort_keys=True))
+    return 0 if report["ready"] else 1
 
 
 if __name__ == "__main__":

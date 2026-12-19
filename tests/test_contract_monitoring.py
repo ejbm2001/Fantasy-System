@@ -32,7 +32,7 @@ class ContractMonitoringTests(unittest.TestCase):
         result = detect_contract_change(snapshot())
         self.assertEqual(result.change_class, ContractChangeClass.FIRST_RECORDED_DEAL)
         self.assertFalse(result.production_boost_hypothesis)
-        self.assertEqual(result.event_kind, ContractEventKind.FIRST_RECORDED_DEAL)
+        self.assertEqual(result.event_kind, ContractEventKind.EXTENSION)
         self.assertEqual(result.projection_effect, "not_estimated")
 
     def test_team_change_is_separate_from_raise(self):

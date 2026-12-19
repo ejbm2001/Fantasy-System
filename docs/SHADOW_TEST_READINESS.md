@@ -22,6 +22,9 @@ shadow run observes and records; it never executes a fantasy transaction.
 
 | Stadium weather | Adapter implemented; live CI verification pending | `dna/weather_feed.py` retrieves hourly temperature, precipitation, rain/snow, sustained wind, gusts, and weather code for a supplied stadium coordinate and kickoff time. Forecast evidence is inferred; roof status and stadium coordinates must be supplied from validated game/stadium data. `scripts/check_public_weather_feed.py` performs a live read-only smoke request. This is not yet wired to a verified NFL schedule/stadium registry or to player scoring. |
 
+
+| NFL transactions | Adapter implemented; live CI verification pending | `dna/transaction_feed.py` reads ESPN's public NFL transaction endpoint. It preserves source IDs, event dates, team, transaction type, description, and inferred provenance. A paginated/partial response remains incomplete and blocks full transaction readiness; player identity is not guessed from prose. This public endpoint is undocumented, so it is not equivalent to an official NFL transaction feed. |
+
 ## League isolation contract
 
 These are two separate data domains and must be executed as separate runs:

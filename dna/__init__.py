@@ -1,6 +1,7 @@
 """D.N.A. fantasy-football intelligence foundation."""
 
 from .contracts import ContractAssessment, ContractEvent, ContractEventKind, assess_contract_event
+from .nflverse_contracts import HistoricalContractRecord, NflverseContractsAdapter
 from .contract_monitoring import (
     ContractChange, ContractChangeClass, ContractProductionReview, ContractSnapshot,
     UsageWindow, compare_contract_usage, detect_contract_change,
@@ -37,6 +38,7 @@ __version__ = "0.1.0"
 
 __all__ = [
     "ContractAssessment", "ContractEvent", "ContractEventKind", "assess_contract_event",
+    "HistoricalContractRecord", "NflverseContractsAdapter",
     "ContractChange", "ContractChangeClass", "ContractProductionReview", "ContractSnapshot",
     "UsageWindow", "compare_contract_usage", "detect_contract_change",
     "SQLiteAlertStore", "NFLPollingRunner", "PollingCycle", "SQLitePollingStateStore",

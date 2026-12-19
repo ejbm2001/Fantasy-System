@@ -28,6 +28,8 @@ def validate_yahoo_player_points(
 ) -> YahooScoringValidation:
     if tolerance < 0:
         raise ValueError("tolerance must be non-negative")
+    if player.league_key != league.league_key:
+        raise ValueError("Yahoo player points belong to another league")
     if player.points is None:
         return YahooScoringValidation(
             league.league_key, player.player_key, player.week,

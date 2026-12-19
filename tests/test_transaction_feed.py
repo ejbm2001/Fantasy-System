@@ -117,6 +117,19 @@ class ESPNTransactionAdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(TransactionFeedError, "pagination mismatch"):
             adapter.fetch_transactions()
 
+
+    def test_preserves_source_row_with_missing_description(self):
+        payload = json.loads(document())
+        payload["transactions"][0]["description"] = ""
+        adapter, _ = self.adapter(json.dumps(payload))
+        result = adapter.fetch_transactions()
+        self.assertTrue(result.complete)
+        self.assertEqual(len(result.transactions), 1)
+        self.assertEqual(result.transactions[0].description, "")
+        self.assertTrue(result.transactions[0].description_missing)
+        self.assertEqual(result.transactions[0].transaction_type, "unclassified")
+        self.assertIn("no description", result.transactions[0].evidence.statement)
+
     def test_deduplicates_repeated_ids(self):
         payload = json.loads(document(count=2))
         payload["transactions"].append(payload["transactions"][0])

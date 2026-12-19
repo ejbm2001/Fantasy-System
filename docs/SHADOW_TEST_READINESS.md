@@ -29,6 +29,8 @@ shadow run observes and records; it never executes a fantasy transaction.
 
 | Yahoo normalized truth parser | Implemented; unit verification pending | `dna/yahoo_truth.py` parses league scoring/roster settings, all 12 team keys, standings rows, and every team roster into typed player records. `YahooFantasyReadOnlyClient.fetch_normalized_league_truth` retrieves these resources and stores only hashes/timestamps in audit output; `scripts/fetch_yahoo_normalized_truth.py` also validates team-by-team schedule coverage. Cross-league keys, incomplete teams/standings/rosters, missing settings, and malformed responses fail closed. Direct live execution still requires the protected OAuth secret. |
 
+| NFL transactions | ESPN feed schema live-observed; full pagination verification pending | ESPN's live response currently reports 2,616 transactions, with date, description, and team abbreviation fields but no stable ID or explicit type. The adapter derives stable IDs and descriptive event classes as inferred, and fails closed unless every reported page is retrieved. This is not official NFL transaction evidence. |
+
 ## League isolation contract
 
 These are two separate data domains and must be executed as separate runs:

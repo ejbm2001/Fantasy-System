@@ -61,7 +61,12 @@ class NflverseContractsAdapterTests(unittest.TestCase):
             "gsis_id": "00-0039999",
             "otc_id": 12345,
             "season_history": [],
-            "contract_history": [],
+            "contract_history": [{
+                "team": "AAA", "contract_type": "Extension", "status": "Active",
+                "year_signed": 2024, "yrs": 4, "total": 80.0, "apy": 20.0,
+                "guarantees": 50.0, "amount_earned": 10.0,
+                "percent_earned": 0.125, "effective_apy": 2.5,
+            }],
         }])
         pq.write_table(table, payload)
         adapter, calls = self.adapter(payload.getvalue())
@@ -70,6 +75,8 @@ class NflverseContractsAdapterTests(unittest.TestCase):
         self.assertEqual(records[0].player_id, "00-0039999")
         self.assertEqual(records[0].total_value_usd, 80_000_000)
         self.assertTrue(records[0].is_active)
+        self.assertEqual(records[0].contract_history[0]["contract_type"], "Extension")
+        self.assertEqual(records[0].contract_history[0]["status"], "Active")
         self.assertIn("parquet", calls[0][1]["Accept"])
 
     def test_otc_identity_fallback_when_gsis_missing(self):

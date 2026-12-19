@@ -35,6 +35,7 @@ def truth(**overrides):
         available_players_retrieved=True,
         schedule=schedule(),
         retrieved_at=NOW - timedelta(minutes=5),
+        scoring_points_checked=10,
     )
     values.update(overrides)
     return LeagueTruthSnapshot(**values)

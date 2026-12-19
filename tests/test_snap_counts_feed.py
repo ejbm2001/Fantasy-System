@@ -64,7 +64,7 @@ class NflverseSnapCountsTests(unittest.TestCase):
 
     def test_preserves_missing_pfr_identity_as_unresolved_without_guessing(self):
         row = ROW.replace("ExamPl00", "")
-        adapter, _ = self.adapter(HEADER + "\\n" + row + "\\n")
+        adapter, _ = self.adapter(HEADER + "\n" + row + "\n")
         result = adapter.fetch_records()
         self.assertTrue(result.complete)
         self.assertEqual(result.unresolved_identity_count, 1)

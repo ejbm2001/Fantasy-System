@@ -80,7 +80,7 @@ class SQLiteMarketLineHistoryStore:
             WHERE event_id = ? AND provider = ?
             ORDER BY retrieved_at ASC
         """, (event_id, provider)).fetchall()
-        if not rows:
+        if len(rows) < 2:
             return None
         first, latest = rows[0], rows[-1]
         first_at = datetime.fromisoformat(first[0]).astimezone(timezone.utc)

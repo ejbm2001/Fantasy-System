@@ -61,7 +61,7 @@ class ShadowReadinessTests(unittest.TestCase):
             expected_team_keys=TEAMS,
             league_truth=truth(),
             nfl_sources=tuple(source(key) for key in (
-                "injuries", "transactions", "usage", "weather", "markets", "contracts"
+                "injuries", "transactions", "usage", "weather", "markets", "contracts", "team_context"
             )),
             now=NOW,
         )

@@ -31,6 +31,8 @@ shadow run observes and records; it never executes a fantasy transaction.
 
 | NFL transactions | ESPN feed schema live-observed; full pagination verification pending | ESPN's live response currently reports 2,616 transactions, with date, description, and team abbreviation fields but no stable ID or explicit type. The adapter derives stable IDs and descriptive event classes as inferred, and fails closed unless every reported page is retrieved. This is not official NFL transaction evidence. |
 
+| Betting market lines | Adapter implemented; live CI verification pending | ESPN current-week odds parser supplies spread, total, moneylines, and over/under prices when present. It separately tracks explicit handle/ticket percentage fields and leaves them unknown when absent. No opening-line movement or handle/ticket values are inferred from unrelated fields. Current source is inferred and undocumented; completeness requires odds for every event in the requested week. |
+
 ## League isolation contract
 
 These are two separate data domains and must be executed as separate runs:

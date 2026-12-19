@@ -18,10 +18,14 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Install runtime dependencies
+        run: python -m pip install -r requirements.txt
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
       - name: Live nflverse injury feed smoke check
         run: python scripts/check_public_injury_feed.py
+      - name: Live nflverse contract feed smoke check
+        run: python scripts/check_public_contract_feed.py
       - name: Live Yahoo schedule shadow check
         env:
           YAHOO_ACCESS_TOKEN: ${{ secrets.YAHOO_ACCESS_TOKEN }}

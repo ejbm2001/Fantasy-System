@@ -36,6 +36,7 @@ from dna.team_motivation import assess_team_motivation
 from dna.weather_feed import OpenMeteoStadiumWeatherAdapter
 from dna.weather_orchestrator import fetch_week_weather
 from dna.yahoo_api import YahooFantasyReadOnlyClient
+from dna.yahoo_projection_baseline import build_yahoo_rolling_baselines
 
 
 LEAGUES = ("470.l.131831", "470.l.1308208")
@@ -50,6 +51,36 @@ def _failed(key: str, name: str, now: datetime) -> NFLSourceSnapshot:
         source_key=key, evidence_status=EvidenceStatus.UNKNOWN,
         retrieved_at=now, record_count=0, complete=False, source_name=name,
     )
+
+
+
+def _fetch_player_baselines(client, league_key, player_keys, target_week):
+    historical_results = []
+    for historical_week in range(max(1, target_week - 4), target_week):
+        try:
+            historical_results.append(client.fetch_weekly_player_points(
+                league_key, player_keys, historical_week, chunk_size=100
+            ))
+        except Exception as exc:
+            print(
+                "SHADOW_PLAYER_POINTS_ERROR "
+                f"league_key={league_key} week={historical_week} "
+                f"error_type={type(exc).__name__}"
+            )
+    baselines = build_yahoo_rolling_baselines(
+        historical_results, league_key=league_key,
+        player_keys=player_keys, target_week=target_week,
+        min_appearances=3, max_appearances=3,
+    )
+    available = sum(item.status == "baseline_available" for item in baselines)
+    print(
+        "SHADOW_PLAYER_BASELINES "
+        f"league_key={league_key} roster_players={len(player_keys)} "
+        f"baseline_available={available} "
+        f"insufficient_history={len(baselines) - available} "
+        "baseline_type=rolling_actual_league_scoring confidence=low"
+    )
+    return baselines
 
 
 def _public_nfl_sources(season: int, week: int, now: datetime) -> tuple[tuple[NFLSourceSnapshot, ...], TransactionFeedResult | None]:
@@ -185,8 +216,14 @@ def main() -> int:
             truth = client.fetch_normalized_league_truth(
                 league_key, expected_keys, week
             )
-            schedule = client.fetch_team_matchups(league_key, expected_keys, weeks)
-            truth_snapshot = truth.as_readiness_snapshot(schedule)
+            roster_player_keys = tuple(
+                player.player_key
+                for roster in truth.rosters
+                for player in roster.players
+            )
+            _fetch_player_baselines(
+                client, league_key, roster_player_keys, week
+            )
             if transaction_result is not None:
                 resolutions = tuple(
                     resolve_transaction_for_league(
@@ -201,6 +238,8 @@ def main() -> int:
                     f"ambiguous={sum(item.status == 'ambiguous' for item in resolutions)} "
                     f"unmatched={sum(item.status == 'unmatched' for item in resolutions)}"
                 )
+            schedule = client.fetch_team_matchups(league_key, expected_keys, weeks)
+            truth_snapshot = truth.as_readiness_snapshot(schedule)
         except Exception as exc:
             league_error = type(exc).__name__
         evaluated_at = datetime.now(timezone.utc)

@@ -158,6 +158,17 @@ class YahooTruthParserTests(unittest.TestCase):
             self.parse(payloads, times)
 
 
+
+    def test_rejects_duplicate_scoring_modifier_ids(self):
+        payloads, times = fixtures()
+        resource = f"league/{LEAGUE}/settings"
+        payloads[resource] = settings_xml().replace(
+            "</stat_modifiers>",
+            "<stat><stat_id>4</stat_id><value>8</value></stat></stat_modifiers>"
+        )
+        with self.assertRaisesRegex(YahooTruthParseError, "duplicate Yahoo scoring modifier"):
+            self.parse(payloads, times)
+
     def test_rejects_scoring_modifier_without_stat_category_mapping(self):
         payloads, times = fixtures()
         payloads["game/470/stat_categories"] = stat_categories_xml().replace(

@@ -81,6 +81,8 @@
 
 | Immutable prediction ledger and calibration store | Implemented; CI verification pending; not yet fed by live prediction engine | `dna/prediction_ledger.py` stores league-isolated matchup predictions with deterministic IDs, input hashes, model version, confidence, and immutable contents. Outcomes are append-only revisions requiring explicit correction notes. Calibration summary computes score MAE, Brier score, and win accuracy. No matchup prediction engine currently writes records, so no calibration claim is made. |
 
+| Target-week current-lineup matchup baseline | Implemented; authenticated live verification pending | `dna/matchup_baseline.py` sums each currently selected starter's last-three-game Yahoo actual-point average under that exact league's scoring. It reports a home/away baseline margin only when every active starter has sufficient history and the full target-week matchup schedule is covered. It explicitly emits no win probability and does not optimize or change lineups. The preflight now requires complete baselines for every target-week matchup. |
+
 ## Verification notes
 
 - Event assessments are conservative evidence summaries, not player-status adjudications or fantasy recommendations.

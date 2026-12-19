@@ -155,7 +155,7 @@ class NflverseContractsAdapter:
                 if record_id in seen:
                     continue
                 year_signed = _optional_int(row["year_signed"], "year_signed")
-                if year_signed is None or year_signed < 1900 or year_signed > retrieved_at.year + 1:
+                if year_signed is None or year_signed < 1900 or year_signed > 2100:
                     raise ValueError("year_signed is outside the supported range")
                 years = _optional_int(row["years"], "years")
                 if years is not None and years == 0:
@@ -164,6 +164,8 @@ class NflverseContractsAdapter:
                 apy = _millions_to_usd(row["apy"], "apy")
                 guaranteed = _millions_to_usd(row["guaranteed"], "guaranteed")
                 quality_flags = []
+                if year_signed > retrieved_at.year + 1:
+                    quality_flags.append("reported_signing_year_is_in_future")
                 if value is not None and guaranteed is not None and guaranteed > value:
                     quality_flags.append("reported_guarantees_exceed_total_value")
                 evidence = EvidenceRecord(
@@ -174,7 +176,7 @@ class NflverseContractsAdapter:
                     statement=(
                         f"Historical contract dataset record for {name} ({team}), "
                         f"signed year {year_signed}; values are dataset-reported."
-                        + (" Data-quality warning: reported guarantees exceed total value."
+                        + (f" Data-quality warnings: {', '.join(quality_flags)}."
                            if quality_flags else "")
                     ),
                     source_url=NFLVERSE_CONTRACTS_URL,

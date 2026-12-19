@@ -100,6 +100,7 @@ class YahooFantasyScheduleClient:
 
 @dataclass(frozen=True)
 class YahooPlayerWeekPoint:
+    league_key: str
     player_key: str
     week: int
     points: float | None
@@ -347,7 +348,7 @@ class YahooFantasyReadOnlyClient(YahooFantasyScheduleClient):
                         if stat_id is not None and value is not None:
                             stats.append((stat_id, value))
                 players.append(YahooPlayerWeekPoint(
-                    player_key=player_key, week=week, points=points,
+                    league_key=league_key, player_key=player_key, week=week, points=points,
                     stats=tuple(stats), retrieved_at=retrieved_at,
                     payload_sha256=digest,
                 ))

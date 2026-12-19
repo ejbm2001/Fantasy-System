@@ -36,6 +36,7 @@ def truth(**overrides):
         schedule=schedule(),
         retrieved_at=NOW - timedelta(minutes=5),
         scoring_points_checked=10,
+        target_week_matchup_count=1,
     )
     values.update(overrides)
     return LeagueTruthSnapshot(**values)
@@ -146,6 +147,17 @@ class ShadowReadinessTests(unittest.TestCase):
         )
         result = self.assess(league_truth=snapshot)
         self.assertIn("yahoo_scoring_validation_mismatch", result.blockers)
+
+
+    def test_missing_target_week_matchups_blocks(self):
+        result = self.assess(league_truth=truth(target_week_matchup_count=0))
+        self.assertIn("target_week_matchups_missing", result.blockers)
+
+    def test_incomplete_target_week_matchup_baseline_blocks(self):
+        result = self.assess(league_truth=truth(
+            target_week_matchup_count=6, target_week_matchup_incomplete_count=1
+        ))
+        self.assertIn("target_week_matchup_baseline_incomplete", result.blockers)
 
     def test_missing_team_standings_context_blocks(self):
         result = self.assess(nfl_sources=tuple(

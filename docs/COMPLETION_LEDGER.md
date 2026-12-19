@@ -55,6 +55,8 @@
 
 | Yahoo normalized truth parser | Implemented; unit verification pending | `dna/yahoo_truth.py` parses league scoring/roster settings, all 12 team keys, standings rows, and every team roster into typed player records. `YahooFantasyReadOnlyClient.fetch_normalized_league_truth` retrieves these resources and stores only hashes/timestamps in audit output; `scripts/fetch_yahoo_normalized_truth.py` also validates team-by-team schedule coverage. Cross-league keys, incomplete teams/standings/rosters, missing settings, and malformed responses fail closed. Direct live execution still requires the protected OAuth secret. |
 
+| Public NFL transaction feed | Adapter implemented; live pagination verification pending | `dna/transaction_feed.py` parses ESPN's observed payload (`date`, `description`, `team.abbreviation`); the feed has no stable transaction ID/type in the observed schema, so D.N.A. derives a stable hash and conservative description classification, both marked inferred. It requests 500 records per page, validates page index/count metadata, and requires all reported records with no rejected rows before declaring complete. Live smoke has confirmed 2,616 total rows and 25 rows on the default first page; the paginated adapter still needs CI verification. |
+
 ## Verification notes
 
 - Event assessments are conservative evidence summaries, not player-status adjudications or fantasy recommendations.

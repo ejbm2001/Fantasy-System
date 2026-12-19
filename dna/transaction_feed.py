@@ -153,16 +153,18 @@ class ESPNTransactionAdapter:
                         duplicates += 1
                         continue
                     transaction_type = self._classify(description)
+                    statement = (
+                        f"ESPN public transaction description for {team}: "
+                        f"{transaction_type}; source text is retained as the event description."
+                        if description else
+                        f"ESPN public transaction record for {team}; no description was supplied."
+                    )
                     evidence = EvidenceRecord(
                         evidence_id=record_id,
                         status=EvidenceStatus.INFERRED,
                         source=SOURCE_NAME,
                         retrieved_at=retrieved_at,
-                        statement=(
-                            f"ESPN public transaction description for {team}: "
-                            (f"{transaction_type}; source text is retained as the event description."
-                             if description else "no description was supplied by ESPN.")
-                        ),
+                        statement=statement,
                         source_url=ESPN_TRANSACTIONS_URL,
                     )
                     output.append(NFLTransaction(

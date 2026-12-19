@@ -132,7 +132,8 @@ def fetch_week_weather(
                 weather=forecast,
             ))
         except Exception as exc:
-            rejected.append(f"{event_id}:{type(exc).__name__}")
+            detail = str(exc).replace("\\n", " ").replace("\\r", " ")[:120]
+            rejected.append(f"{event_id}:{type(exc).__name__}:{detail}")
 
     return WeatherBatchResult(
         forecasts=tuple(forecasts),

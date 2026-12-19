@@ -10,6 +10,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import json
+import time
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -81,7 +82,11 @@ class KickoffWeather:
 
 
 class OpenMeteoStadiumWeatherAdapter:
-    """Fetch the hourly model forecast nearest the scheduled kickoff hour."""
+    """Fetch the hourly model forecast nearest the scheduled kickoff hour.
+
+    A small bounded retry handles transient transport failures or truncated
+    JSON responses. Schema and value errors are never retried or concealed.
+    """
 
     def __init__(
         self,
@@ -90,15 +95,42 @@ class OpenMeteoStadiumWeatherAdapter:
         clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
         timeout_seconds: float = 15.0,
         max_kickoff_distance: timedelta = timedelta(minutes=60),
+        max_attempts: int = 3,
+        retry_backoff_seconds: float = 0.25,
+        sleeper: Callable[[float], None] = time.sleep,
     ) -> None:
         if timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive")
         if max_kickoff_distance < timedelta(0):
             raise ValueError("max_kickoff_distance cannot be negative")
+        if max_attempts < 1:
+            raise ValueError("max_attempts must be positive")
+        if retry_backoff_seconds < 0:
+            raise ValueError("retry_backoff_seconds cannot be negative")
         self.transport = transport
         self.clock = clock
         self.timeout_seconds = timeout_seconds
         self.max_kickoff_distance = max_kickoff_distance
+        self.max_attempts = max_attempts
+        self.retry_backoff_seconds = retry_backoff_seconds
+        self.sleeper = sleeper
+
+    def _fetch_document(self, url: str) -> Mapping:
+        last_error: Exception | None = None
+        for attempt in range(self.max_attempts):
+            try:
+                payload = self.transport(url, self.timeout_seconds)
+                document = json.loads(payload)
+                if not isinstance(document, Mapping):
+                    raise WeatherFeedError("Open-Meteo payload root must be an object")
+                return document
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                last_error = exc
+                if attempt + 1 < self.max_attempts and self.retry_backoff_seconds:
+                    self.sleeper(self.retry_backoff_seconds * (attempt + 1))
+        raise WeatherFeedError(
+            f"Open-Meteo request failed after {self.max_attempts} attempts"
+        ) from last_error
 
     def fetch_kickoff_weather(
         self, stadium: StadiumLocation, kickoff_at: datetime
@@ -126,13 +158,7 @@ class OpenMeteoStadiumWeatherAdapter:
             "timezone": "UTC",
             "forecast_days": "16",
         })
-        try:
-            payload = self.transport(f"{OPEN_METEO_URL}?{params}", self.timeout_seconds)
-            document = json.loads(payload)
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise WeatherFeedError("Open-Meteo forecast request or JSON parsing failed") from exc
-        if not isinstance(document, Mapping):
-            raise WeatherFeedError("Open-Meteo payload root must be an object")
+        document = self._fetch_document(f"{OPEN_METEO_URL}?{params}")
         hourly = document.get("hourly")
         if not isinstance(hourly, Mapping):
             raise WeatherFeedError("Open-Meteo hourly forecast is missing")

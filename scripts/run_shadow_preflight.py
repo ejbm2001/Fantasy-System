@@ -135,8 +135,9 @@ def _public_nfl_sources(season: int, week: int, now: datetime) -> tuple[tuple[NF
         stadiums = NflStadiumRegistryAdapter(timeout_seconds=20).fetch_current_stadiums()
         if market is None:
             raise ValueError("market schedule unavailable")
+        weather_now = datetime.now(timezone.utc)
         weather = fetch_week_weather(
-            market, stadiums, OpenMeteoStadiumWeatherAdapter(timeout_seconds=45), now=now
+            market, stadiums, OpenMeteoStadiumWeatherAdapter(timeout_seconds=45), now=weather_now
         )
         forecasts = tuple(item.weather for item in weather.forecasts)
         expected = max(1, weather.expected_games)

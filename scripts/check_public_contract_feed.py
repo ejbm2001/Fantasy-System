@@ -10,7 +10,7 @@ from dna.nflverse_contracts import NflverseContractsAdapter, normalize_contract_
 
 
 def main() -> int:
-    records = NflverseContractsAdapter().fetch_records()
+    records = NflverseContractsAdapter(timeout_seconds=60).fetch_records()
     if not records:
         raise SystemExit("LIVE_SOURCE_ERROR source=nflverse-contracts reason=empty-feed")
     active = sum(item.is_active for item in records)

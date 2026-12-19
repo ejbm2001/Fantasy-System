@@ -55,6 +55,15 @@ jobs:
         env:
           DNA_NFL_WEEK: "16"
         run: python scripts/check_live_weather_join.py
+      - name: Full read-only shadow readiness preflight (both leagues)
+        if: ${{ !cancelled() && steps.unit_tests.outcome == 'success' }}
+        env:
+          YAHOO_ACCESS_TOKEN: ${{ secrets.YAHOO_ACCESS_TOKEN }}
+          YAHOO_LEAGUE_KEYS: "470.l.131831,470.l.1308208"
+          YAHOO_TEAM_IDS: "1,2,3,4,5,6,7,8,9,10,11,12"
+          YAHOO_WEEKS: "15,16,17"
+          YAHOO_TARGET_WEEK: "16"
+        run: python scripts/run_shadow_preflight.py
       - name: Live Yahoo schedule shadow check
         if: ${{ !cancelled() && steps.unit_tests.outcome == 'success' }}
         env:

@@ -1,9 +1,8 @@
 """Read-only nflverse weekly player statistics and opportunity feed.
 
-The source is week-granular and has no per-row publication timestamp. It
-supplies box-score usage (carries/targets) plus target-share/air-yards-share
-features. Missing values remain None; they are never silently converted to
-zero. Player IDs are GSIS identifiers when supplied.
+The current stats_player release is Parquet, week-granular, and has no per-row
+publication timestamp. Missing values remain None. GSIS IDs are used when
+available; unresolved fallback identities are quarantined from player joins.
 """
 from __future__ import annotations
 
@@ -11,16 +10,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from hashlib import sha256
-import csv
-import io
+from io import BytesIO
 import math
-from urllib.request import Request, urlopen
 
 from .models import EvidenceRecord, EvidenceStatus
 
 PLAYER_STATS_URL = (
     "https://github.com/nflverse/nflverse-data/releases/download/"
-    "stats_player/stats_player_week_{season}.csv"
+    "stats_player/stats_player_week_{season}.parquet"
 )
 SOURCE_NAME = "nflverse-weekly-player-stats"
 REQUIRED_COLUMNS = {
@@ -28,21 +25,32 @@ REQUIRED_COLUMNS = {
     "receptions", "rushing_yards", "receiving_yards", "target_share",
     "air_yards_share", "wopr",
 }
+OPTIONAL_COLUMNS = {
+    "completions", "attempts", "passing_yards", "passing_tds",
+    "passing_interceptions", "interceptions", "sacks_suffered", "sacks",
+    "rushing_tds", "receiving_tds", "sack_fumbles_lost",
+    "rushing_fumbles_lost", "receiving_fumbles_lost",
+    "passing_2pt_conversions", "rushing_2pt_conversions",
+    "receiving_2pt_conversions", "special_teams_tds",
+    "fantasy_points", "fantasy_points_ppr",
+}
 
 
 class PlayerStatsFeedError(RuntimeError):
     """Raised when weekly player stats cannot be normalized safely."""
 
 
-def _https_get(url: str, timeout: float) -> str:
+def _https_get(url: str, timeout: float) -> bytes:
+    from urllib.request import Request, urlopen
+
     request = Request(url, headers={
-        "Accept": "text/csv",
+        "Accept": "application/octet-stream",
         "User-Agent": "DNA-Fantasy-Intelligence/0.1",
     })
     with urlopen(request, timeout=timeout) as response:
         if response.status != 200:
             raise PlayerStatsFeedError(f"nflverse returned HTTP {response.status}")
-        return response.read().decode("utf-8")
+        return response.read()
 
 
 @dataclass(frozen=True)
@@ -68,6 +76,21 @@ class PlayerUsageRecord:
     wopr: float | None
     retrieved_at: datetime
     evidence: EvidenceRecord
+    completions: float | None = None
+    attempts: float | None = None
+    passing_yards: float | None = None
+    passing_tds: float | None = None
+    interceptions: float | None = None
+    sacks: float | None = None
+    sack_fumbles_lost: float | None = None
+    rushing_fumbles_lost: float | None = None
+    receiving_fumbles_lost: float | None = None
+    passing_2pt_conversions: float | None = None
+    rushing_2pt_conversions: float | None = None
+    receiving_2pt_conversions: float | None = None
+    special_teams_tds: float | None = None
+    fantasy_points: float | None = None
+    fantasy_points_ppr: float | None = None
 
 
 @dataclass(frozen=True)
@@ -91,7 +114,7 @@ class NflversePlayerStatsAdapter:
         self,
         season: int,
         *,
-        transport: Callable[[str, float], str] = _https_get,
+        transport: Callable[[str, float], bytes] = _https_get,
         clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
         timeout_seconds: float = 45.0,
     ) -> None:
@@ -108,8 +131,10 @@ class NflversePlayerStatsAdapter:
         url = PLAYER_STATS_URL.format(season=self.season)
         try:
             payload = self.transport(url, self.timeout_seconds)
-            reader = csv.DictReader(io.StringIO(payload))
-            headers = set(reader.fieldnames or ())
+            import pyarrow.parquet as pq
+
+            schema = pq.read_schema(BytesIO(payload))
+            headers = set(schema.names)
             missing = REQUIRED_COLUMNS - headers
             if missing:
                 raise PlayerStatsFeedError(
@@ -121,11 +146,18 @@ class NflversePlayerStatsAdapter:
                 raise PlayerStatsFeedError("player stats schema missing player name")
             if not ({"team", "recent_team"} & headers):
                 raise PlayerStatsFeedError("player stats schema missing team")
-            rows = list(reader)
+            selected = list((REQUIRED_COLUMNS | OPTIONAL_COLUMNS | {
+                "player_id", "gsis_id", "player_name", "player_display_name",
+                "full_name", "team", "recent_team", "opponent_team", "opponent",
+            }) & headers)
+            table = pq.read_table(BytesIO(payload), columns=selected)
+            rows = table.to_pylist()
         except PlayerStatsFeedError:
             raise
         except Exception as exc:
-            raise PlayerStatsFeedError("nflverse player stats download or CSV parse failed") from exc
+            raise PlayerStatsFeedError(
+                "nflverse weekly player stats Parquet download or parse failed"
+            ) from exc
 
         retrieved_at = self.clock()
         if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
@@ -134,7 +166,7 @@ class NflversePlayerStatsAdapter:
         output: list[PlayerUsageRecord] = []
         rejected: list[str] = []
         seen: set[tuple[str, int, int, str, str]] = set()
-        for index, row in enumerate(rows, start=2):
+        for index, row in enumerate(rows, start=1):
             try:
                 season = self._integer(row.get("season"), "season", 1999, 2100)
                 if season != self.season:
@@ -148,7 +180,7 @@ class NflversePlayerStatsAdapter:
                 )
                 position = self._text(row.get("position"), "position").upper()
                 team = self._first_text(row, ("team", "recent_team"), "team").upper()
-                opponent = self._optional_text(row.get("opponent_team"))
+                opponent = self._first_text_optional(row, ("opponent_team", "opponent")) or None
                 raw_id = self._first_text_optional(row, ("player_id", "gsis_id"))
                 identity_verified = bool(raw_id)
                 player_id = raw_id or (
@@ -158,17 +190,41 @@ class NflversePlayerStatsAdapter:
                 )
                 identity = (player_id, season, week, season_type, team)
                 if identity in seen:
-                    raise ValueError("duplicate player/week record")
+                    raise ValueError("duplicate player/week/team record")
+
+                def stat(*names: str, minimum: float | None = 0, maximum: float | None = None):
+                    for name in names:
+                        if name in row:
+                            return self._optional_number(row.get(name), name, minimum, maximum)
+                    return None
+
                 values = {
-                    field: self._optional_number(row.get(field), field, minimum=0)
-                    for field in (
-                        "carries", "targets", "receptions", "rushing_yards",
-                        "receiving_yards", "rushing_tds", "receiving_tds",
-                    )
+                    "carries": stat("carries"),
+                    "targets": stat("targets"),
+                    "receptions": stat("receptions"),
+                    "rushing_yards": stat("rushing_yards"),
+                    "receiving_yards": stat("receiving_yards"),
+                    "rushing_tds": stat("rushing_tds"),
+                    "receiving_tds": stat("receiving_tds"),
+                    "target_share": stat("target_share", minimum=0, maximum=1),
+                    "air_yards_share": stat("air_yards_share", minimum=0, maximum=1),
+                    "wopr": stat("wopr", minimum=None),
+                    "completions": stat("completions"),
+                    "attempts": stat("attempts"),
+                    "passing_yards": stat("passing_yards"),
+                    "passing_tds": stat("passing_tds"),
+                    "interceptions": stat("interceptions", "passing_interceptions"),
+                    "sacks": stat("sacks", "sacks_suffered"),
+                    "sack_fumbles_lost": stat("sack_fumbles_lost"),
+                    "rushing_fumbles_lost": stat("rushing_fumbles_lost"),
+                    "receiving_fumbles_lost": stat("receiving_fumbles_lost"),
+                    "passing_2pt_conversions": stat("passing_2pt_conversions"),
+                    "rushing_2pt_conversions": stat("rushing_2pt_conversions"),
+                    "receiving_2pt_conversions": stat("receiving_2pt_conversions"),
+                    "special_teams_tds": stat("special_teams_tds"),
+                    "fantasy_points": stat("fantasy_points", minimum=None),
+                    "fantasy_points_ppr": stat("fantasy_points_ppr", minimum=None),
                 }
-                target_share = self._optional_number(row.get("target_share"), "target_share", 0, 1)
-                air_yards_share = self._optional_number(row.get("air_yards_share"), "air_yards_share", 0, 1)
-                wopr = self._optional_number(row.get("wopr"), "wopr")
                 evidence = EvidenceRecord(
                     evidence_id=f"nflverse-player-stats-{player_id}-{season}-{week}-{season_type}",
                     status=EvidenceStatus.INFERRED,
@@ -187,8 +243,7 @@ class NflversePlayerStatsAdapter:
                     player_name=player_name, position=position, team=team,
                     opponent=opponent, season=season, week=week,
                     season_type=season_type, **values,
-                    target_share=target_share, air_yards_share=air_yards_share,
-                    wopr=wopr, retrieved_at=retrieved_at, evidence=evidence,
+                    retrieved_at=retrieved_at, evidence=evidence,
                 ))
                 seen.add(identity)
             except (KeyError, TypeError, ValueError) as exc:
@@ -217,13 +272,11 @@ class NflversePlayerStatsAdapter:
     def _first_text_optional(row: dict, fields: tuple[str, ...]) -> str:
         for field in fields:
             value = row.get(field)
-            if isinstance(value, str) and value.strip() and value.strip().casefold() not in {"na", "n/a", "nan", "none", "null"}:
+            if isinstance(value, str) and value.strip() and value.strip().casefold() not in {
+                "na", "n/a", "nan", "none", "null"
+            }:
                 return value.strip()
         return ""
-
-    @staticmethod
-    def _optional_text(value: object) -> str | None:
-        return value.strip() if isinstance(value, str) and value.strip() else None
 
     @staticmethod
     def _integer(value: object, field: str, minimum: int, maximum: int) -> int:
@@ -240,7 +293,10 @@ class NflversePlayerStatsAdapter:
         value: object, field: str, minimum: float | None = None,
         maximum: float | None = None,
     ) -> float | None:
-        if value is None or (isinstance(value, str) and value.strip().casefold() in {"", "na", "n/a", "nan", "none", "null"}):
+        if value is None or (
+            isinstance(value, str)
+            and value.strip().casefold() in {"", "na", "n/a", "nan", "none", "null"}
+        ):
             return None
         if isinstance(value, bool):
             raise ValueError(f"{field} must be numeric")

@@ -58,6 +58,7 @@ class TransactionFeedResult:
     complete: bool
     duplicates_ignored: int
     rejected: tuple[str, ...]
+    retrieved_at: datetime
     pages_retrieved: int = 1
     page_count: int = 1
 
@@ -197,6 +198,7 @@ class ESPNTransactionAdapter:
             complete=complete,
             duplicates_ignored=duplicates,
             rejected=tuple(rejected),
+            retrieved_at=retrieved_at,
             pages_retrieved=pages_retrieved,
             page_count=expected_pages,
         )

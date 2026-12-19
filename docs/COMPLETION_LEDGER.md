@@ -48,6 +48,9 @@
 
 | Public stadium weather adapter | Implemented; CI/live-source verification pending | `dna/weather_feed.py` queries Open-Meteo hourly temperature, precipitation probability/amount, rain, snowfall, sustained wind, gusts, and weather code for caller-supplied stadium coordinates and exact kickoff. Forecast is explicitly INFERRED, timestamps are retained, roof state is caller-supplied (never guessed), and requests outside the 16-day forecast horizon or without a close hourly sample fail closed. `scripts/check_public_weather_feed.py` exercises a live read-only forecast in CI. Open-Meteo's free API has no API key requirement for non-commercial use; commercial-use terms and attribution must be reviewed before commercial deployment.
 
+
+| Public NFL transaction feed | Adapter implemented; live CI verification pending | `dna/transaction_feed.py` reads ESPN's public NFL transaction endpoint, preserves provider record ID, event timestamp, team, description, type, retrieval timestamp, and inferred provenance. It fails closed on malformed rows and explicitly marks the endpoint incomplete when its reported total exceeds the returned page; it does not pretend a partial page is a complete transaction history or infer player identity from description text. `scripts/check_public_transaction_feed.py` verifies the live endpoint in CI. ESPN's endpoint is public but undocumented and may change; do not treat it as official NFL transaction evidence.
+
 ## Verification notes
 
 - Event assessments are conservative evidence summaries, not player-status adjudications or fantasy recommendations.

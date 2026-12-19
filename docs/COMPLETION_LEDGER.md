@@ -75,6 +75,8 @@
 
 | NFL team motivation / shutdown watch | Implemented; CI verification pending | `dna/team_motivation.py` converts only explicit standings clinch/elimination markers into watch signals. A playoff clinch is not treated as a locked seed or rest decision; elimination is not treated as proof of reduced player effort. Conflicting markers are held. No player projection adjustment is made from standings alone. |
 
+| Yahoo custom scoring ID decoding | Implemented; CI verification pending | Read-only client now retrieves the official game `stat_categories` resource and maps each league `stat_id` modifier to a named category, display label, and position type. Missing or mismatched IDs block truth normalization. Yahoo roster parsing also retains NFL team abbreviation for exact player-stat joins. |
+
 ## Verification notes
 
 - Event assessments are conservative evidence summaries, not player-status adjudications or fantasy recommendations.

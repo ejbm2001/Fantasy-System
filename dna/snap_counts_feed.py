@@ -72,6 +72,10 @@ class SnapCountsResult:
     retrieved_at: datetime
     rejected_rows: tuple[str, ...]
 
+    @property
+    def complete(self) -> bool:
+        return bool(self.records) and not self.rejected_rows
+
 
 class NflverseSnapCountsAdapter:
     def __init__(

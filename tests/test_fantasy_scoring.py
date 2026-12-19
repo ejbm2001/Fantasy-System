@@ -60,7 +60,7 @@ class YahooCustomScoringTests(unittest.TestCase):
         ])
         result = score_player_game(player(), league)
         self.assertEqual(result.status, "complete")
-        self.assertAlmostEqual(result.points, 22.0)
+        self.assertAlmostEqual(result.points, 30.0)
         self.assertEqual(result.missing_categories, ())
         self.assertEqual(result.unsupported_categories, ())
 

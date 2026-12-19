@@ -49,9 +49,14 @@ def _norm(value: str) -> str:
 def _venue_matches(line: NFLMarketLine, stadium_name: str, city: str, state: str) -> bool:
     if not line.venue_city or not line.venue_state:
         return False
-    if _norm(line.venue_city) != _norm(city):
+    city_match = _norm(line.venue_city) == _norm(city)
+    name_match = bool(line.venue_name) and (
+        _norm(line.venue_name) in _norm(stadium_name)
+        or _norm(stadium_name) in _norm(line.venue_name)
+    )
+    if not city_match and not name_match:
         return False
-    # City match is required; a state mismatch is never ignored.
+    # A state mismatch is never ignored, even when the venue name matches.
     aliases = {
         "AL": "ALABAMA", "AK": "ALASKA", "AZ": "ARIZONA", "AR": "ARKANSAS",
         "CA": "CALIFORNIA", "CO": "COLORADO", "CT": "CONNECTICUT", "DE": "DELAWARE",

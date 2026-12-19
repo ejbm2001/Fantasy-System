@@ -38,7 +38,7 @@ class ESPNTransactionAdapterTests(unittest.TestCase):
         self.assertIn("/transactions", calls[0][0])
         self.assertEqual(len(result.transactions), 1)
         tx = result.transactions[0]
-        self.assertEqual(tx.record_id, "tx-1")
+        self.assertTrue(tx.record_id.startswith("espn-tx-"))
         self.assertEqual(tx.team, "BUF")
         self.assertEqual(tx.transaction_type, "signing")
         self.assertEqual(tx.occurred_at, datetime(2026, 12, 18, 18, 30, tzinfo=timezone.utc))

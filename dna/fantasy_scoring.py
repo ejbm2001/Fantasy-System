@@ -68,6 +68,12 @@ FIELD_ALIASES = {
     "quarterback sacks": "sacks",
     "special teams touchdowns": "special_teams_tds",
     "special teams td": "special_teams_tds",
+    "passing 2 point conversions": "passing_2pt_conversions",
+    "passing two point conversions": "passing_2pt_conversions",
+    "rushing 2 point conversions": "rushing_2pt_conversions",
+    "rushing two point conversions": "rushing_2pt_conversions",
+    "receiving 2 point conversions": "receiving_2pt_conversions",
+    "receiving two point conversions": "receiving_2pt_conversions",
 }
 BONUS_RULES = {
     "300 plus passing yards": ("passing_yards", 300),

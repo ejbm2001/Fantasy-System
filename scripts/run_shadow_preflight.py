@@ -32,6 +32,7 @@ from dna.stadium_registry import NflStadiumRegistryAdapter
 from dna.transaction_feed import ESPNTransactionAdapter, TransactionFeedResult
 from dna.transaction_resolution import resolve_transaction_for_league
 from dna.team_standings_feed import ESPNStandingsAdapter
+from dna.team_motivation import assess_team_motivation
 from dna.weather_feed import OpenMeteoStadiumWeatherAdapter
 from dna.weather_orchestrator import fetch_week_weather
 from dna.yahoo_api import YahooFantasyReadOnlyClient
@@ -108,11 +109,15 @@ def _public_nfl_sources(season: int, week: int, now: datetime) -> tuple[tuple[NF
     try:
         standings = ESPNStandingsAdapter(timeout_seconds=20).fetch_standings(season)
         snapshots["team_context"] = snapshot_from_team_standings(standings)
+        motivation = assess_team_motivation(standings.teams)
         print(
             "SHADOW_TEAM_CONTEXT "
             f"teams={len(standings.teams)} complete={str(standings.complete).lower()} "
-            f"clinch_markers={sum(item.clinched is True for item in standings.teams)} "
-            f"eliminated_markers={sum(item.eliminated is True for item in standings.teams)}"
+            f"clinch_markers={sum(item.status == 'playoffs_clinched' for item in motivation)} "
+            f"eliminated_markers={sum(item.status == 'eliminated' for item in motivation)} "
+            f"unconfirmed={sum(item.status == 'not_confirmed' for item in motivation)} "
+            f"conflicts={sum(item.status == 'conflicting_standings_markers' for item in motivation)} "
+            "rest_predictions=0"
         )
     except Exception as exc:
         print(f"SHADOW_SOURCE_ERROR source=team_context error_type={type(exc).__name__}")

@@ -139,19 +139,19 @@ class NflverseSnapCountsAdapter:
                 if game_type not in {"REG", "POST", "PRE"}:
                     raise ValueError("unsupported game_type")
                 game_id = self._text(row["game_id"], "game_id")
+                position = self._text(row["position"], "position")
                 raw_player_id = row["pfr_player_id"].strip()
                 player = self._text(row["player"], "player")
                 team = self._text(row["team"], "team").upper()
                 identity_verified = bool(raw_player_id)
                 player_id = raw_player_id or (
                     "unresolved:" + sha256(
-                        "\\x1f".join((game_id, player, team, row["position"])).encode("utf-8")
+                        "\\x1f".join((game_id, player, team, position)).encode("utf-8")
                     ).hexdigest()[:20]
                 )
                 identity = (game_id, player_id)
                 if identity in seen:
                     raise ValueError("duplicate game/player record")
-                position = self._text(row["position"], "position")
                 opponent = self._text(row["opponent"], "opponent").upper()
                 offense_snaps = self._number(row["offense_snaps"], "offense_snaps", 0)
                 defense_snaps = self._number(row["defense_snaps"], "defense_snaps", 0)

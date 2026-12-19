@@ -109,7 +109,7 @@ class NflverseContractsAdapter:
         if payload[:4] == b"PAR1":
             try:
                 import pyarrow.parquet as parquet
-                table = parquet.read_table(io.BytesIO(payload))
+                table = parquet.read_table(io.BytesIO(payload), columns=sorted(REQUIRED_COLUMNS))
                 parquet_rows = table.to_pylist()
             except ImportError as exc:
                 raise RuntimeError(

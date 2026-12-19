@@ -39,7 +39,38 @@ class NflverseContractsAdapterTests(unittest.TestCase):
         self.assertEqual(item.evidence.source, SOURCE_NAME)
         self.assertEqual(item.evidence.source_url, NFLVERSE_CONTRACTS_URL)
         self.assertEqual(calls[0][0], NFLVERSE_CONTRACTS_URL)
-        self.assertEqual(calls[0][1]["Accept"], "text/csv")
+        self.assertIn("parquet", calls[0][1]["Accept"])
+
+
+    def test_parses_current_parquet_contract_release(self):
+        import io
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        payload = io.BytesIO()
+        table = pa.Table.from_pylist([{
+            "player": "Example Player",
+            "position": "WR",
+            "team": "AAA",
+            "is_active": True,
+            "year_signed": 2024,
+            "years": 4,
+            "value": 80.0,
+            "apy": 20.0,
+            "guaranteed": 50.0,
+            "gsis_id": "00-0039999",
+            "otc_id": 12345,
+            "season_history": [],
+            "contract_history": [],
+        }])
+        pq.write_table(table, payload)
+        adapter, calls = self.adapter(payload.getvalue())
+        records = adapter.fetch_records()
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0].player_id, "00-0039999")
+        self.assertEqual(records[0].total_value_usd, 80_000_000)
+        self.assertTrue(records[0].is_active)
+        self.assertIn("parquet", calls[0][1]["Accept"])
 
     def test_otc_identity_fallback_when_gsis_missing(self):
         row = ROW.replace("00-0039999", "")

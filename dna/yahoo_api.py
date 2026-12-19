@@ -12,6 +12,7 @@ from xml.etree import ElementTree
 from urllib.request import Request, urlopen
 
 from .yahoo_schedule import YahooScheduleResult, parse_yahoo_team_matchups
+from .yahoo_truth import YahooLeagueTruth, parse_yahoo_league_truth
 
 
 class YahooApiError(RuntimeError):
@@ -189,3 +190,54 @@ class YahooFantasyReadOnlyClient(YahooFantasyScheduleClient):
                 league_key, f"team/{team_key}/roster;week={week}", team_key=team_key
             ))
         return tuple(snapshots)
+
+    def fetch_normalized_league_truth(
+        self, league_key: str, team_keys: Iterable[str], week: int
+    ) -> YahooLeagueTruth:
+        """Fetch and normalize settings, all teams, standings, and every roster.
+
+        Raw XML exists only in this method's transient memory. The returned
+        object contains normalized roster/standing facts and payload hashes,
+        never provider XML or OAuth credentials.
+        """
+        keys = tuple(dict.fromkeys(str(key) for key in team_keys))
+        if not league_key or not keys:
+            raise ValueError("league_key and team_keys are required")
+        if any(not key.startswith(f"{league_key}.t.") for key in keys):
+            raise ValueError("every team key must belong to the requested Yahoo league")
+        if not isinstance(week, int) or week < 1 or week > 30:
+            raise ValueError("week is outside supported range")
+
+        resources = [
+            f"league/{league_key}/settings",
+            f"league/{league_key}/teams",
+            f"league/{league_key}/standings",
+        ]
+        resources.extend(f"team/{team_key}/roster;week={week}" for team_key in keys)
+        payloads: dict[str, str] = {}
+        retrieved: dict[str, datetime] = {}
+        for resource in resources:
+            url = f"{self.base_url}/{resource}"
+            try:
+                payloads[resource] = self.transport(
+                    url, self._access_token, self.timeout_seconds
+                )
+            except Exception as exc:
+                raise YahooApiError(
+                    f"Yahoo normalized truth request failed: {resource}"
+                ) from exc
+            stamp = self.clock()
+            if stamp.tzinfo is None or stamp.utcoffset() is None:
+                raise ValueError("Yahoo resource clock must be timezone-aware")
+            retrieved[resource] = stamp.astimezone(timezone.utc)
+
+        try:
+            return parse_yahoo_league_truth(
+                league_key=league_key,
+                expected_team_keys=keys,
+                week=week,
+                payloads=payloads,
+                retrieved_at=retrieved,
+            )
+        except (ValueError, TypeError) as exc:
+            raise YahooApiError("Yahoo league truth failed normalization") from exc

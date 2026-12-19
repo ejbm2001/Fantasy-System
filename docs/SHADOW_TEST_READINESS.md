@@ -45,6 +45,8 @@ shadow run observes and records; it never executes a fantasy transaction.
 
 | Transaction identity linkage | Implemented; CI verification pending | Transaction descriptions link to a Yahoo roster player only on one exact unique full-name match within that league. Unmatched and ambiguous records remain held. This prevents team-level ESPN transaction text from becoming a player-specific fantasy recommendation without identity evidence. |
 
+| NFL team context / playoff motivation | Implemented; live CI verification pending | Current ESPN standings are required for all 32 NFL teams. Explicit playoff-clinch/elimination markers are retained only when provided; a seed alone does not prove a locked seed, bye, or starter-rest plan. Team motivation and shutdown signals remain unconfirmed unless supported by current standings plus official team/player status evidence. |
+
 ## League isolation contract
 
 These are two separate data domains and must be executed as separate runs:

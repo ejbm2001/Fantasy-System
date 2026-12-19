@@ -32,7 +32,21 @@ def main() -> int:
         f"evidence_status=inferred"
     )
     if batch.rejected_events:
-        print("WEATHER_JOIN_REJECTIONS " + repr(batch.rejected_events[:10]))
+        line_map = {item.event_id: item for item in market.lines}
+        details = []
+        for rejected in batch.rejected_events[:10]:
+            event_id = rejected.split(":", 1)[0]
+            line = line_map.get(event_id)
+            details.append({
+                "event_id": event_id,
+                "reason": rejected.split(":", 1)[1] if ":" in rejected else "unknown",
+                "home": line.home_team if line else None,
+                "away": line.away_team if line else None,
+                "venue": line.venue_name if line else None,
+                "city": line.venue_city if line else None,
+                "state": line.venue_state if line else None,
+            })
+        print("WEATHER_JOIN_REJECTIONS " + repr(details))
     return 0 if batch.complete else 1
 
 

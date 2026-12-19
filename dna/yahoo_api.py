@@ -97,6 +97,37 @@ class YahooFantasyScheduleClient:
         return result
 
 
+
+@dataclass(frozen=True)
+class YahooPlayerWeekPoint:
+    player_key: str
+    week: int
+    points: float | None
+    stats: tuple[tuple[str, str], ...]
+    retrieved_at: datetime
+    payload_sha256: str
+
+
+@dataclass(frozen=True)
+class YahooPlayerWeekPointsResult:
+    league_key: str
+    week: int
+    requested_player_keys: tuple[str, ...]
+    players: tuple[YahooPlayerWeekPoint, ...]
+    missing_player_keys: tuple[str, ...]
+    duplicate_player_keys: tuple[str, ...]
+    retrieved_at: datetime
+
+    @property
+    def complete(self) -> bool:
+        return (
+            not self.missing_player_keys
+            and not self.duplicate_player_keys
+            and len(self.players) == len(self.requested_player_keys)
+            and all(item.points is not None for item in self.players)
+        )
+
+
 @dataclass(frozen=True)
 class YahooResourceSnapshot:
     resource_name: str
@@ -197,6 +228,145 @@ class YahooFantasyReadOnlyClient(YahooFantasyScheduleClient):
                 league_key, f"team/{team_key}/roster;week={week}", team_key=team_key
             ))
         return tuple(snapshots)
+
+
+    def fetch_weekly_player_points(
+        self,
+        league_key: str,
+        player_keys: Iterable[str],
+        week: int,
+        *,
+        chunk_size: int = 100,
+    ) -> YahooPlayerWeekPointsResult:
+        """Fetch actual historical player points in one league's scoring context.
+
+        This endpoint is read-only. Missing player_points are retained as
+        unknown rather than converted to zero.
+        """
+        keys = tuple(dict.fromkeys(str(key) for key in player_keys))
+        if not league_key or not keys:
+            raise ValueError("league_key and player_keys are required")
+        if not isinstance(week, int) or week < 1 or week > 30:
+            raise ValueError("week is outside supported range")
+        if not 1 <= chunk_size <= 100:
+            raise ValueError("chunk_size must be between 1 and 100")
+        game_key = league_key.split(".", 1)[0]
+        if any(not key.startswith(f"{game_key}.p.") for key in keys):
+            raise ValueError("every player key must belong to the requested Yahoo game")
+
+        players: list[YahooPlayerWeekPoint] = []
+        duplicates: list[str] = []
+        for start in range(0, len(keys), chunk_size):
+            chunk = keys[start:start + chunk_size]
+            resource = (
+                f"league/{league_key}/players;player_keys={','.join(chunk)}"
+                f"/stats;type=week;week={week}"
+            )
+            url = f"{self.base_url}/{resource}"
+            try:
+                payload = self.transport(url, self._access_token, self.timeout_seconds)
+            except Exception as exc:
+                raise YahooApiError("Yahoo weekly player-points request failed") from exc
+            try:
+                root = ElementTree.fromstring(payload)
+            except (ElementTree.ParseError, TypeError) as exc:
+                raise YahooApiError("Yahoo returned malformed player-points XML") from exc
+            if self._local_name(root.tag) != "fantasy_content":
+                raise YahooApiError("Yahoo returned an unexpected player-points XML root")
+            response_league = next(
+                (node.text.strip() for node in root.iter()
+                 if self._local_name(node.tag) == "league_key" and node.text),
+                None,
+            )
+            if response_league and response_league != league_key:
+                raise YahooApiError("Yahoo player-points response belongs to another league")
+            returned: set[str] = set()
+            retrieved_at = self.clock()
+            if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
+                raise ValueError("Yahoo resource clock must be timezone-aware")
+            retrieved_at = retrieved_at.astimezone(timezone.utc)
+            digest = sha256(payload.encode("utf-8")).hexdigest()
+            for node in root.iter():
+                if self._local_name(node.tag) != "player":
+                    continue
+                player_key = next(
+                    (child.text.strip() for child in node.iter()
+                     if self._local_name(child.tag) == "player_key" and child.text),
+                    None,
+                )
+                if not player_key:
+                    continue
+                if player_key not in chunk:
+                    raise YahooApiError("Yahoo returned an unrequested player key")
+                if player_key in returned:
+                    duplicates.append(player_key)
+                    continue
+                returned.add(player_key)
+                points_node = next(
+                    (child for child in node.iter()
+                     if self._local_name(child.tag) == "player_points"),
+                    None,
+                )
+                total_text = None
+                if points_node is not None:
+                    total_text = next(
+                        (child.text.strip() for child in points_node.iter()
+                         if self._local_name(child.tag) == "total" and child.text),
+                        None,
+                    )
+                points = None
+                if total_text is not None:
+                    try:
+                        points = float(total_text)
+                    except ValueError as exc:
+                        raise YahooApiError("Yahoo returned a non-numeric player-points total") from exc
+                    if points != points or points in (float("inf"), float("-inf")):
+                        raise YahooApiError("Yahoo returned a non-finite player-points total")
+                stats: list[tuple[str, str]] = []
+                stats_node = next(
+                    (child for child in node.iter()
+                     if self._local_name(child.tag) == "player_stats"),
+                    None,
+                )
+                if stats_node is not None:
+                    for stat in stats_node.iter():
+                        if self._local_name(stat.tag) != "stat":
+                            continue
+                        stat_id = next(
+                            (child.text.strip() for child in stat.iter()
+                             if self._local_name(child.tag) == "stat_id" and child.text),
+                            None,
+                        )
+                        value = next(
+                            (child.text.strip() for child in stat.iter()
+                             if self._local_name(child.tag) == "value" and child.text),
+                            None,
+                        )
+                        if stat_id is not None and value is not None:
+                            stats.append((stat_id, value))
+                players.append(YahooPlayerWeekPoint(
+                    player_key=player_key, week=week, points=points,
+                    stats=tuple(stats), retrieved_at=retrieved_at,
+                    payload_sha256=digest,
+                ))
+            missing_chunk = set(chunk) - returned
+            # Missing players are aggregated after all chunks; do not infer zero.
+            if missing_chunk:
+                duplicates.extend([])
+        returned_keys = {item.player_key for item in players}
+        missing = tuple(sorted(set(keys) - returned_keys))
+        duplicate_keys = tuple(sorted(set(duplicates)))
+        final_time = self.clock()
+        if final_time.tzinfo is None or final_time.utcoffset() is None:
+            raise ValueError("Yahoo resource clock must be timezone-aware")
+        return YahooPlayerWeekPointsResult(
+            league_key=league_key, week=week,
+            requested_player_keys=keys,
+            players=tuple(sorted(players, key=lambda item: item.player_key)),
+            missing_player_keys=missing,
+            duplicate_player_keys=duplicate_keys,
+            retrieved_at=final_time.astimezone(timezone.utc),
+        )
 
     def fetch_normalized_league_truth(
         self, league_key: str, team_keys: Iterable[str], week: int

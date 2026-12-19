@@ -29,7 +29,8 @@ def event(event_id, *, with_odds=True):
     return {
         "id": event_id,
         "date": "2026-12-20T18:00:00Z",
-        "competitions": [competition],
+        "competitions": [{**competition, "venue": {"fullName": "Highmark Stadium", "address": {"city": "Orchard Park", "state": "NY"}}}],
+        "status": {"type": {"state": "pre"}},
     }
 
 
@@ -59,6 +60,10 @@ class ESPNMarketAdapterTests(unittest.TestCase):
         self.assertEqual(line.total, 47.5)
         self.assertEqual(line.home_moneyline, -175)
         self.assertEqual(line.away_moneyline, 150)
+        self.assertEqual(line.venue_name, "Highmark Stadium")
+        self.assertEqual(line.venue_city, "Orchard Park")
+        self.assertEqual(line.venue_state, "NY")
+        self.assertEqual(line.game_state, "pre")
         self.assertEqual(line.handle_pct, None)
         self.assertEqual(line.ticket_pct, None)
         self.assertEqual(line.evidence.status, EvidenceStatus.INFERRED)

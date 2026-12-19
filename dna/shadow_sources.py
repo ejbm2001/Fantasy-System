@@ -90,14 +90,14 @@ def snapshot_from_markets(result: MarketFeedResult) -> NFLSourceSnapshot:
 
 
 def snapshot_from_weather(
-    forecasts: Iterable[KickoffWeather], *, expected_games: int
+    forecasts: Iterable[KickoffWeather], *, expected_games: int, retrieved_at: datetime
 ) -> NFLSourceSnapshot:
     rows = tuple(forecasts)
     if expected_games < 1:
         raise ValueError("expected_games must be positive")
     if not rows:
         return _snapshot(
-            "weather", "open-meteo-stadium-forecast", datetime.now(timezone.utc),
+            "weather", "open-meteo-stadium-forecast", retrieved_at,
             0, False, EvidenceStatus.UNKNOWN,
         )
     oldest = min(item.retrieved_at for item in rows)

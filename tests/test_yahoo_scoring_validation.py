@@ -25,7 +25,7 @@ def league():
 
 def player(points, stats):
     return YahooPlayerWeekPoint(
-        player_key="470.p.101", week=15, points=points,
+        league_key="470.l.131831", player_key="470.p.101", week=15, points=points,
         stats=tuple(stats), retrieved_at=NOW, payload_sha256="a" * 64,
     )
 

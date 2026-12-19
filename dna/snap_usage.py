@@ -48,7 +48,7 @@ def build_snap_usage_trends(
         raise ValueError("rising_threshold must be in (0, 1]")
     grouped: dict[tuple[int, str, str, str], list[SnapCountRecord]] = defaultdict(list)
     for record in records:
-        if not record.identity_verified:
+        if not record.identity_verified or record.position.upper() in {"", "UNKNOWN", "UNK", "NA"}:
             continue
         grouped[(
             record.season, record.game_type, record.pfr_player_id, record.team

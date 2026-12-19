@@ -108,6 +108,8 @@ def _parse_root(payload: str, resource: str, league_key: str) -> ElementTree.Ele
     if _local(root.tag) != "fantasy_content":
         raise YahooTruthParseError(f"{resource} returned unexpected XML root")
     returned_league = _text(root, "league_key")
+    if resource.startswith("league/") and returned_league is None:
+        raise YahooTruthParseError(f"{resource} is missing league_key")
     if returned_league is not None and returned_league != league_key:
         raise YahooTruthParseError(f"{resource} belongs to another league")
     return root
@@ -160,12 +162,13 @@ def parse_yahoo_league_truth(
     retrieved_at: Mapping[str, datetime],
 ) -> YahooLeagueTruth:
     """Parse settings, teams, standings, and all rosters for one league only."""
-    expected = tuple(dict.fromkeys(str(key) for key in expected_team_keys))
+    raw_expected = tuple(str(key) for key in expected_team_keys)
+    expected = tuple(dict.fromkeys(raw_expected))
     if not league_key or not expected:
         raise ValueError("league_key and expected_team_keys are required")
     if week < 1 or week > 30:
         raise ValueError("week is outside supported range")
-    if len(expected) != len(tuple(expected_team_keys)):
+    if len(expected) != len(raw_expected):
         raise ValueError("expected team keys must be unique")
     if any(not key.startswith(league_key + ".t.") for key in expected):
         raise ValueError("every expected team key must belong to requested league")

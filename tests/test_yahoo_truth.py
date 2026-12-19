@@ -96,6 +96,7 @@ class YahooTruthParserTests(unittest.TestCase):
         self.assertEqual(result.standings_team_keys, TEAMS)
         self.assertEqual(result.rosters[0].players[0].full_name, "Player One")
         self.assertEqual(result.rosters[0].players[0].eligible_positions, ("QB", "W/R/T"))
+        self.assertEqual(result.rosters[0].players[0].nfl_team, "BUF")
         self.assertEqual(result.standings[0].rank, "1")
         self.assertEqual(len(result.payload_hashes), 6)
 

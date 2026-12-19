@@ -140,7 +140,8 @@ class NflverseSnapCountsAdapter:
                     raise ValueError("unsupported game_type")
                 game_id = self._text(row["game_id"], "game_id")
                 position = self._text(row["position"], "position")
-                raw_player_id = row["pfr_player_id"].strip()
+                raw_player_id_value = row.get("pfr_player_id")
+                raw_player_id = raw_player_id_value.strip() if isinstance(raw_player_id_value, str) else ""
                 player = self._text(row["player"], "player")
                 team = self._text(row["team"], "team").upper()
                 identity_verified = bool(raw_player_id)

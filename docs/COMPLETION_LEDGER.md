@@ -63,6 +63,8 @@
 
 | Current NFL stadium registry and weather join | Implemented; live CI verification pending | `dna/stadium_registry.py` maps current NFL teams to stadium coordinates and classifies fixed/open/retractable roof structure. Retractable roof state is never guessed. `dna/weather_orchestrator.py` joins ESPN venue/city/state to the current home stadium, forecasts only pregame games, skips in-progress/completed games, and fails closed on neutral/alternate venue mismatch or incomplete market/registry coverage. |
 
+| Observed sportsbook line history | Implemented; CI verification pending | `dna/market_history.py` stores timestamped provider-specific spread, total, handle, and ticket snapshots idempotently in SQLite. It reports movement only after at least two observations and labels the baseline `first_observed`, never the bookmaker's true opening line. Handle and ticket percentages remain separate nullable values. |
+
 ## Verification notes
 
 - Event assessments are conservative evidence summaries, not player-status adjudications or fantasy recommendations.

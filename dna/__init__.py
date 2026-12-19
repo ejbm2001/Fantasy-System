@@ -2,6 +2,7 @@
 
 from .contracts import ContractAssessment, ContractEvent, ContractEventKind, assess_contract_event
 from .nflverse_public import NflverseInjuryFeedConfig, NflverseInjuryReportAdapter
+from .yahoo_schedule import YahooMatchup, YahooScheduleParseError, YahooScheduleResult, parse_yahoo_team_matchups
 from .nflverse_contracts import (
     ContractHistoryRefresh, HistoricalContractRecord, NflverseContractsAdapter,
     SQLiteContractHistoryStore, refresh_contract_history,
@@ -43,6 +44,7 @@ __version__ = "0.1.0"
 __all__ = [
     "ContractAssessment", "ContractEvent", "ContractEventKind", "assess_contract_event",
     "NflverseInjuryFeedConfig", "NflverseInjuryReportAdapter",
+    "YahooMatchup", "YahooScheduleParseError", "YahooScheduleResult", "parse_yahoo_team_matchups",
     "HistoricalContractRecord", "NflverseContractsAdapter",
     "ContractChange", "ContractChangeClass", "ContractProductionReview", "ContractSnapshot",
     "UsageWindow", "compare_contract_usage", "detect_contract_change",

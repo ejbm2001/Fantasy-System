@@ -25,6 +25,7 @@ class YahooRosterPlayer:
     eligible_positions: tuple[str, ...]
     selected_position: str | None
     status: str | None
+    nfl_team: str | None = None
 
 
 @dataclass(frozen=True)
@@ -203,6 +204,7 @@ def _parse_roster_player(node: ElementTree.Element, context: str) -> YahooRoster
     return YahooRosterPlayer(
         player_key=player_key, full_name=full_name, primary_position=primary,
         eligible_positions=eligible, selected_position=selected, status=status,
+        nfl_team=_text(node, "editorial_team_abbr") or _text(node, "team_abbr"),
     )
 
 

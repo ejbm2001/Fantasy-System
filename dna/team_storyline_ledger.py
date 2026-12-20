@@ -56,7 +56,7 @@ def persist_team_storyline_snapshot(
         f"{assessment.preseason_cutoff}:revision:{revision}"
     )
     snapshot_id = hashlib.sha256(
-        f"{PROVIDER_ID}|{source_event_id}".encode("utf-8")
+        f"{PROVIDER_ID}|{source_event_id}".encode()
     ).hexdigest()
     payload = {
         "schema_version": SNAPSHOT_SCHEMA_VERSION,

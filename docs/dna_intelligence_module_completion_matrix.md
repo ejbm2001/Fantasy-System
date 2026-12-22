@@ -121,3 +121,5 @@ D.N.A. is not intelligence-complete when the API merely starts or tests pass for
 These statuses are intentionally conservative. No isolated module is treated as integrated or production-ready merely because its unit tests pass.
 
 | Transaction opportunity scoring | `app/services/transaction_opportunity.py`, focused tests | Implemented (isolated); CI verification pending | Provider/league roster integration, position-specific rankings, add/drop counterfactuals, calibration, orchestrator integration |
+
+| OAuth state capability | `app/db/models.py`, `app/services/oauth_state.py`, focused tests | Implemented (isolated); CI verification pending | Full OAuth callback/PKCE/token-vault integration and end-to-end provider verification |

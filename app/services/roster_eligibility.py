@@ -1,6 +1,6 @@
 """Tenant- and league-scoped Yahoo roster persistence and lineup eligibility."""
 from datetime import UTC,datetime,timedelta
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 from app.db.models import LeagueProfileRow,YahooRosterPlayerRow
 
@@ -24,6 +24,14 @@ def persist_authenticated_yahoo_roster(session:Session,*,owner_id:str,profile:Le
     if not profile.provider_team_id:raise ValueError("Yahoo team identity is missing")
     if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:raise ValueError("retrieved_at must be timezone-aware")
     if not players:raise ValueError("empty Yahoo roster cannot replace a prior snapshot")
+    # A complete provider response replaces the current roster snapshot; players absent
+    # from the new snapshot must not remain eligible from an older response.
+    session.execute(delete(YahooRosterPlayerRow).where(
+        YahooRosterPlayerRow.owner_id==owner_id,
+        YahooRosterPlayerRow.league_id==profile.provider_league_id,
+        YahooRosterPlayerRow.team_id==profile.provider_team_id,
+        YahooRosterPlayerRow.season==profile.season,
+    ))
     persisted=[]
     for player in players:
         if not player.canonical_player_id or not player.eligible_positions:raise ValueError("roster player identity or eligible positions are incomplete")
@@ -52,7 +60,8 @@ def evaluate_lineup_eligibility(session:Session,*,owner_id:str,provider:str,leag
     profile=session.scalar(select(LeagueProfileRow).where(
         LeagueProfileRow.owner_id==owner_id,LeagueProfileRow.provider==provider,
         LeagueProfileRow.provider_league_id==league_id,LeagueProfileRow.season==season))
-    if profile is None or not profile.provider_team_id:raise LookupError("authenticated league team profile is missing")
+    if profile is None or not profile.provider_team_id:
+        return {player_id:{"status":"block","reasons":["authenticated league team profile is missing"],"verified_position":None,"eligible_positions":[]} for player_id in player_ids}
     rows=session.scalars(select(YahooRosterPlayerRow).where(
         YahooRosterPlayerRow.owner_id==owner_id,YahooRosterPlayerRow.league_id==league_id,
         YahooRosterPlayerRow.team_id==profile.provider_team_id,YahooRosterPlayerRow.season==season,

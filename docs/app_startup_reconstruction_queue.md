@@ -4,6 +4,8 @@
 
 ## Already reconstructed
 
+- Tenant-scoped prediction and outcome table definitions in `app.db.predictions` (isolated persistence layer; not yet end-to-end integrated).
+
 - `app.core.config`
 - `app.db.base`
 - `app.db.session`
@@ -24,11 +26,9 @@ These are not all integrated into the API. In particular, the partial `decision_
 ## Remaining missing imports
 
 ### Database and repositories
-- `app.db.predictions`
-- `app.db.models.OAuthTokenRow`
-- `app.db.models.PredictionRow`
-- `app.db.models.PredictionOutcomeRow`
-- `app.db.models.WaiverDecisionRow`
+- `app.db.predictions` now defines `PredictionRow` and `PredictionOutcomeRow`; tenant-scoped uniqueness and one-to-one outcome constraints have focused tests, but persistence service integration is not yet verified.
+- `app.db.models.OAuthTokenRow` remains missing.
+- `app.db.predictions.WaiverDecisionRow` remains missing.
 
 ### Request/response schemas
 - `app.schemas.health`

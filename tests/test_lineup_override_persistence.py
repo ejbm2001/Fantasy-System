@@ -19,9 +19,9 @@ def test_lineup_override_is_tenant_scoped_and_append_only():
         s.add(decision);s.flush()
         with pytest.raises(LookupError):
             record_lineup_override(s,owner_id="tenant-b",decision_id=decision.id,
-                override_player_id="p3",reason="user choice",created_at=NOW)
+                override_player_id="p3",reason="user choice",created_at=NOW,eligibility_verified=True)
         row=record_lineup_override(s,owner_id="tenant-a",decision_id=decision.id,
-            override_player_id="p3",reason="manual matchup preference",created_at=NOW)
+            override_player_id="p3",reason="manual matchup preference",created_at=NOW,eligibility_verified=True)
         assert row.original_player_id=="p1" and row.override_player_id=="p3"
         with pytest.raises(ValueError,match="append-only"):
             s.delete(row);s.flush()

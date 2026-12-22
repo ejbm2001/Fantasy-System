@@ -119,3 +119,5 @@ D.N.A. is not intelligence-complete when the API merely starts or tests pass for
 | Game-script forecast and script breaker | `app/services/game_script_intelligence.py`, focused tests | Implemented (isolated); CI verification pending | Verified historical outcome pipeline, calibration, orchestration integration |
 
 These statuses are intentionally conservative. No isolated module is treated as integrated or production-ready merely because its unit tests pass.
+
+| Transaction opportunity scoring | `app/services/transaction_opportunity.py`, focused tests | Implemented (isolated); CI verification pending | Provider/league roster integration, position-specific rankings, add/drop counterfactuals, calibration, orchestrator integration |

@@ -47,3 +47,15 @@ class StartSitDecisionCreated(BaseModel):
     decision_digest: str
     status: str
     explanation_report: dict[str, Any]
+
+class StartSitOutcomeCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    recommended_actual_points: float
+    alternative_actual_points: float
+    actual_source: str = Field(min_length=1, max_length=120)
+    source_record_id: str = Field(min_length=1, max_length=200)
+    retrieved_at: datetime
+class StartSitOutcomeCreated(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    outcome_id: str
+    status: str

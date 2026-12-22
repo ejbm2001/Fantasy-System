@@ -51,6 +51,7 @@ def consume_oauth_state(session: Session, *, state: str, provider: str,
             OAuthStateRow.expires_at > now,
         )
         .values(consumed_at=now)
+        .execution_options(synchronize_session=False)
     )
     if result.rowcount != 1:
         raise InvalidOAuthState("OAuth state is invalid, expired, or already consumed")

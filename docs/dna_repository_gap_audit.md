@@ -7,16 +7,26 @@
 
 ## Executive finding
 
-The repository is an early backend foundation, not yet the complete D.N.A. decision product. The visible tree contains a small number of Python files. The application entry point imports multiple packages and modules that are not present in the inspected tree; this is a blocking structural gap that must be reconciled before claiming the service starts or its full suite runs.
+The repository is an early backend foundation, not yet the complete D.N.A. decision product. Both `main` and the development branch contain the same incomplete application tree. `app/main.py` imports numerous core, database, schema, authentication, Yahoo, and decision-engine modules that are not tracked in either branch. The initial commit tree contained only `README.md`, and the checked Git history did not reveal earlier versions of the missing modules to restore. This is a blocking structural gap, not a missing dependency that can be repaired by installing packages.
 
-## Present in the inspected tree
+## Present in the inspected development tree
 
 - FastAPI application entry point with health, Yahoo OAuth, and SportsDataIO operations routes.
 - SportsDataIO NFL evidence ingestion adapter with explicit provider-player crosswalk requirements and source-registry gates.
 - SportsDataIO ingestion tests.
-- Supporting Cast Impact & Dependency Engine isolated utility, tests, and design documentation on this development branch.
+- Supporting Cast Impact & Dependency Engine isolated utility, tests, and design documentation.
+- A GitHub Actions workflow for the isolated Supporting Cast unit-test file.
 
-Presence in a file does not prove runtime integration, provider entitlement, or production operation.
+Presence in a file does not prove runtime integration, provider entitlement, or production operation. The Actions workflow has been committed, but no workflow run or status result has yet been observed.
+
+## Structural blockers confirmed
+
+1. The tracked tree has no `app/core`, `app/db`, or `app/schemas` packages despite imports from those packages in `app/main.py`.
+2. The tree has no majority of the service modules imported by `app/main.py`; only `sportsdataio_ingestion.py` and the isolated supporting-cast module are present under `app/services`.
+3. The ingestion test refers to `tests/fixtures/sportsdataio/2026REG-week14`, but that fixture directory and its JSON files are absent from the inspected tree.
+4. No Python dependency manifest, lockfile, or documented supported runtime is present.
+5. No historical copy of the missing application modules was found in the initial commit or path-specific commit history checks.
+6. The new CI workflow is intentionally scoped to the isolated supporting-cast test. It does not claim the application or ingestion suite is runnable.
 
 ## Designed but not yet evidenced as implemented in this repository
 
@@ -69,30 +79,37 @@ Presence in a file does not prove runtime integration, provider entitlement, or 
 - Full D.N.A. UI/navigation and premium mobile experience.
 - Tenant/account isolation acceptance tests and comprehensive authorization tests.
 - End-to-end security, privacy, data-integrity and failure-recovery suite.
-- CI workflow, dependency manifests, reproducible local test instructions and test artifacts.
+- Full application CI, dependency manifests, reproducible local test instructions and test artifacts.
 - Integration resilience, provider rate-limit/retry/partial-failure controls and operational monitoring.
 - Controlled release gates, deployment/rollback evidence and production health monitoring.
 - Internationalization/review translation and product compliance firewall.
 
-## Immediate repository blockers
+## Current work status
 
-1. Reconcile the imports in `app/main.py` with the actual tracked source tree. The inspected tree does not include many imported modules/packages.
-2. Locate or restore dependency manifests and documented Python/runtime versions.
-3. Establish a reproducible test command and CI workflow; do not report tests as passed until an actual run result is captured.
-4. Run the entire existing test suite, not just the newly added module tests.
-5. Confirm the development branch contains all expected files and that no work was written to `main`.
+| Work item | Status |
+|---|---|
+| Supporting Cast calculator | Implemented, isolated |
+| Supporting Cast tests | Committed; execution not yet observed |
+| Supporting Cast CI workflow | Committed; workflow run not yet observed |
+| SportsDataIO ingestion | Source and tests present; required fixtures and imported dependencies absent |
+| FastAPI application startup | Blocked by missing tracked modules |
+| Yahoo OAuth/live provider integration | Not verified; external Yahoo approval remains a blocker |
+| Multi-league League Truth Lock | Designed; not evidenced as implemented |
+| Merge/deployment | Not performed |
 
 ## Recommended build order
 
-1. **Repository integrity and reproducible test baseline:** restore missing modules/manifests or correct imports; run baseline tests and CI.
-2. **League Truth Lock:** enforce verified league/team/scoring/roster/opponent context and fail closed on missing or stale evidence.
-3. **Evidence and identity graph:** canonical player/team identities, crosswalk coverage, source provenance, freshness, conflicts and account isolation.
-4. **Supporting-cast and injury domino graph:** add real usage-derived edges and role-specific impact; keep point adjustments disabled until calibrated.
-5. **Decision engine integration:** scenario distributions, counterfactuals, matchup win probability and Decision Value.
-6. **Transactions and waiver intelligence:** opportunity, urgency, replacement, opponent blocking and roster constraints.
-7. **Prediction Ledger and calibration:** lock forecasts, record outcomes, test calibration, detect regressions.
-8. **Advanced intelligence:** market, game-script, coaching, incentives, eliminated-team rookies, weather, division and schedule modules.
-9. **Security/acceptance/release:** full tenant isolation, resilience, monitoring, controlled release and production verification.
+1. **Recover or reconstruct the missing application foundation:** restore core/database/schema/service modules from an authoritative source or rebuild them with tests; do not create placeholder imports.
+2. **Restore dependency and fixture reproducibility:** pin supported Python/dependencies and restore sanitized fixture data with provenance.
+3. **Establish a full CI baseline:** run all unit/integration tests and application import/startup checks; preserve actual results.
+4. **League Truth Lock:** enforce verified league/team/scoring/roster/opponent context and fail closed on missing or stale evidence.
+5. **Evidence and identity graph:** canonical player/team identities, crosswalk coverage, source provenance, freshness, conflicts and account isolation.
+6. **Supporting-cast and injury domino graph:** add real usage-derived edges and role-specific impact; keep point adjustments disabled until calibrated.
+7. **Decision engine integration:** scenario distributions, counterfactuals, matchup win probability and Decision Value.
+8. **Transactions and waiver intelligence:** opportunity, urgency, replacement, opponent blocking and roster constraints.
+9. **Prediction Ledger and calibration:** lock forecasts, record outcomes, test calibration, detect regressions.
+10. **Advanced intelligence:** market, game-script, coaching, incentives, eliminated-team rookies, weather, division and schedule modules.
+11. **Security/acceptance/release:** full tenant isolation, resilience, monitoring, controlled release and production verification.
 
 ## Status vocabulary
 

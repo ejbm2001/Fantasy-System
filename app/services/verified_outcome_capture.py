@@ -1,6 +1,6 @@
 """Create ledger outcomes only from previously ingested verified actual-stat evidence."""
 import json
-from datetime import datetime
+from datetime import UTC,datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.db.models import EvidenceRow
@@ -8,6 +8,9 @@ from app.db.predictions import PredictionRow,StartSitDecisionRow
 from app.services.integrity_firewall import EvidenceCategory
 from app.services.prediction_outcomes import record_prediction_outcome
 from app.services.start_sit_accuracy import record_start_sit_outcome
+
+def _utc(value):
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 def _actual(session,*,player_id,source_record_id,season,week,season_type,scoring_format):
     row=session.scalar(select(EvidenceRow).where(EvidenceRow.entity_id==player_id,
@@ -29,7 +32,7 @@ def capture_prediction_outcome_from_evidence(session:Session,*,owner_id:str,pred
         scoring_format=prediction.scoring_format)
     return record_prediction_outcome(session,owner_id=owner_id,prediction_id=prediction_id,
         actual_value=payload["actual_points"],actual_source=row.provider,source_record_id=row.source_record_id,
-        retrieved_at=row.retrieved_at,scored_at=scored_at)
+        retrieved_at=_utc(row.retrieved_at),scored_at=scored_at)
 
 def capture_start_sit_outcome_from_evidence(session:Session,*,owner_id:str,decision_id:str,
         recommended_source_record_id:str,alternative_source_record_id:str,scored_at:datetime):
@@ -40,8 +43,9 @@ def capture_start_sit_outcome_from_evidence(session:Session,*,owner_id:str,decis
         season=decision.season,week=decision.week,season_type=decision.season_type,scoring_format=snap["scoring_format"])
     b,bp=_actual(session,player_id=decision.alternative_player_id,source_record_id=alternative_source_record_id,
         season=decision.season,week=decision.week,season_type=decision.season_type,scoring_format=snap["scoring_format"])
-    if a.retrieved_at!=b.retrieved_at:raise ValueError("paired player outcomes must come from the same retrieval timestamp")
+    a_retrieved=_utc(a.retrieved_at);b_retrieved=_utc(b.retrieved_at)
+    if a_retrieved!=b_retrieved:raise ValueError("paired player outcomes must come from the same retrieval timestamp")
     return record_start_sit_outcome(session,owner_id=owner_id,decision_id=decision_id,
         recommended_actual_points=ap["actual_points"],alternative_actual_points=bp["actual_points"],
         actual_source=a.provider,source_record_id=f"{a.source_record_id}|{b.source_record_id}",
-        retrieved_at=a.retrieved_at,scored_at=scored_at)
+        retrieved_at=a_retrieved,scored_at=scored_at)

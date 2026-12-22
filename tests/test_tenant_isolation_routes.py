@@ -55,8 +55,7 @@ def test_outcome_ingestion_requires_separate_operator_authorization(monkeypatch)
     monkeypatch.setattr(main_module.settings,"dna_operations_key",None)
     try:
         response=TestClient(app).post("/v1/predictions/p1/outcomes",json={
-            "actual_value":12,"actual_source":"boxscore","source_record_id":"r1",
-            "retrieved_at":"2026-12-22T12:00:00Z"
+            "source_record_id":"r1"
         })
         assert response.status_code==503
     finally:

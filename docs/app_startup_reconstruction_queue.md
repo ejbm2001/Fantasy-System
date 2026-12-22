@@ -1,0 +1,81 @@
+# Application Startup Reconstruction Queue
+
+**Purpose:** Track the remaining blockers preventing `uvicorn app.main:app` from importing. This list is based on the imports in the current `app/main.py` and the tracked tree on the development branch.
+
+## Already reconstructed
+
+- `app.core.config`
+- `app.db.base`
+- `app.db.session`
+- Partial `app.db.models` for source registry, canonical NFL players, crosswalks, evidence, and conflicts
+- Partial `app.db.repositories` for source registration
+- `app.services.integrity_firewall`
+- `app.services.nfl_ingestion`
+- `app.services.sportsdataio_api`
+- `app.services.sportsdataio_ingestion`
+- `app.services.decision_engine.ScoringFormat` only
+- `app.services.projection_evidence.load_verified_player_projection`
+- `app.services.league_truth_lock`
+- `app.services.supporting_cast_impact`
+- Sanitized SportsDataIO replay fixtures and a Python 3.12 dependency manifest
+
+These are not all integrated into the API. In particular, the partial `decision_engine` module does not yet implement the start/sit functions imported by `app/main.py`.
+
+## Remaining missing imports
+
+### Database and repositories
+- `app.db.predictions`
+- `app.db.models.OAuthTokenRow`
+- `app.db.models.PredictionRow`
+- `app.db.models.PredictionOutcomeRow`
+- `app.db.models.WaiverDecisionRow`
+- `app.db.repositories.get_league_profile`
+
+### Request/response schemas
+- `app.schemas.health`
+- `app.schemas.identity`
+- `app.schemas.prediction`
+- `app.schemas.league`
+- `app.schemas.start_sit`
+- `app.schemas.waiver`
+
+### Services
+- `app.services.accuracy_reports`
+- `app.services.auth`
+- `app.services.data_integrity`
+- Remaining `app.services.decision_engine` functions and `StartSitComparisonInput`
+- `app.services.decision_gate`
+- `app.services.oauth_state`
+- `app.services.oauth_token_vault`
+- Remaining `app.services.projection_evidence` integrations
+- `app.services.prediction_ledger`
+- `app.services.recommendation_explanation`
+- `app.services.roster_eligibility`
+- `app.services.scenario_engine`
+- `app.services.scenario_evidence`
+- `app.services.sportsdataio_registry`
+- `app.services.start_sit_accuracy`
+- `app.services.waiver_accuracy`
+- `app.services.yahoo_api`
+- `app.services.yahoo_import`
+- `app.services.yahoo_league_import`
+- `app.services.yahoo_oauth`
+- `app.services.yahoo_roster`
+
+## Rebuild order and safety constraints
+
+1. Complete the shared data model and repository contracts before implementing services that persist to them.
+2. Build Pydantic request/response schemas with strict bounds and reject caller-supplied ownership claims.
+3. Restore authentication and tenant authorization before exposing league, roster, prediction, or decision routes.
+4. Reconstruct encrypted OAuth state/token storage and Yahoo lifecycle handling with tests for replay, expiry, tenant isolation, and revocation.
+5. Restore evidence gates, scenario construction, recommendation explanations, and accuracy/ledger services.
+6. Restore start/sit and waiver workflows only after league truth, roster eligibility, player evidence, and decision gates are integrated.
+7. Add a full `app.main` import/startup test and route-level isolation tests. Do not claim API readiness until they pass.
+
+## Explicit non-goals
+
+- Do not create empty placeholder modules just to make imports succeed.
+- Do not return fabricated league data or sample recommendations from production routes.
+- Do not accept user-supplied owner IDs as authorization.
+- Do not bypass the League Truth Lock or evidence freshness gates.
+- Do not claim Yahoo live integration until the app is approved and a real OAuth/API round-trip is tested.

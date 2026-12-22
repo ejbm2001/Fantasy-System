@@ -1,85 +1,57 @@
 # Application Startup Reconstruction Queue
 
-**Purpose:** Track the remaining blockers preventing `uvicorn app.main:app` from importing. This list is based on the imports in the current `app/main.py` and the tracked tree on the development branch.
+**Branch:** `dna/supporting-cast-impact-engine`  
+**Last repository verification:** GitHub Actions run 51075300074 — **94 passed, 1 warning**.  
+**Scope:** Reconstruct application startup and then close all remaining evidence, provider, security, and intelligence integration gaps.
 
-## Already reconstructed
+## Startup reconstruction
 
-- Tenant-scoped prediction and outcome table definitions in `app.db.predictions`.
-- Append-only prediction capture in `app.services.prediction_ledger`.
-- Tenant-checked prediction outcome capture in `app.services.prediction_outcomes` (new isolated service; CI verification pending).
+- [x] Core FastAPI application imports successfully (`tests/test_application_startup.py`).
+- [x] Health, identity, league, prediction, start/sit, waiver, and accuracy routes are registered.
+- [x] Request/response schemas exist for health, identity, league, prediction, start/sit, and waiver.
+- [x] Authenticated tenant identity is derived from a verified HS256 bearer token; request bodies cannot select owner IDs.
+- [x] Tenant-scoped OAuth token/state persistence, encrypted token vault, replay protection, and revocation primitives.
+- [x] Tenant-scoped league profile and Yahoo roster membership persistence.
+- [x] Start/sit comparison and scenario-analysis primitives; the API calls through the orchestrator boundary.
+- [x] Prediction, start/sit, and waiver decision/outcome persistence services and accuracy reports.
+- [x] Yahoo OAuth, API, league, team, and roster adapters exist; nested response parsers are covered by fixture tests.
+- [x] Focused unit, startup, auth-boundary, roster, and intelligence tests run in CI.
 
-- `app.core.config`
-- `app.db.base`
-- `app.db.session`
-- Partial `app.db.models` for source registry, canonical NFL players, crosswalks, evidence, and conflicts
-- Partial `app.db.repositories` for source registration
-- `app.services.integrity_firewall`
-- `app.services.nfl_ingestion`
-- `app.services.sportsdataio_api`
-- `app.services.sportsdataio_ingestion`
-- `app.services.decision_engine.ScoringFormat` only
-- `app.services.projection_evidence.load_verified_player_projection`
-- `app.services.league_truth_lock`
-- `app.services.supporting_cast_impact`
-- Sanitized SportsDataIO replay fixtures and a Python 3.12 dependency manifest
+## Remaining integration and safety blockers
 
-These are not all integrated into the API. In particular, the partial `decision_engine` module does not yet implement the start/sit functions imported by `app/main.py`.
+### Authentication and operations
+- Trusted account registration / token issuance, issuer management, signing-key rotation, and production identity-provider integration are not implemented.
+- OAuth PKCE support and full Yahoo callback/token-refresh tests against Yahoo are not established.
+- Outcome capture endpoints are operator-key protected; outcomes still require authoritative provider ingestion and source-record verification before they can be treated as validated training/calibration data.
+- Database-level append-only enforcement and production migration/backup/restore validation remain outstanding.
 
-## Remaining missing imports
+### Yahoo and league truth
+- Yahoo Fantasy Sports API application approval and a real OAuth/API round-trip remain external blockers.
+- Yahoo league imports are intentionally marked `partial`; no route currently promotes a league to `verified` after cross-checking all required scoring, roster, team, opponent, matchup, availability, and transaction facts.
+- Free-agent pool, waiver priority/budget, standings/matchups, and transaction feeds need provider adapters, pagination, and fixtures.
+- The two user leagues must remain isolated by authenticated owner + provider + league + team + season. No live data has been imported or validated in this branch.
 
-### Database and repositories
-- `app.db.predictions` now defines `PredictionRow` and `PredictionOutcomeRow`; tenant-scoped uniqueness and one-to-one outcome constraints have focused tests, but persistence service integration is not yet verified.
-- `app.db.models.OAuthTokenRow` now exists with tenant/provider identity, encrypted token fields, expiry, scopes, and revocation metadata; token-vault integration is not yet end-to-end.
-- `app.db.predictions.WaiverDecisionRow` remains missing.
+### Decision intelligence
+- Current start/sit comparison is a verified-projection comparison with bounded scenario envelopes; it is not a calibrated matchup win-probability optimizer.
+- Supporting-cast, market, game-script, injury domino, usage, role, offensive-line, coaching, defense, weather, division, motivation, rookie, storyline, opponent, waiver-ranking, and calibration modules exist as isolated evidence-gated components. They are not all wired into one production decision graph.
+- No model may apply projection adjustments or calibrated probabilities until prediction/outcome data is provider-verified and evaluated on leakage-controlled holdouts.
+- Start/sit and waiver decisions still need authoritative league truth, roster eligibility, availability, and available-pool integration tests.
+- Trade analysis, FLEX optimization, opponent-response modeling, strategy controls, user overrides, and alerts remain incomplete.
 
-### Request/response schemas
-- `app.schemas.health`
-- `app.schemas.identity`
-- `app.schemas.prediction`
-- `app.schemas.league`
-- `app.schemas.start_sit`
-- `app.schemas.waiver`
+## Next engineering acceptance gates
 
-### Services
-- `app.services.accuracy_reports`
-- `app.services.auth` (strict HS256 bearer validation and `AuthenticatedUser` schema implemented; CI verification pending)
-- `app.services.data_integrity`
-- Remaining `app.services.decision_engine` functions and `StartSitComparisonInput`
-- `app.services.decision_gate`
-- `app.services.oauth_state` (one-time hashed state service implemented; callback integration remains pending)
-- `app.services.oauth_token_vault` (encrypted tenant-scoped vault implemented; Yahoo callback/refresh integration remains pending)
-- Remaining `app.services.projection_evidence` integrations
-- `app.services.prediction_ledger` (implemented; outcome capture is in `prediction_outcomes`; end-to-end API integration remains pending)
-- `app.services.recommendation_explanation`
-- `app.services.roster_eligibility`
-- `app.services.scenario_engine`
-- `app.services.scenario_evidence`
-- `app.services.start_sit_accuracy`
-- `app.services.waiver_accuracy`
-- `app.services.yahoo_api`
-- `app.services.yahoo_import`
-- `app.services.yahoo_league_import`
-- `app.services.yahoo_oauth`
-- `app.services.yahoo_roster`
+1. Add route-level tenant-isolation tests for league, roster, prediction, decision, and outcome endpoints.
+2. Build Yahoo fixture replay for OAuth, league settings, team identity, roster, standings, matchups, and waiver pool; do not claim live Yahoo.
+3. Implement explicit league-truth reconciliation that promotes a profile only when every required fact is fresh, sourced, and conflict-free.
+4. Ingest verified actual player stats and use them to score prediction/start-sit/waiver outcomes; preserve corrections rather than mutating ledger rows.
+5. Integrate evidence ensemble, injury/usage/role/team context, market/game environment, and counterfactual modules through the orchestrator.
+6. Implement calibrated matchup win probability, Decision Value, FLEX/opponent-aware optimization, and champion/challenger promotion gates.
+7. Run full acceptance suite, migrations, tenant-isolation, failure-recovery, and production-security review.
 
-## Intelligence completion requirement
+## Explicit release constraints
 
-The complete intelligence inventory and acceptance contract is maintained in [`dna_intelligence_module_completion_matrix.md`](dna_intelligence_module_completion_matrix.md). Application startup is only an infrastructure milestone: every applicable intelligence module must also be implemented, integrated, tested, and calibrated before D.N.A. is described as complete. Do not mark a module complete based on a design note or an isolated file. The matrix covers orchestration, evidence/league truth, player and supporting-cast intelligence, game/market scenarios, incentives and season state, transaction/waiver intelligence, prediction proof/learning, and product/security/operations.
-
-## Rebuild order and safety constraints
-
-1. Complete the shared data model and repository contracts before implementing services that persist to them.
-2. Build Pydantic request/response schemas with strict bounds and reject caller-supplied ownership claims.
-3. Restore authentication and tenant authorization before exposing league, roster, prediction, or decision routes.
-4. Reconstruct encrypted OAuth state/token storage and Yahoo lifecycle handling with tests for replay, expiry, tenant isolation, and revocation.
-5. Restore evidence gates, scenario construction, recommendation explanations, and accuracy/ledger services.
-6. Restore start/sit and waiver workflows only after league truth, roster eligibility, player evidence, and decision gates are integrated.
-7. Add a full `app.main` import/startup test and route-level isolation tests. Do not claim API readiness until they pass.
-
-## Explicit non-goals
-
-- Do not create empty placeholder modules just to make imports succeed.
-- Do not return fabricated league data or sample recommendations from production routes.
-- Do not accept user-supplied owner IDs as authorization.
-- Do not bypass the League Truth Lock or evidence freshness gates.
-- Do not claim Yahoo live integration until the app is approved and a real OAuth/API round-trip is tested.
+- Do not merge or deploy without explicit approval.
+- Do not claim Yahoo live access before app approval and a real OAuth/API round-trip.
+- Do not accept caller-supplied tenant IDs as authorization.
+- Do not fabricate missing league, roster, player, matchup, injury, or outcome data.
+- Do not mark isolated or uncalibrated modules as production complete.

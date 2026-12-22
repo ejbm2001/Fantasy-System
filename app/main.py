@@ -18,6 +18,21 @@ from app.schemas.prediction import PredictionCaptureCreate, PredictionOutcomeCre
 from app.schemas.league import LeagueProfileResponse
 from app.schemas.start_sit import StartSitDecisionCreate, StartSitDecisionCreated, StartSitOutcomeCreate, StartSitOutcomeCreated
 from app.schemas.waiver import (
+    expected_key = secret_value(settings.dna_operations_key)
+    if not expected_key:
+        raise HTTPException(status_code=503, detail="Outcome ingestion is not configured")
+    if not operations_key or not hmac.compare_digest(operations_key, expected_key):
+        raise HTTPException(status_code=403, detail="Outcome ingestion authorization failed")
+    expected_key = secret_value(settings.dna_operations_key)
+    if not expected_key:
+        raise HTTPException(status_code=503, detail="Outcome ingestion is not configured")
+    if not operations_key or not hmac.compare_digest(operations_key, expected_key):
+        raise HTTPException(status_code=403, detail="Outcome ingestion authorization failed")
+    expected_key = secret_value(settings.dna_operations_key)
+    if not expected_key:
+        raise HTTPException(status_code=503, detail="Outcome ingestion is not configured")
+    if not operations_key or not hmac.compare_digest(operations_key, expected_key):
+        raise HTTPException(status_code=403, detail="Outcome ingestion authorization failed")
     WaiverDecisionCreate,
     WaiverDecisionCreated,
     WaiverOutcomeCreate,
@@ -1333,6 +1348,7 @@ def create_waiver_outcome(
     payload: WaiverOutcomeCreate,
     user: AuthenticatedUser = Depends(get_authenticated_user),
     session: Session = Depends(get_db_session),
+    operations_key: str | None = Header(default=None, alias="X-DNA-Operations-Key"),
 ) -> WaiverOutcomeCreated:
     """Record an acquisition result or immutable add/drop value at a horizon."""
     decision = session.get(WaiverDecisionRow, decision_id)
@@ -1379,6 +1395,7 @@ def capture_prediction_outcome(
     payload: PredictionOutcomeCreate,
     user: AuthenticatedUser = Depends(get_authenticated_user),
     session: Session = Depends(get_db_session),
+    operations_key: str | None = Header(default=None, alias="X-DNA-Operations-Key"),
 ) -> dict:
     """Append a verified post-kickoff result to this tenant's prediction ledger."""
     try:
@@ -1408,6 +1425,7 @@ def capture_start_sit_outcome(
     payload: StartSitOutcomeCreate,
     user: AuthenticatedUser = Depends(get_authenticated_user),
     session: Session = Depends(get_db_session),
+    operations_key: str | None = Header(default=None, alias="X-DNA-Operations-Key"),
 ) -> StartSitOutcomeCreated:
     """Record the verified realized scores for a previously captured start/sit pair."""
     try:

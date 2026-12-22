@@ -127,3 +127,26 @@ These statuses are intentionally conservative. No isolated module is treated as 
 | OAuth token vault | `app/db/models.py`, `app/services/oauth_token_vault.py`, focused tests | Implemented (isolated); CI verification pending | OAuth callback/refresh orchestration, key rotation, provider revocation, end-to-end verification |
 
 | API bearer authentication | `app/schemas/identity.py`, `app/services/auth.py`, focused tests | Implemented (isolated); CI verification pending | Trusted issuer/key provisioning, key rotation, token issuance/refresh, full route-level tenant isolation |
+
+
+## Expanded implementation ledger (2026-12-22)
+
+| Capability | Implementation | Status after CI run 51075300074 | Integration / calibration gap |
+|---|---|---|---|
+| API startup and schemas | `app/main.py`, `app/schemas/*` | Implemented; startup import tested | Full route-level tenant isolation still expanding |
+| Authenticated tenant identity | `app/services/auth.py`, `app/schemas/identity.py` | Implemented; auth boundary tested | Trusted token issuer, account lifecycle, key rotation |
+| Yahoo OAuth and API adapters | `yahoo_oauth.py`, `yahoo_api.py`, `yahoo_import.py`, `yahoo_league_import.py`, `yahoo_roster.py` | Implemented; parsers tested | App approval, callback round-trip, PKCE, rate-limit/pagination, verified league reconciliation |
+| Roster eligibility | `roster_eligibility.py`, `YahooRosterPlayerRow` | Implemented; tenant/slot tests pass | Fresh opponent roster and transaction/free-agent pool |
+| Start/sit engine | `decision_engine.py`, `scenario_engine.py`, `orchestrator.py` | Implemented; orchestration and scenario tests pass | Calibrated win probability, matchup-level utility, full evidence graph |
+| Prediction proof | `prediction_ledger.py`, `prediction_outcomes.py`, outcome API | Implemented; tenant checks and immutable ORM tests | Provider-verified actual stats and correction ledger |
+| Start/sit proof | `start_sit_accuracy.py`, outcome API | Implemented; postgame and tenant tests pass | Provider-verified score feed |
+| Waiver proof | `waiver_accuracy.py`, waiver outcome API | Implemented; tenant/horizon tests pass | Verified acquisition status and player score ingestion |
+| Accuracy reporting | `accuracy_reports.py`, `prediction_calibration.py` | Implemented; descriptive metrics tested | Held-out samples and probability calibration |
+| Evidence ensemble / Win probability / Decision Value / Counterfactual | `evidence_ensemble.py`, `win_probability.py`, `decision_value.py`, `counterfactual.py` | Implemented (isolated); CI tests pass | Full orchestrator integration and calibration |
+| Player / team intelligence | `injury_domino.py`, `usage_intelligence.py`, `role_change.py`, `offensive_line.py`, `team_cascade.py`, `fatigue_schedule.py` | Implemented (isolated); CI tests pass | Provider feeds, dependency graph quality, position-specific calibration |
+| Scheme / opponent / environment | `coaching_scheme.py`, `defensive_matchup.py`, `weather_intelligence.py`, `division_matchup.py`, `market_intelligence.py`, `game_script_intelligence.py` | Implemented (isolated); CI tests pass | Provider ingestion, source reliability, scenario orchestration |
+| Motivation / season state | `motivation_intelligence.py`, `rookie_opportunity.py`, `preseason_storyline.py`, `hype_reality.py`, `event_anticipation.py` | Implemented (isolated); CI tests pass | 32-team evidence feeds, source validation, outcome calibration |
+| Transaction intelligence | `transaction_opportunity.py`, `opponent_strategy.py`, `waiver_ranker.py` | Implemented (isolated); CI tests pass | Yahoo free-agent/transaction pool, position ranks from league-specific scoring, add/drop counterfactuals |
+| Adaptive learning | `adaptive_learning.py` | Implemented (isolated); CI tests pass | Real holdout datasets, model registry, drift monitoring, rollback |
+
+All statuses above are limited to the exact evidence in the named CI run. No isolated intelligence module is marked integrated or production verified.

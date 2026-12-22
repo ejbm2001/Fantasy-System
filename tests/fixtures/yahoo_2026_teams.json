@@ -1,0 +1,10 @@
+{
+  "fantasy_content": {
+    "league": {
+      "teams": [
+        {"team_key": "nfl.l.131831.t.8", "name": "Fixture Team A"},
+        {"team_key": "nfl.l.131831.t.2", "name": "Fixture Team B"}
+      ]
+    }
+  }
+}

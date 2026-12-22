@@ -32,3 +32,22 @@ def fetch_yahoo_league(access_token:str,league_key:str)->dict:
 def fetch_yahoo_team_roster(access_token:str,league_key:str,team_id:str)->dict:
     if not team_id or not team_id.isdigit():raise ValueError("Yahoo team ID must be numeric")
     return _get(access_token,f"league/{league_key}/team/{league_key.split('.l.')[0]}.t.{team_id}/roster")
+
+def fetch_yahoo_league_teams(access_token:str,league_key:str)->dict:
+    return _get(access_token,f"league/{league_key}/teams")
+
+def fetch_yahoo_league_standings(access_token:str,league_key:str)->dict:
+    return _get(access_token,f"league/{league_key}/standings")
+
+def fetch_yahoo_league_scoreboard(access_token:str,league_key:str,week:int)->dict:
+    if not 1<=week<=22:raise ValueError("week must be between 1 and 22")
+    return _get(access_token,f"league/{league_key}/scoreboard;week={week}")
+
+def fetch_yahoo_league_transactions(access_token:str,league_key:str,*,count:int=25,start:int=0)->dict:
+    if not 1<=count<=100 or start<0:raise ValueError("transaction pagination is invalid")
+    return _get(access_token,f"league/{league_key}/transactions;count={count};start={start}")
+
+def fetch_yahoo_free_agents(access_token:str,league_key:str,*,position:str|None=None,count:int=25,start:int=0)->dict:
+    if not 1<=count<=100 or start<0:raise ValueError("free-agent pagination is invalid")
+    suffix=f";position={position.upper()}" if position else ""
+    return _get(access_token,f"league/{league_key}/players;status=FA{suffix};count={count};start={start}")

@@ -135,3 +135,21 @@ class YahooRosterPlayerRow(Base):
         UniqueConstraint("owner_id", "league_id", "team_id", "season", "canonical_player_id",
                          name="uq_yahoo_roster_membership"),
     )
+
+
+class LeagueTruthReconciliationRow(Base):
+    """Immutable audit of each attempt to reconcile authoritative league facts."""
+    __tablename__ = "league_truth_reconciliations"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(String(160), index=True)
+    provider: Mapped[str] = mapped_column(String(40))
+    league_id: Mapped[str] = mapped_column(String(160), index=True)
+    team_id: Mapped[str] = mapped_column(String(160))
+    season: Mapped[int] = mapped_column(Integer, index=True)
+    status: Mapped[str] = mapped_column(String(20))
+    verified_fields: Mapped[list] = mapped_column(JSON, default=list)
+    missing_fields: Mapped[list] = mapped_column(JSON, default=list)
+    blocked_reasons: Mapped[list] = mapped_column(JSON, default=list)
+    provenance: Mapped[list] = mapped_column(JSON, default=list)
+    reconciliation_digest: Mapped[str] = mapped_column(String(64))
+    reconciled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

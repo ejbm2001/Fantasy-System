@@ -1,7 +1,7 @@
 """Append-only paired start/sit decision and accuracy persistence."""
 import hashlib,json,math
 from datetime import datetime
-from sqlalchemy import event,select
+from sqlalchemy import event,select,func
 from sqlalchemy.orm import Session
 from app.db.predictions import StartSitDecisionRow,StartSitOutcomeRow
 
@@ -16,6 +16,10 @@ def record_start_sit_decision(session:Session,*,owner_id:str,issued_at:datetime,
     if payload["recommended_player_id"]==payload["alternative_player_id"]: raise ValueError("start/sit candidates must differ")
     if not all(math.isfinite(float(payload[k])) for k in ("recommended_projected_points","alternative_projected_points")): raise ValueError("projection values must be finite")
     if issued_at.tzinfo is None or issued_at.utcoffset() is None: raise ValueError("issued_at must be timezone-aware")
+    for key in ("lock_at","recommended_kickoff_at","alternative_kickoff_at"):
+        stamp=payload.get(key)
+        if not isinstance(stamp,datetime) or stamp.tzinfo is None or stamp.utcoffset() is None or stamp<=issued_at: raise ValueError(f"{key} must be a future timezone-aware timestamp")
+    if payload["lock_at"]>min(payload["recommended_kickoff_at"],payload["alternative_kickoff_at"]): raise ValueError("lineup lock cannot occur after candidate kickoff")
     snapshot={"league_truth_verified":True,**payload}
     row=StartSitDecisionRow(owner_id=owner_id,provider=payload["provider"],league_id=payload["league_id"],
         season=payload["season"],week=payload["week"],season_type=payload["season_type"],
@@ -34,6 +38,9 @@ def record_start_sit_outcome(session:Session,*,owner_id:str,decision_id:str,
     if any(not math.isfinite(float(v)) for v in vals): raise ValueError("actual scores must be finite")
     if not actual_source.strip() or not source_record_id.strip(): raise ValueError("outcome provenance is required")
     if any(x.tzinfo is None or x.utcoffset() is None for x in (retrieved_at,scored_at)) or scored_at<retrieved_at: raise ValueError("outcome timestamps are invalid")
+    snapshot=decision.decision_snapshot
+    kickoffs=[datetime.fromisoformat(snapshot[k]) if isinstance(snapshot.get(k),str) else snapshot.get(k) for k in ("recommended_kickoff_at","alternative_kickoff_at")]
+    if any(not isinstance(x,datetime) for x in kickoffs) or retrieved_at<max(kickoffs): raise ValueError("start/sit outcomes cannot be scored before both games finish")
     row=StartSitOutcomeRow(decision_id=decision_id,recommended_actual_points=float(vals[0]),alternative_actual_points=float(vals[1]),actual_source=actual_source,source_record_id=source_record_id,retrieved_at=retrieved_at,scored_at=scored_at)
     session.add(row);session.flush();return row
 
@@ -43,7 +50,8 @@ def start_sit_accuracy_report(session:Session,*,owner_id:str,season:int,week:int
     if league_id is not None:q=q.where(StartSitDecisionRow.league_id==league_id)
     rows=session.execute(q).all()
     wins=sum((o.recommended_actual_points>o.alternative_actual_points)==(d.recommended_projected_points>d.alternative_projected_points) for d,o in rows)
-    return {"scored_decisions":len(rows),"correct_preference_count":wins,"preference_accuracy":round(wins/len(rows),4) if rows else None,"unscored_decisions":session.scalar(select(StartSitDecisionRow.id).where(StartSitDecisionRow.owner_id==owner_id,StartSitDecisionRow.season==season).count()) if False else None,"calibration":"not_claimed_from_small_sample"}
+    total=session.scalar(select(func.count()).select_from(StartSitDecisionRow).where(StartSitDecisionRow.owner_id==owner_id,StartSitDecisionRow.season==season)) or 0
+    return {"scored_decisions":len(rows),"correct_preference_count":wins,"preference_accuracy":round(wins/len(rows),4) if rows else None,"unscored_decisions":max(0,total-len(rows)),"calibration":"not_claimed_from_small_sample"}
 
 @event.listens_for(StartSitDecisionRow,"before_update")
 @event.listens_for(StartSitDecisionRow,"before_delete")

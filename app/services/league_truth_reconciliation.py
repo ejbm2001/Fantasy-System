@@ -28,8 +28,14 @@ def reconcile_league_profile(session:Session,*,owner_id:str,profile:LeagueProfil
     if opponent and (not isinstance(opponent.value,dict) or not opponent.value.get("opponent_team_id") or opponent.value.get("opponent_team_id")==profile.provider_team_id):
         semantic_reasons.append("opponent: opponent team identity is missing or mismatched")
     availability=by_field.get("availability")
-    if availability and (not isinstance(availability.value,dict) or not availability.value.get("player_id") or availability.value.get("status") in (None,"unknown","not_reported")):
-        semantic_reasons.append("availability: player status is not established")
+    if availability:
+        value=availability.value
+        if isinstance(value,dict) and isinstance(value.get("players"),list):
+            players=value["players"]
+            if not players or any(not p.get("player_id") or p.get("injury") in (None,"not_reported","unknown") or p.get("game_status") in (None,"not_reported","unknown") for p in players):
+                semantic_reasons.append("availability: one or more roster player statuses are not established")
+        elif not isinstance(value,dict) or not value.get("player_id") or value.get("status") in (None,"unknown","not_reported"):
+            semantic_reasons.append("availability: player status is not established")
     allowed=assessment.status is TruthGateStatus.ALLOW and not semantic_reasons
     status="allow" if allowed else "block"
     blocked_reasons=list(assessment.blocked_reasons)+semantic_reasons

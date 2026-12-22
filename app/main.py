@@ -72,6 +72,8 @@ from app.services.waiver_accuracy import (
 from app.services.yahoo_api import (
     YahooAPIError,
     fetch_yahoo_league,
+    fetch_yahoo_league_teams,
+    fetch_yahoo_league_scoreboard,
     fetch_yahoo_free_agents,
     fetch_yahoo_team_roster,
     fetch_yahoo_user_leagues,
@@ -83,6 +85,7 @@ from app.services.yahoo_import import (
     extract_yahoo_free_agent_refs,
 )
 from app.services.yahoo_league_import import import_yahoo_league_snapshot
+from app.services.yahoo_league_reconciliation import reconcile_yahoo_league_profile
 from app.services.yahoo_free_agent_ingestion import ingest_yahoo_free_agents
 from app.services.yahoo_oauth import (
     YahooOAuthError,
@@ -1511,3 +1514,47 @@ def read_yahoo_free_agents(
             "retrieved_at":result["retrieved_at"],"available_count":len(result["available"]),
             "unmapped_provider_player_ids":result["unmapped_provider_player_ids"],
             "players":result["available"]}
+
+
+@app.post("/v1/leagues/yahoo/{league_id}/reconcile", tags=["leagues"])
+def reconcile_yahoo_league(
+    league_id: str,
+    season: int = Query(ge=2000, le=2100),
+    week: int = Query(ge=1, le=22),
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Re-fetch provider truth and promote a league only when every safety fact is fresh."""
+    profile = get_league_profile(session, owner_id=user.user_id, provider="yahoo",
+                                 provider_league_id=league_id, season=season)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Yahoo league profile not found")
+    tokens = load_oauth_tokens(session, owner_id=user.user_id, provider="yahoo",
+                               provider_user_id=profile.provider_user_id)
+    if tokens is None:
+        raise HTTPException(status_code=409, detail="Yahoo account is not connected")
+    expires_at = tokens.get("expires_at")
+    if expires_at is not None and expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=UTC)
+    if expires_at is not None and expires_at <= datetime.now(UTC):
+        try:
+            tokens = refresh_yahoo_access_token(session, owner_id=user.user_id,
+                provider_user_id=profile.provider_user_id, settings=settings)
+            session.commit()
+        except (YahooOAuthError, TokenVaultUnavailable, ValueError) as exc:
+            session.rollback()
+            raise HTTPException(status_code=409, detail="Yahoo token refresh failed; reconnect required") from exc
+    try:
+        result = reconcile_yahoo_league_profile(session, owner_id=user.user_id,
+            profile=profile, access_token=tokens["access_token"], week=week)
+        session.commit()
+    except PermissionError as exc:
+        session.rollback()
+        raise HTTPException(status_code=403, detail="League profile is outside authenticated tenant") from exc
+    except LookupError as exc:
+        session.rollback()
+        raise HTTPException(status_code=409, detail="Yahoo roster contains unresolved canonical player identities") from exc
+    except (YahooAPIError, ValueError) as exc:
+        session.rollback()
+        raise HTTPException(status_code=502, detail="Yahoo league truth reconciliation failed safely") from exc
+    return result

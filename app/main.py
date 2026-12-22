@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings, secret_value
 from app.db.models import OAuthTokenRow, SourceRegistryRow
-from app.db.predictions import PredictionOutcomeRow, PredictionRow, WaiverDecisionRow
+from app.db.predictions import PredictionOutcomeRow, PredictionRow, StartSitDecisionRow, WaiverDecisionRow
 from app.db.repositories import get_league_profile
 from app.db.session import get_db_session
 from app.schemas.health import HealthResponse

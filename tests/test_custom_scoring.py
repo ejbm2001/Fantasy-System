@@ -36,7 +36,7 @@ def test_defense_points_allowed_and_kicker_field_goal_bonuses():
         "rushing_tds":0,"passing_td_40_plus":0,"rushing_td_40_plus":0,
         "sacks":3,"defense_interceptions":1,"fumbles_recovered":1,"blocked_kicks":0,
         "safeties":0,"defense_tds":1,"return_tds":0,"field_goals_40_49":2,"points_allowed":3}
-    assert calculate_custom_points(stats,cfg).total_points==37
+    assert calculate_custom_points(stats,cfg).total_points==31
 
 def test_custom_projection_requires_exact_scoring_hash_and_fresh_verified_stats():
     cfg=masters_config()

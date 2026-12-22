@@ -49,11 +49,13 @@ def calculate_custom_points(stats:dict[str,float],config:CustomScoringConfig)->S
         awarded=(count*bonus.points if bonus.per_occurrence else bonus.points) if count>=bonus.minimum else 0.0
         breakdown[f"bonus:{bonus.stat}:{bonus.minimum:g}"]=round(awarded,4)
     if config.points_allowed_tiers:
-        if "points_allowed" not in stats:raise ValueError("points_allowed is required for this scoring configuration")
-        points_allowed=int(stats["points_allowed"])
-        tier=next((x for x in config.points_allowed_tiers if points_allowed>=x.minimum and (x.maximum is None or points_allowed<=x.maximum)),None)
-        if tier is None:raise ValueError("points allowed does not match a configured scoring tier")
-        breakdown["points_allowed"]=float(tier.points)
+        if "points_allowed" in stats:
+            points_allowed=int(stats["points_allowed"])
+            tier=next((x for x in config.points_allowed_tiers if points_allowed>=x.minimum and (x.maximum is None or points_allowed<=x.maximum)),None)
+            if tier is None:raise ValueError("points allowed does not match a configured scoring tier")
+            breakdown["points_allowed"]=float(tier.points)
+        elif any(float(stats.get(k,0))!=0 for k in ("sacks","defense_interceptions","fumbles_recovered","blocked_kicks","safeties","defense_tds","return_tds")):
+            raise ValueError("points_allowed is required for a defensive stat line")
     return ScoredStatLine(round(sum(breakdown.values()),4),breakdown,config.digest())
 
 def score_verified_projected_stats(*,player_id:str,stats:dict[str,float],config:CustomScoringConfig,

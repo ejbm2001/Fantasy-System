@@ -11,23 +11,26 @@ The repository is an early backend foundation, not yet the complete D.N.A. decis
 
 ## Present in the inspected development tree
 
-- FastAPI application entry point with health, Yahoo OAuth, and SportsDataIO operations routes.
+- Existing FastAPI entry point and route definitions (not importable yet because many referenced modules remain absent).
+- Reconstructed Python package layout, validated settings, SQLAlchemy declarative base, SQLite-compatible engine/session factory, and core NFL evidence tables.
 - SportsDataIO NFL evidence ingestion adapter with explicit provider-player crosswalk requirements and source-registry gates.
-- SportsDataIO ingestion tests.
-- Supporting Cast Impact & Dependency Engine isolated utility, tests, and design documentation.
-- Provider-agnostic League Truth Lock utility, tests, and integration contract documentation.
-- GitHub Actions workflow covering both isolated safety test modules.
+- Reconstructed evidence category/state/hash contracts and normalized NFL claim persistence with conflict recording.
+- Sanitized deterministic replay fixtures for the 2026REG Week 14 feed.
+- Shared scoring-format enum and strict persisted projection evidence loader.
+- Supporting Cast Impact & Dependency Engine and provider-agnostic League Truth Lock, each with unit tests and design documentation.
+- `pyproject.toml` with Python 3.12+ runtime and core/test dependencies.
+- GitHub Actions workflow running the Supporting Cast, League Truth Lock, and SportsDataIO ingestion test files.
 
-Presence in a file does not prove runtime integration, provider entitlement, or production operation. The isolated safety workflow completed successfully on 2026-12-22 for commit `9bfea34c5568d5d91b2de30d132ef9691b36eb68`; both test files passed. This does not validate application startup or Yahoo integration.
+Presence in a file does not prove production integration or provider entitlement. The workflow completed successfully on commit `30a6c5b99e5a96f30d1ad3b9db18ddf9c40451a8` with **36 passed**. This validates these test suites only; it does not validate the full FastAPI application or Yahoo integration.
 
 ## Structural blockers confirmed
 
-1. The tracked tree has no `app/core`, `app/db`, or `app/schemas` packages despite imports from those packages in `app/main.py`.
-2. The tree has no majority of the service modules imported by `app/main.py`; only `sportsdataio_ingestion.py` and the isolated supporting-cast module are present under `app/services`.
-3. The ingestion test refers to `tests/fixtures/sportsdataio/2026REG-week14`, but that fixture directory and its JSON files are absent from the inspected tree.
-4. No Python dependency manifest, lockfile, or documented supported runtime is present.
+1. The core `app/core`, `app/db`, and package initializers have now been reconstructed, but the database model set is only sufficient for the current evidence-ingestion tests.
+2. The majority of service modules imported by `app/main.py` remain absent, including authentication, Yahoo OAuth/import, prediction ledger, scenario and decision services, and most schemas/models. The full FastAPI app still cannot import.
+3. Sanitized replay fixtures for `tests/fixtures/sportsdataio/2026REG-week14` have now been restored.
+4. A `pyproject.toml` now declares the supported Python runtime and core/test dependencies; dependency lockfile and reproducible deployment image remain open.
 5. No historical copy of the missing application modules was found in the initial commit or path-specific commit history checks.
-6. The CI workflow is intentionally scoped to the two isolated safety modules. It does not claim the application or ingestion suite is runnable.
+6. The CI workflow now runs 36 safety and ingestion tests. The run on commit `30a6c5b99e5a96f30d1ad3b9db18ddf9c40451a8` reported `36 passed`; this still does not validate full FastAPI startup or Yahoo integration.
 
 ## Designed but not yet evidenced as implemented in this repository
 
@@ -90,22 +93,23 @@ Presence in a file does not prove runtime integration, provider entitlement, or 
 | Work item | Status |
 |---|---|
 | Supporting Cast calculator | Implemented, isolated |
-| Supporting Cast tests | Tested; included in passing isolated CI run |
-| League Truth Lock utility | Implemented, isolated; 16 targeted test cases included in passing CI run |
-| Isolated safety CI | Passed; run 51067723323, both test files successful |
-| League Truth Lock route integration | Not integrated; application foundation missing |
-| SportsDataIO ingestion | Source and tests present; required fixtures and imported dependencies absent |
-| FastAPI application startup | Blocked by missing tracked modules |
+| League Truth Lock utility | Implemented, isolated; 16 test cases pass |
+| Database/evidence ingestion foundation | Implemented for the tested evidence-ingestion path |
+| Sanitized SportsDataIO replay | Restored and tested |
+| Verified projection loader | Implemented, isolated; ingestion-to-loader test passes |
+| Combined safety + ingestion CI | Passed; 36 tests on commit `30a6c5b99e5a96f30d1ad3b9db18ddf9c40451a8` |
+| Full FastAPI application startup | Still blocked by missing services, schemas, and models imported by `app/main.py` |
+| League Truth Lock route integration | Not integrated; route layer is not importable |
 | Yahoo OAuth/live provider integration | Not verified; external Yahoo approval remains a blocker |
-| Multi-league League Truth Lock | Standalone gate implemented; provider retrieval, tenant authorization, and route integration remain open |
+| Multi-league tenant authorization | Not implemented/verified in reconstructed foundation |
 | Merge/deployment | Not performed |
 
 ## Recommended build order
 
-1. **Recover or reconstruct the missing application foundation:** restore core/database/schema/service modules from an authoritative source or rebuild them with tests; do not create placeholder imports.
-2. **Restore dependency and fixture reproducibility:** pin supported Python/dependencies and restore sanitized fixture data with provenance.
-3. **Establish a full CI baseline:** run all unit/integration tests and application import/startup checks; preserve actual results.
-4. **League Truth Lock integration:** connect the standalone gate to authenticated routes after the application foundation is restored.
+1. **Complete the application foundation:** reconstruct the remaining service modules, schemas, and database tables referenced by `app/main.py`; do not add placeholder imports.
+2. **Finish reproducibility:** add a dependency lockfile and documented local setup; the Python 3.12 manifest and sanitized fixture replay are in place.
+3. **Restore full CI coverage:** add application import/startup, API contract, and tenant-isolation tests after missing modules are reconstructed.
+4. **League Truth Lock integration:** connect the standalone gate to authenticated routes and prove league/team/account scoping.
 5. **Evidence and identity graph:** canonical player/team identities, crosswalk coverage, source provenance, freshness, conflicts and account isolation.
 6. **Supporting-cast and injury domino graph:** add real usage-derived edges and role-specific impact; keep point adjustments disabled until calibrated.
 7. **Decision engine integration:** scenario distributions, counterfactuals, matchup win probability and Decision Value.

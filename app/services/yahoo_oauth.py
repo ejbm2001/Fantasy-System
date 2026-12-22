@@ -44,7 +44,14 @@ def _post_token(*,code=None,refresh_token=None,settings):
 def _fetch_provider_user_id(access_token:str)->str:
     from app.services.yahoo_api import fetch_yahoo_user_identity
     identity=fetch_yahoo_user_identity(access_token)
-    value=identity.get("guid") or identity.get("user_id")
+    def walk(value):
+        if isinstance(value,dict):
+            yield value
+            for child in value.values(): yield from walk(child)
+        elif isinstance(value,list):
+            for child in value: yield from walk(child)
+    user=next((item for item in walk(identity) if item.get("guid") or item.get("user_id")),{})
+    value=user.get("guid") or user.get("user_id")
     if not value:raise YahooOAuthError("Yahoo identity response did not include a stable user identifier")
     return str(value)
 

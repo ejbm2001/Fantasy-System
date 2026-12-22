@@ -29,7 +29,7 @@ These are not all integrated into the API. In particular, the partial `decision_
 
 ### Database and repositories
 - `app.db.predictions` now defines `PredictionRow` and `PredictionOutcomeRow`; tenant-scoped uniqueness and one-to-one outcome constraints have focused tests, but persistence service integration is not yet verified.
-- `app.db.models.OAuthTokenRow` remains missing.
+- `app.db.models.OAuthTokenRow` now exists with tenant/provider identity, encrypted token fields, expiry, scopes, and revocation metadata; token-vault integration is not yet end-to-end.
 - `app.db.predictions.WaiverDecisionRow` remains missing.
 
 ### Request/response schemas
@@ -46,8 +46,8 @@ These are not all integrated into the API. In particular, the partial `decision_
 - `app.services.data_integrity`
 - Remaining `app.services.decision_engine` functions and `StartSitComparisonInput`
 - `app.services.decision_gate`
-- `app.services.oauth_state`
-- `app.services.oauth_token_vault`
+- `app.services.oauth_state` (one-time hashed state service implemented; callback integration remains pending)
+- `app.services.oauth_token_vault` (encrypted tenant-scoped vault implemented; Yahoo callback/refresh integration remains pending)
 - Remaining `app.services.projection_evidence` integrations
 - `app.services.prediction_ledger` (implemented; outcome capture is in `prediction_outcomes`; end-to-end API integration remains pending)
 - `app.services.recommendation_explanation`

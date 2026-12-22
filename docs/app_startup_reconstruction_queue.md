@@ -60,6 +60,10 @@ These are not all integrated into the API. In particular, the partial `decision_
 - `app.services.yahoo_oauth`
 - `app.services.yahoo_roster`
 
+## Intelligence completion requirement
+
+The complete intelligence inventory and acceptance contract is maintained in [`dna_intelligence_module_completion_matrix.md`](dna_intelligence_module_completion_matrix.md). Application startup is only an infrastructure milestone: every applicable intelligence module must also be implemented, integrated, tested, and calibrated before D.N.A. is described as complete. Do not mark a module complete based on a design note or an isolated file. The matrix covers orchestration, evidence/league truth, player and supporting-cast intelligence, game/market scenarios, incentives and season state, transaction/waiver intelligence, prediction proof/learning, and product/security/operations.
+
 ## Rebuild order and safety constraints
 
 1. Complete the shared data model and repository contracts before implementing services that persist to them.

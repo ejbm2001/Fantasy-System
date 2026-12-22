@@ -4,7 +4,9 @@
 
 ## Already reconstructed
 
-- Tenant-scoped prediction and outcome table definitions in `app.db.predictions` (isolated persistence layer; not yet end-to-end integrated).
+- Tenant-scoped prediction and outcome table definitions in `app.db.predictions`.
+- Append-only prediction capture in `app.services.prediction_ledger`.
+- Tenant-checked prediction outcome capture in `app.services.prediction_outcomes` (new isolated service; CI verification pending).
 
 - `app.core.config`
 - `app.db.base`
@@ -47,7 +49,7 @@ These are not all integrated into the API. In particular, the partial `decision_
 - `app.services.oauth_state`
 - `app.services.oauth_token_vault`
 - Remaining `app.services.projection_evidence` integrations
-- `app.services.prediction_ledger`
+- `app.services.prediction_ledger` (implemented; outcome capture is in `prediction_outcomes`; end-to-end API integration remains pending)
 - `app.services.recommendation_explanation`
 - `app.services.roster_eligibility`
 - `app.services.scenario_engine`

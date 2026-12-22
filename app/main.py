@@ -16,7 +16,7 @@ from app.schemas.health import HealthResponse
 from app.schemas.identity import AuthenticatedUser
 from app.schemas.prediction import PredictionCaptureCreate, PredictionOutcomeCreate, YahooDisconnectRequest
 from app.schemas.league import LeagueProfileResponse
-from app.schemas.start_sit import StartSitDecisionCreate, StartSitDecisionCreated, StartSitOutcomeCreate, StartSitOutcomeCreated
+from app.schemas.start_sit import StartSitDecisionCreate, StartSitDecisionCreated, StartSitOutcomeCreate, StartSitOutcomeCreated, LineupOverrideCreate, LineupOverrideCreated
 from app.schemas.waiver import (
     WaiverDecisionCreate,
     WaiverDecisionCreated,
@@ -45,6 +45,7 @@ from app.services.prediction_ledger import record_prediction
 from app.services.verified_outcome_capture import capture_prediction_outcome_from_evidence, capture_start_sit_outcome_from_evidence
 from app.services.orchestrator import orchestrate_start_sit_comparison as compare_start_sit, orchestrate_scenarios as analyze_start_sit_scenarios
 from app.services.recommendation_explanation import build_recommendation_explanation
+from app.services.lineup_override import record_lineup_override
 from app.services.roster_eligibility import (
     evaluate_lineup_eligibility,
     is_lineup_slot_configured,
@@ -1558,3 +1559,38 @@ def reconcile_yahoo_league(
         session.rollback()
         raise HTTPException(status_code=502, detail="Yahoo league truth reconciliation failed safely") from exc
     return result
+
+
+@app.post("/v1/decisions/start-sit/{decision_id}/override", response_model=LineupOverrideCreated, tags=["decisions"])
+def create_lineup_override(
+    decision_id: str,
+    payload: LineupOverrideCreate,
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> LineupOverrideCreated:
+    """Record an explicit user override without silently changing the Yahoo lineup."""
+    decision = session.scalar(select(StartSitDecisionRow).where(
+        StartSitDecisionRow.id == decision_id, StartSitDecisionRow.owner_id == user.user_id
+    ))
+    if decision is None:
+        raise HTTPException(status_code=404, detail="Start/sit decision not found")
+    snapshot = decision.decision_snapshot
+    eligibility = evaluate_lineup_eligibility(
+        session, owner_id=user.user_id, provider=snapshot.get("provider", "yahoo"),
+        league_id=decision.league_id, season=decision.season,
+        player_ids=[payload.override_player_id], lineup_slot=snapshot.get("lineup_slot", ""),
+    )
+    result = eligibility[payload.override_player_id]
+    if result["status"] != "allow":
+        raise HTTPException(status_code=409, detail={"message":"Override player is not verified as eligible","reasons":result["reasons"]})
+    try:
+        row = record_lineup_override(session, owner_id=user.user_id, decision_id=decision_id,
+            override_player_id=payload.override_player_id, reason=payload.reason,
+            created_at=datetime.now(UTC))
+        session.commit()
+    except (ValueError, PermissionError) as exc:
+        session.rollback()
+        raise HTTPException(status_code=422, detail="Lineup override failed validation") from exc
+    return LineupOverrideCreated(override_id=row.id,decision_id=decision_id,
+        original_player_id=row.original_player_id,override_player_id=row.override_player_id,
+        status="override_recorded_no_provider_write")

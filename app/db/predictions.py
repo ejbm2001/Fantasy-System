@@ -130,3 +130,20 @@ class PredictionCorrectionRow(Base):
     correction_digest: Mapped[str] = mapped_column(String(64))
     corrected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     __table_args__ = (UniqueConstraint("outcome_id", "correction_digest", name="uq_prediction_correction_digest"),)
+
+
+class UserOverrideRow(Base):
+    __tablename__ = "user_lineup_overrides"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(String(160), index=True)
+    decision_id: Mapped[str] = mapped_column(ForeignKey("start_sit_decisions.id", ondelete="RESTRICT"), index=True)
+    league_id: Mapped[str] = mapped_column(String(160), index=True)
+    season: Mapped[int] = mapped_column(Integer)
+    week: Mapped[int] = mapped_column(Integer)
+    lineup_slot: Mapped[str] = mapped_column(String(20))
+    original_player_id: Mapped[str] = mapped_column(String(160))
+    override_player_id: Mapped[str] = mapped_column(String(160))
+    reason: Mapped[str] = mapped_column(Text)
+    override_digest: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (UniqueConstraint("decision_id", "override_digest", name="uq_lineup_override_digest"),)

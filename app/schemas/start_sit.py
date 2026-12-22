@@ -56,3 +56,15 @@ class StartSitOutcomeCreated(BaseModel):
     model_config = ConfigDict(extra="forbid")
     outcome_id: str
     status: str
+
+class LineupOverrideCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    override_player_id: str = Field(min_length=1, max_length=160)
+    reason: str = Field(min_length=1, max_length=1000)
+class LineupOverrideCreated(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    override_id: str
+    decision_id: str
+    original_player_id: str
+    override_player_id: str
+    status: str

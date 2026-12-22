@@ -42,7 +42,7 @@ These are not all integrated into the API. In particular, the partial `decision_
 
 ### Services
 - `app.services.accuracy_reports`
-- `app.services.auth`
+- `app.services.auth` (strict HS256 bearer validation and `AuthenticatedUser` schema implemented; CI verification pending)
 - `app.services.data_integrity`
 - Remaining `app.services.decision_engine` functions and `StartSitComparisonInput`
 - `app.services.decision_gate`

@@ -20,10 +20,10 @@ class WinProbabilityResult:
     decision_eligible:bool=False
     reason:str="heuristic normal approximation; calibration not established"
 
-def estimate_win_probability(home:TeamScoreDistribution,away:TeamScoreDistribution,*,as_of:datetime)->WinProbabilityResult:
+def estimate_win_probability(home:TeamScoreDistribution,away:TeamScoreDistribution,*,as_of:datetime,max_age_hours:int=24)->WinProbabilityResult:
     if as_of.tzinfo is None or as_of.utcoffset() is None:raise ValueError("as_of must be timezone-aware")
     for team in (home,away):
-        if team.state!="verified" or not team.source.strip() or team.retrieved_at.tzinfo is None or team.retrieved_at>as_of:
+        if team.state!="verified" or not team.source.strip() or team.retrieved_at.tzinfo is None or team.retrieved_at.utcoffset() is None or team.retrieved_at>as_of or (as_of-team.retrieved_at).total_seconds()>max_age_hours*3600:
             raise ValueError("verified, sourced, non-future team distributions are required")
         if not isfinite(team.mean) or not isfinite(team.standard_deviation) or team.standard_deviation<=0:raise ValueError("score distributions are invalid")
     margin=home.mean-away.mean;sd=sqrt(home.standard_deviation**2+away.standard_deviation**2)

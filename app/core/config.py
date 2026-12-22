@@ -4,6 +4,14 @@ from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+def secret_value(value: SecretStr | None) -> str | None:
+    """Unwrap a configured secret only at the boundary that must use it."""
+    if value is None:
+        return None
+    raw = value.get_secret_value()
+    return raw if raw else None
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 

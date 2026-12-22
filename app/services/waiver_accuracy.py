@@ -22,9 +22,10 @@ def record_waiver_decision(session:Session,*,owner_id:str,issued_at:datetime,**p
 def record_waiver_outcome(session:Session,*,owner_id:str,decision_id:str,acquired:bool,add_actual_points:float|None,drop_actual_points:float|None,horizon_weeks:int,actual_source:str,source_record_id:str,retrieved_at:datetime,scored_at:datetime)->WaiverOutcomeRow:
     decision=session.scalar(select(WaiverDecisionRow).where(WaiverDecisionRow.id==decision_id,WaiverDecisionRow.owner_id==owner_id))
     if decision is None: raise LookupError("waiver decision not found for authenticated tenant")
-    if horizon_weeks<1 or horizon_weeks>17: raise ValueError("horizon must be between 1 and 17 weeks")
+    if horizon_weeks<1 or horizon_weeks>17 or horizon_weeks>decision.horizon_weeks: raise ValueError("horizon must be within the captured decision horizon")
     if not actual_source.strip() or not source_record_id.strip(): raise ValueError("outcome provenance is required")
     if any(x.tzinfo is None or x.utcoffset() is None for x in (retrieved_at,scored_at)) or scored_at<retrieved_at: raise ValueError("outcome timestamps are invalid")
+    if not acquired and add_actual_points is not None: raise ValueError("an unacquired player cannot have realized add points")
     for value in (add_actual_points,drop_actual_points):
         if value is not None and not math.isfinite(float(value)): raise ValueError("actual points must be finite")
     row=WaiverOutcomeRow(decision_id=decision_id,acquired=bool(acquired),add_actual_points=add_actual_points,drop_actual_points=drop_actual_points,horizon_weeks=horizon_weeks,actual_source=actual_source,source_record_id=source_record_id,retrieved_at=retrieved_at,scored_at=scored_at)

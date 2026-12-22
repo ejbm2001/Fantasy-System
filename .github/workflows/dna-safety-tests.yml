@@ -14,8 +14,8 @@ permissions:
   contents: read
 
 jobs:
-  supporting-cast-unit-tests:
-    name: Supporting-cast risk engine (isolated)
+  isolated-safety-tests:
+    name: Isolated decision-safety unit tests
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -27,4 +27,4 @@ jobs:
       - name: Install test runner
         run: python -m pip install --disable-pip-version-check pytest
       - name: Run isolated safety tests
-        run: python -m pytest -q tests/test_supporting_cast_impact.py
+        run: python -m pytest -q tests/test_supporting_cast_impact.py tests/test_league_truth_lock.py

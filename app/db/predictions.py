@@ -115,3 +115,18 @@ class WaiverOutcomeRow(Base):
     retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     scored_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     __table_args__ = (UniqueConstraint("decision_id", "horizon_weeks", name="uq_waiver_outcome_horizon"),)
+
+
+class PredictionCorrectionRow(Base):
+    __tablename__ = "prediction_corrections"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    outcome_id: Mapped[str] = mapped_column(ForeignKey("prediction_outcomes.id", ondelete="RESTRICT"), index=True)
+    owner_id: Mapped[str] = mapped_column(String(160), index=True)
+    previous_value: Mapped[float] = mapped_column(Float)
+    corrected_value: Mapped[float] = mapped_column(Float)
+    correction_reason: Mapped[str] = mapped_column(Text)
+    actual_source: Mapped[str] = mapped_column(String(120))
+    source_record_id: Mapped[str] = mapped_column(String(200))
+    correction_digest: Mapped[str] = mapped_column(String(64))
+    corrected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (UniqueConstraint("outcome_id", "correction_digest", name="uq_prediction_correction_digest"),)

@@ -363,7 +363,7 @@ def ingest_sportsdataio_feeds(
                     f"{row.get('Team')}|{row.get('FormerTeam')}|{row.get('Note')}"
                 ).encode()
             ).hexdigest()[:32]
-            new_team = str(row.get("Team") or "none").strip().lower()
+            new_team = str(row.get("Team") or "none").strip().upper()
             persist(
                 _claim(
                     canonical_id=canonical_id,

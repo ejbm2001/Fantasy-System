@@ -510,9 +510,11 @@ def sync_sportsdataio_nfl(
 ) -> dict[str, Any]:
     """Read the protected app setting and execute one feed batch."""
     api_key = getattr(settings, "sportsdataio_api_key", None)
+    if hasattr(api_key, "get_secret_value"):
+        api_key = api_key.get_secret_value()
     if not isinstance(api_key, str) or not api_key.strip():
         raise RuntimeError("SportsDataIO NFL API key is not configured")
-    client = SportsDataIOClient(api_key)
+    client = SportsDataIOClient(api_key.strip())
     return ingest_sportsdataio_feeds(
         session,
         client,

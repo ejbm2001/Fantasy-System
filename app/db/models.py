@@ -84,3 +84,35 @@ class LeagueProfileRow(Base):
     __table_args__ = (
         UniqueConstraint("owner_id", "provider", "provider_league_id", "season"),
     )
+
+
+class OAuthTokenRow(Base):
+    """Encrypted provider credentials bound to one authenticated D.N.A. tenant."""
+    __tablename__ = "oauth_tokens"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(String(160), index=True)
+    provider: Mapped[str] = mapped_column(String(40))
+    provider_user_id: Mapped[str] = mapped_column(String(160))
+    access_token_ciphertext: Mapped[str] = mapped_column(Text)
+    refresh_token_ciphertext: Mapped[str | None] = mapped_column(Text, nullable=True)
+    token_type: Mapped[str] = mapped_column(String(40), default="Bearer")
+    scopes: Mapped[list] = mapped_column(JSON, default=list)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+    __table_args__ = (
+        UniqueConstraint("owner_id", "provider", "provider_user_id", name="uq_oauth_tenant_provider_user"),
+    )
+
+
+class OAuthStateRow(Base):
+    """One-time, hashed OAuth state capability; raw state is never persisted."""
+    __tablename__ = "oauth_states"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    state_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    owner_id: Mapped[str] = mapped_column(String(160), index=True)
+    provider: Mapped[str] = mapped_column(String(40))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))

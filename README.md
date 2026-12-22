@@ -4,7 +4,7 @@ Evidence-led fantasy football decision support. D.N.A. is being developed around
 
 ## Development status
 
-This repository is under active reconstruction on the `dna/supporting-cast-impact-engine` branch. The current verified baseline is **36 passing tests** across:
+This repository is under active reconstruction on the `dna/supporting-cast-impact-engine` branch. The current verified baseline is **37 passing tests** across:
 
 - Supporting Cast Impact risk calculations
 - League Truth Lock evidence gating

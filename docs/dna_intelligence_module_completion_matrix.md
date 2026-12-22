@@ -125,3 +125,5 @@ These statuses are intentionally conservative. No isolated module is treated as 
 | OAuth state capability | `app/db/models.py`, `app/services/oauth_state.py`, focused tests | Implemented (isolated); CI verification pending | Full OAuth callback/PKCE/token-vault integration and end-to-end provider verification |
 
 | OAuth token vault | `app/db/models.py`, `app/services/oauth_token_vault.py`, focused tests | Implemented (isolated); CI verification pending | OAuth callback/refresh orchestration, key rotation, provider revocation, end-to-end verification |
+
+| API bearer authentication | `app/schemas/identity.py`, `app/services/auth.py`, focused tests | Implemented (isolated); CI verification pending | Trusted issuer/key provisioning, key rotation, token issuance/refresh, full route-level tenant isolation |

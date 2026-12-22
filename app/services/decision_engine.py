@@ -41,7 +41,8 @@ def compare_start_sit(payload: StartSitComparisonInput, *, now: datetime,
     if payload.recommended_candidate.scoring_format!=payload.scoring_format.value or payload.alternative_candidate.scoring_format!=payload.scoring_format.value:
         raise ValueError("candidate projections do not match league scoring format")
     for stamp in (payload.lock_at,payload.recommended_kickoff_at,payload.alternative_kickoff_at):
-        if stamp.tzinfo is None or stamp<=now: raise ValueError("lock and kickoff timestamps must be future and timezone-aware")
+        if stamp.tzinfo is None or stamp.utcoffset() is None or stamp<=now: raise ValueError("lock and kickoff timestamps must be future and timezone-aware")
+    if payload.lock_at>min(payload.recommended_kickoff_at,payload.alternative_kickoff_at):raise ValueError("lineup lock cannot occur after either candidate kickoff")
     a,b=payload.recommended_candidate,payload.alternative_candidate
     preferred=a.player_id if a.projected_points>b.projected_points else b.player_id if b.projected_points>a.projected_points else None
     return {"preferred_player_id":preferred,"recommended_projected_points":a.projected_points,

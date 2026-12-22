@@ -21,7 +21,7 @@ The repository is an early backend foundation, not yet the complete D.N.A. decis
 - `pyproject.toml` with Python 3.12+ runtime and core/test dependencies.
 - GitHub Actions workflow running the Supporting Cast, League Truth Lock, and SportsDataIO ingestion test files.
 
-Presence in a file does not prove production integration or provider entitlement. The workflow completed successfully on commit `30a6c5b99e5a96f30d1ad3b9db18ddf9c40451a8` with **37 passed**. This validates these test suites only; it does not validate the full FastAPI application or Yahoo integration.
+Presence in a file does not prove production integration or provider entitlement. The workflow completed successfully on commit `30a6c5b99e5a96f30d1ad3b9db18ddf9c40451a8` with **40 passed**. This validates these test suites only; it does not validate the full FastAPI application or Yahoo integration.
 
 ## Structural blockers confirmed
 
@@ -97,7 +97,7 @@ Presence in a file does not prove production integration or provider entitlement
 | Database/evidence ingestion foundation | Implemented for the tested evidence-ingestion path |
 | Sanitized SportsDataIO replay | Restored and tested |
 | Verified projection loader | Implemented, isolated; ingestion-to-loader test passes |
-| Combined safety + ingestion CI | Passed; 37 tests on commit `30a6c5b99e5a96f30d1ad3b9db18ddf9c40451a8` |
+| Combined safety + ingestion CI | Passed; 40 tests on commit `30a6c5b99e5a96f30d1ad3b9db18ddf9c40451a8` |
 | Full FastAPI application startup | Still blocked by missing services, schemas, and models imported by `app/main.py` |
 | League Truth Lock route integration | Not integrated; route layer is not importable |
 | Yahoo OAuth/live provider integration | Not verified; external Yahoo approval remains a blocker |

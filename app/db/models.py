@@ -116,3 +116,22 @@ class OAuthStateRow(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+
+
+class YahooRosterPlayerRow(Base):
+    """Latest verified player-to-team roster membership for a Yahoo league."""
+    __tablename__ = "yahoo_roster_players"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(String(160), index=True)
+    league_id: Mapped[str] = mapped_column(String(160), index=True)
+    team_id: Mapped[str] = mapped_column(String(160), index=True)
+    season: Mapped[int] = mapped_column(Integer, index=True)
+    canonical_player_id: Mapped[str] = mapped_column(ForeignKey("nfl_players.canonical_player_id"), index=True)
+    eligible_positions: Mapped[list] = mapped_column(JSON, default=list)
+    selected_position: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    verification_state: Mapped[str] = mapped_column(String(40), default="partial")
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        UniqueConstraint("owner_id", "league_id", "team_id", "season", "canonical_player_id",
+                         name="uq_yahoo_roster_membership"),
+    )

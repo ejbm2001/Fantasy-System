@@ -1,0 +1,10 @@
+[
+  {
+    "PlayerID": 123,
+    "Type": "Traded",
+    "Team": "NYJ",
+    "FormerTeam": "KC",
+    "Date": "2026-12-07T10:00:00",
+    "Note": "Test Player traded"
+  }
+]

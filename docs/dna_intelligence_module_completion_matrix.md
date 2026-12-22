@@ -114,6 +114,8 @@ D.N.A. is not intelligence-complete when the API merely starts or tests pass for
 | Prediction capture | `app/services/prediction_ledger.py`, ledger tests | Implemented (isolated); CI run for prior commit passed | End-to-end capture/read/score workflow |
 | Prediction outcome capture | `app/services/prediction_outcomes.py`, outcome tests | Implemented (isolated); CI pending at time of ledger update | Verified production box-score ingestion, correction workflow, calibration reports |
 | Supporting-cast risk | `app/services/supporting_cast_impact.py`, focused tests | Implemented (isolated) | Dependency graph inference, calibrated player impact, orchestrator integration |
-| Market context | `app/services/market_intelligence.py`, focused tests | Implemented (isolated); CI pending at time of ledger update | Provider ingestion, line history, minimum-sample policy, calibration, orchestrator integration |
+| Market context | `app/services/market_intelligence.py`, focused tests | Implemented (isolated); CI verification pending | Provider ingestion, line history, minimum-sample policy, calibration, orchestrator integration |
+
+| Game-script forecast and script breaker | `app/services/game_script_intelligence.py`, focused tests | Implemented (isolated); CI verification pending | Verified historical outcome pipeline, calibration, orchestration integration |
 
 These statuses are intentionally conservative. No isolated module is treated as integrated or production-ready merely because its unit tests pass.

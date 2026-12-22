@@ -52,7 +52,8 @@ def extract_yahoo_free_agent_refs(payload:dict)->list[dict]:
         eligible=item.get("eligible_positions") or []
         if isinstance(eligible,str):eligible=[eligible]
         positions=[str(x.get("position") or x.get("name") or "").upper() if isinstance(x,dict) else str(x).upper() for x in eligible]
-        found[pid]={"player_id":pid,"name":item.get("name"),"eligible_positions":[x for x in positions if x]}
+        candidate={"player_id":pid,"name":item.get("name"),"eligible_positions":[x for x in positions if x]}
+        if pid not in found or len(candidate["eligible_positions"])>len(found[pid]["eligible_positions"]):found[pid]=candidate
     return list(found.values())
 
 def extract_yahoo_transactions(payload:dict)->list[dict]:

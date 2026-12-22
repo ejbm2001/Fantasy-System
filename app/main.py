@@ -49,6 +49,7 @@ from app.services.roster_eligibility import (
     evaluate_lineup_eligibility,
     is_lineup_slot_configured,
     persist_authenticated_yahoo_roster,
+    evaluate_waiver_transaction,
 )
 from app.services.scenario_engine import (
     ScenarioDecisionInput,
@@ -71,6 +72,7 @@ from app.services.waiver_accuracy import (
 from app.services.yahoo_api import (
     YahooAPIError,
     fetch_yahoo_league,
+    fetch_yahoo_free_agents,
     fetch_yahoo_team_roster,
     fetch_yahoo_user_leagues,
     fetch_yahoo_user_teams,
@@ -78,8 +80,10 @@ from app.services.yahoo_api import (
 from app.services.yahoo_import import (
     extract_yahoo_league_refs,
     extract_yahoo_user_team_ids,
+    extract_yahoo_free_agent_refs,
 )
 from app.services.yahoo_league_import import import_yahoo_league_snapshot
+from app.services.yahoo_free_agent_ingestion import ingest_yahoo_free_agents
 from app.services.yahoo_oauth import (
     YahooOAuthError,
     build_yahoo_authorization_url,
@@ -1267,6 +1271,20 @@ def create_waiver_decision(
             status_code=422,
             detail="waiver capture requires a waiver explanation",
         )
+    transaction_eligibility = evaluate_waiver_transaction(
+        session,
+        owner_id=user.user_id,
+        league_id=payload.league_id,
+        season=payload.season,
+        add_player_id=payload.add_player_id,
+        drop_player_id=payload.drop_player_id,
+    )
+    if not transaction_eligibility["eligible"]:
+        raise HTTPException(
+            status_code=409,
+            detail={"message":"Yahoo roster/free-agent gate blocked waiver capture",
+                    "reasons":transaction_eligibility["reasons"]},
+        )
     safety_results = evaluate_persisted_player_evidence(
         session,
         [payload.add_player_id, payload.drop_player_id],
@@ -1445,3 +1463,51 @@ def capture_start_sit_outcome(
         session.rollback()
         raise HTTPException(status_code=409, detail="Start/sit outcome failed validation or already exists") from exc
     return StartSitOutcomeCreated(outcome_id=outcome.id, status="recorded_immutable")
+
+
+@app.get("/v1/leagues/yahoo/{league_id}/free-agents", tags=["leagues"])
+def read_yahoo_free_agents(
+    league_id: str,
+    season: int = Query(ge=2000, le=2100),
+    position: str | None = Query(default=None, min_length=1, max_length=8),
+    game_key: str = Query(default="nfl", min_length=1, max_length=12),
+    count: int = Query(default=25, ge=1, le=100),
+    start: int = Query(default=0, ge=0),
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Fetch and persist only Yahoo-confirmed available players for this tenant's league."""
+    profile = get_league_profile(session, owner_id=user.user_id, provider="yahoo",
+                                 provider_league_id=league_id, season=season)
+    if profile is None or not profile.provider_user_id:
+        raise HTTPException(status_code=404, detail="Yahoo league profile not found")
+    tokens = load_oauth_tokens(session, owner_id=user.user_id, provider="yahoo",
+                               provider_user_id=profile.provider_user_id)
+    if tokens is None:
+        raise HTTPException(status_code=409, detail="Yahoo account is not connected")
+    expires_at = tokens.get("expires_at")
+    if expires_at is not None and expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=UTC)
+    if expires_at is not None and expires_at <= datetime.now(UTC):
+        try:
+            tokens = refresh_yahoo_access_token(session, owner_id=user.user_id,
+                provider_user_id=profile.provider_user_id, settings=settings)
+            session.commit()
+        except (YahooOAuthError, TokenVaultUnavailable, ValueError) as exc:
+            session.rollback()
+            raise HTTPException(status_code=409, detail="Yahoo token refresh failed; reconnect the account") from exc
+    league_key = f"{game_key}.l.{league_id}"
+    try:
+        provider_payload = fetch_yahoo_free_agents(tokens["access_token"], league_key,
+            position=position, count=count, start=start)
+        player_refs = extract_yahoo_free_agent_refs(provider_payload)
+        result = ingest_yahoo_free_agents(session, owner_id=user.user_id, profile=profile,
+            player_refs=player_refs, retrieved_at=datetime.now(UTC))
+        session.commit()
+    except (YahooAPIError, ValueError, LookupError) as exc:
+        session.rollback()
+        raise HTTPException(status_code=502, detail="Yahoo free-agent pool could not be safely reconciled") from exc
+    return {"provider":"yahoo","league_id":league_id,"position":position,
+            "retrieved_at":result["retrieved_at"],"available_count":len(result["available"]),
+            "unmapped_provider_player_ids":result["unmapped_provider_player_ids"],
+            "players":result["available"]}

@@ -2,7 +2,9 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import Enum
-from app.services.projection_evidence import VerifiedPlayerProjection
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    from app.services.projection_evidence import VerifiedPlayerProjection
 
 class ScoringFormat(str, Enum):
     PPR="ppr"

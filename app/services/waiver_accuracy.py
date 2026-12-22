@@ -19,9 +19,9 @@ def record_waiver_decision(session:Session,*,owner_id:str,issued_at:datetime,**p
     row=WaiverDecisionRow(owner_id=owner_id,provider=payload["provider"],league_id=payload["league_id"],season=payload["season"],week=payload["week"],season_type=payload["season_type"],add_player_id=payload["add_player_id"],drop_player_id=payload["drop_player_id"],add_projected_points=payload.get("add_projected_points"),drop_projected_points=payload.get("drop_projected_points"),horizon_weeks=payload["horizon_weeks"],decision_snapshot=snapshot,decision_digest=_digest({"owner_id":owner_id,"issued_at":issued_at.isoformat(),"snapshot":snapshot}),issued_at=issued_at)
     session.add(row);session.flush();return row
 
-def record_waiver_outcome(session:Session,*,decision_id:str,acquired:bool,add_actual_points:float|None,drop_actual_points:float|None,horizon_weeks:int,actual_source:str,source_record_id:str,retrieved_at:datetime,scored_at:datetime)->WaiverOutcomeRow:
-    decision=session.get(WaiverDecisionRow,decision_id)
-    if decision is None: raise LookupError("waiver decision not found")
+def record_waiver_outcome(session:Session,*,owner_id:str,decision_id:str,acquired:bool,add_actual_points:float|None,drop_actual_points:float|None,horizon_weeks:int,actual_source:str,source_record_id:str,retrieved_at:datetime,scored_at:datetime)->WaiverOutcomeRow:
+    decision=session.scalar(select(WaiverDecisionRow).where(WaiverDecisionRow.id==decision_id,WaiverDecisionRow.owner_id==owner_id))
+    if decision is None: raise LookupError("waiver decision not found for authenticated tenant")
     if horizon_weeks<1 or horizon_weeks>17: raise ValueError("horizon must be between 1 and 17 weeks")
     if not actual_source.strip() or not source_record_id.strip(): raise ValueError("outcome provenance is required")
     if any(x.tzinfo is None or x.utcoffset() is None for x in (retrieved_at,scored_at)) or scored_at<retrieved_at: raise ValueError("outcome timestamps are invalid")

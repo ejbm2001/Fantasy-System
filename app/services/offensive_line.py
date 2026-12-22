@@ -30,4 +30,6 @@ def assess_offensive_line(players:list[LinemanStatus],*,as_of:datetime,max_age_h
         if p.availability.upper() in {"OUT","DOUBTFUL"}:out+=1;retained+=p.starter_weight*p.replacement_quality
         else:retained+=p.starter_weight
     score=retained/total
-    return OffensiveLineAssessment(round(score,4),out,"high" if score<.55 else "moderate" if score<.8 else "low",round(sum(p.starter_weight for p in valid)/total,4))
+    coverage=sum(p.starter_weight for p in valid)/total
+    band="unknown" if coverage<.6 else "high" if score<.55 else "moderate" if score<.8 else "low"
+    return OffensiveLineAssessment(round(score,4),out,band,round(coverage,4))

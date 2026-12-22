@@ -1576,7 +1576,7 @@ def create_lineup_override(
         raise HTTPException(status_code=404, detail="Start/sit decision not found")
     snapshot = decision.decision_snapshot
     eligibility = evaluate_lineup_eligibility(
-        session, owner_id=user.user_id, provider=snapshot.get("provider", "yahoo"),
+        session, owner_id=user.user_id, provider=decision.provider,
         league_id=decision.league_id, season=decision.season,
         player_ids=[payload.override_player_id], lineup_slot=snapshot.get("lineup_slot", ""),
     )
@@ -1586,7 +1586,7 @@ def create_lineup_override(
     try:
         row = record_lineup_override(session, owner_id=user.user_id, decision_id=decision_id,
             override_player_id=payload.override_player_id, reason=payload.reason,
-            created_at=datetime.now(UTC))
+            created_at=datetime.now(UTC), eligibility_verified=True)
         session.commit()
     except (ValueError, PermissionError) as exc:
         session.rollback()

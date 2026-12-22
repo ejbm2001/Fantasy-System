@@ -40,7 +40,10 @@ def parse_yahoo_roster_players(session:Session,payload:dict)->list[YahooRosterPl
         if canonical is None:raise LookupError("Yahoo player crosswalk references an unknown canonical player")
         eligible=item.get("eligible_positions") or item.get("eligible_position") or []
         if isinstance(eligible,str):eligible=[eligible]
-        eligible=[str(x).upper() for x in eligible if x]
-        players.append(YahooRosterPlayer(provider_player_id=provider_id,canonical_player_id=canonical.canonical_player_id,full_name=canonical.full_name,position=canonical.position,eligible_positions=eligible,selected_position=item.get("selected_position")))
+        eligible=[str(x.get("position") or x.get("name") or "").upper() if isinstance(x,dict) else str(x).upper() for x in eligible if x]
+        eligible=[x for x in eligible if x]
+        selected=item.get("selected_position")
+        if isinstance(selected,dict): selected=selected.get("position") or selected.get("name")
+        players.append(YahooRosterPlayer(provider_player_id=provider_id,canonical_player_id=canonical.canonical_player_id,full_name=canonical.full_name,position=canonical.position,eligible_positions=eligible,selected_position=str(selected).upper() if selected else None))
     if not players:raise ValueError("Yahoo roster payload contains no resolvable players")
     return players

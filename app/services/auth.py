@@ -24,6 +24,9 @@ def _decode_segment(value: str) -> bytes:
 
 def decode_access_token(token: str, *, secret: str,
                         now: datetime | None = None) -> AuthenticatedUser:
+    current = now or datetime.now(UTC)
+    if current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("now must be timezone-aware")
     if not isinstance(token, str) or not secret:
         raise InvalidAccessToken("token or signing key is missing")
     parts = token.split(".")
@@ -44,9 +47,6 @@ def decode_access_token(token: str, *, secret: str,
         raise InvalidAccessToken("invalid token signature")
     if not isinstance(claims, dict) or claims.get("iss") != "dna" or claims.get("aud") != "dna-api":
         raise InvalidAccessToken("invalid token issuer or audience")
-    current = now or datetime.now(UTC)
-    if current.tzinfo is None or current.utcoffset() is None:
-        raise ValueError("now must be timezone-aware")
     timestamp = current.timestamp()
     exp, iat = claims.get("exp"), claims.get("iat")
     if not isinstance(exp, (int, float)) or isinstance(exp, bool) or exp <= timestamp:

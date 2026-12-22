@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
+from app.core.config import get_settings, secret_value
 from app.db.models import OAuthTokenRow, SourceRegistryRow
 from app.db.predictions import PredictionOutcomeRow, PredictionRow, WaiverDecisionRow
 from app.db.repositories import get_league_profile
@@ -118,7 +118,7 @@ def register_sportsdataio_source(
     session: Session = Depends(get_db_session),
 ) -> dict:
     """Register the provider as disabled; enabling it remains a separate operator action."""
-    expected_key = settings.dna_operations_key
+    expected_key = secret_value(settings.dna_operations_key)
     if not expected_key:
         raise HTTPException(
             status_code=503,
@@ -154,7 +154,7 @@ def enable_sportsdataio_source(
         raise HTTPException(status_code=503, detail="Operations sync is not configured")
     if not operations_key or not hmac.compare_digest(operations_key, expected_key):
         raise HTTPException(status_code=403, detail="Operations authorization failed")
-    if not settings.sportsdataio_api_key:
+    if not secret_value(settings.sportsdataio_api_key):
         raise HTTPException(status_code=503, detail="SportsDataIO API key is not configured")
     try:
         source = ensure_sportsdataio_source(session)

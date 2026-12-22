@@ -50,3 +50,68 @@ class PredictionOutcomeRow(Base):
     source_record_id: Mapped[str] = mapped_column(String(200))
     retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     scored_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class StartSitDecisionRow(Base):
+    __tablename__ = "start_sit_decisions"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(String(160), index=True)
+    provider: Mapped[str] = mapped_column(String(40))
+    league_id: Mapped[str] = mapped_column(String(160), index=True)
+    season: Mapped[int] = mapped_column(index=True)
+    week: Mapped[int] = mapped_column(index=True)
+    season_type: Mapped[str] = mapped_column(String(8))
+    recommended_player_id: Mapped[str] = mapped_column(String(160), index=True)
+    alternative_player_id: Mapped[str] = mapped_column(String(160), index=True)
+    recommended_projected_points: Mapped[float] = mapped_column(Float)
+    alternative_projected_points: Mapped[float] = mapped_column(Float)
+    decision_snapshot: Mapped[dict] = mapped_column(JSON)
+    decision_digest: Mapped[str] = mapped_column(String(64))
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    __table_args__ = (UniqueConstraint("owner_id", "decision_digest", name="uq_start_sit_owner_digest"),)
+
+
+class StartSitOutcomeRow(Base):
+    __tablename__ = "start_sit_outcomes"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    decision_id: Mapped[str] = mapped_column(ForeignKey("start_sit_decisions.id", ondelete="RESTRICT"), unique=True)
+    recommended_actual_points: Mapped[float] = mapped_column(Float)
+    alternative_actual_points: Mapped[float] = mapped_column(Float)
+    actual_source: Mapped[str] = mapped_column(String(120))
+    source_record_id: Mapped[str] = mapped_column(String(200))
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    scored_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class WaiverDecisionRow(Base):
+    __tablename__ = "waiver_decisions"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(String(160), index=True)
+    provider: Mapped[str] = mapped_column(String(40))
+    league_id: Mapped[str] = mapped_column(String(160), index=True)
+    season: Mapped[int] = mapped_column(index=True)
+    week: Mapped[int] = mapped_column(index=True)
+    season_type: Mapped[str] = mapped_column(String(8))
+    add_player_id: Mapped[str] = mapped_column(String(160), index=True)
+    drop_player_id: Mapped[str] = mapped_column(String(160), index=True)
+    add_projected_points: Mapped[float | None] = mapped_column(Float, nullable=True)
+    drop_projected_points: Mapped[float | None] = mapped_column(Float, nullable=True)
+    horizon_weeks: Mapped[int] = mapped_column(Integer)
+    decision_snapshot: Mapped[dict] = mapped_column(JSON)
+    decision_digest: Mapped[str] = mapped_column(String(64))
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class WaiverOutcomeRow(Base):
+    __tablename__ = "waiver_outcomes"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    decision_id: Mapped[str] = mapped_column(ForeignKey("waiver_decisions.id", ondelete="RESTRICT"), index=True)
+    acquired: Mapped[bool] = mapped_column(Boolean)
+    add_actual_points: Mapped[float | None] = mapped_column(Float, nullable=True)
+    drop_actual_points: Mapped[float | None] = mapped_column(Float, nullable=True)
+    horizon_weeks: Mapped[int] = mapped_column(Integer)
+    actual_source: Mapped[str] = mapped_column(String(120))
+    source_record_id: Mapped[str] = mapped_column(String(200))
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    scored_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (UniqueConstraint("decision_id", "horizon_weeks", name="uq_waiver_outcome_horizon"),)

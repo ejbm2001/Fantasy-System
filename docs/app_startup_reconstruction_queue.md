@@ -22,7 +22,7 @@
 ### Authentication and operations
 - Trusted account registration / token issuance, issuer management, signing-key rotation, and production identity-provider integration are not implemented.
 - OAuth PKCE support and full Yahoo callback/token-refresh tests against Yahoo are not established.
-- Outcome capture endpoints are operator-key protected; outcomes still require authoritative provider ingestion and source-record verification before they can be treated as validated training/calibration data.
+- Outcome capture endpoints require a separate operations key in addition to tenant authentication; outcomes still require authoritative provider ingestion and source-record verification before they can be treated as validated training/calibration data.
 - Database-level append-only enforcement and production migration/backup/restore validation remain outstanding.
 
 ### Yahoo and league truth

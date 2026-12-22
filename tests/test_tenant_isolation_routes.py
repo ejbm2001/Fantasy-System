@@ -38,3 +38,27 @@ def test_league_and_prediction_reads_do_not_cross_tenant():
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
+
+def test_outcome_ingestion_requires_separate_operator_authorization(monkeypatch):
+    from fastapi.testclient import TestClient
+    import app.main as main_module
+    from app.main import app
+    from app.schemas.identity import AuthenticatedUser
+    from app.services.auth import get_authenticated_user
+    from app.db.session import get_db_session
+    engine=create_engine("sqlite://",connect_args={"check_same_thread":False},poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    def db_override():
+        with Session(engine) as session: yield session
+    app.dependency_overrides[get_db_session]=db_override
+    app.dependency_overrides[get_authenticated_user]=lambda:AuthenticatedUser(user_id="tenant-a")
+    monkeypatch.setattr(main_module.settings,"dna_operations_key",None)
+    try:
+        response=TestClient(app).post("/v1/predictions/p1/outcomes",json={
+            "actual_value":12,"actual_source":"boxscore","source_record_id":"r1",
+            "retrieved_at":"2026-12-22T12:00:00Z"
+        })
+        assert response.status_code==503
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()

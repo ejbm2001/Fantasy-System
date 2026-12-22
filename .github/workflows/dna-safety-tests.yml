@@ -1,4 +1,5 @@
 name: D.N.A. Safety Tests
+# Full regression baseline: evidence ingestion plus independent decision safety gates
 
 on:
   push:

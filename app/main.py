@@ -149,7 +149,7 @@ def enable_sportsdataio_source(
     session: Session = Depends(get_db_session),
 ) -> dict:
     """Explicitly enable the provider after an operator configures a subscription key."""
-    expected_key = settings.dna_operations_key
+    expected_key = secret_value(settings.dna_operations_key)
     if not expected_key:
         raise HTTPException(status_code=503, detail="Operations sync is not configured")
     if not operations_key or not hmac.compare_digest(operations_key, expected_key):
@@ -183,7 +183,7 @@ def disable_sportsdataio_source(
     session: Session = Depends(get_db_session),
 ) -> dict:
     """Disable SportsDataIO evidence ingestion immediately."""
-    expected_key = settings.dna_operations_key
+    expected_key = secret_value(settings.dna_operations_key)
     if not expected_key:
         raise HTTPException(status_code=503, detail="Operations sync is not configured")
     if not operations_key or not hmac.compare_digest(operations_key, expected_key):
@@ -207,7 +207,7 @@ def run_sportsdataio_nfl_sync(
     session: Session = Depends(get_db_session),
 ) -> dict:
     """Run one bounded NFL feed batch; never expose this to ordinary fantasy users."""
-    expected_key = settings.dna_operations_key
+    expected_key = secret_value(settings.dna_operations_key)
     if not expected_key:
         raise HTTPException(
             status_code=503,

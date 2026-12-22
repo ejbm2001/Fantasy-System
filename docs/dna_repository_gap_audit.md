@@ -15,9 +15,10 @@ The repository is an early backend foundation, not yet the complete D.N.A. decis
 - SportsDataIO NFL evidence ingestion adapter with explicit provider-player crosswalk requirements and source-registry gates.
 - SportsDataIO ingestion tests.
 - Supporting Cast Impact & Dependency Engine isolated utility, tests, and design documentation.
-- A GitHub Actions workflow for the isolated Supporting Cast unit-test file.
+- Provider-agnostic League Truth Lock utility, tests, and integration contract documentation.
+- GitHub Actions workflow covering both isolated safety test modules.
 
-Presence in a file does not prove runtime integration, provider entitlement, or production operation. The Actions workflow has been committed, but no workflow run or status result has yet been observed.
+Presence in a file does not prove runtime integration, provider entitlement, or production operation. The isolated safety workflow completed successfully on 2026-12-22 for commit `9bfea34c5568d5d91b2de30d132ef9691b36eb68`; both test files passed. This does not validate application startup or Yahoo integration.
 
 ## Structural blockers confirmed
 
@@ -26,7 +27,7 @@ Presence in a file does not prove runtime integration, provider entitlement, or 
 3. The ingestion test refers to `tests/fixtures/sportsdataio/2026REG-week14`, but that fixture directory and its JSON files are absent from the inspected tree.
 4. No Python dependency manifest, lockfile, or documented supported runtime is present.
 5. No historical copy of the missing application modules was found in the initial commit or path-specific commit history checks.
-6. The new CI workflow is intentionally scoped to the isolated supporting-cast test. It does not claim the application or ingestion suite is runnable.
+6. The CI workflow is intentionally scoped to the two isolated safety modules. It does not claim the application or ingestion suite is runnable.
 
 ## Designed but not yet evidenced as implemented in this repository
 
@@ -43,7 +44,7 @@ Presence in a file does not prove runtime integration, provider entitlement, or 
 - Fully verified multi-league isolation for Return of the Masters and House of Pain.
 - Complete Yahoo league/team/roster/settings/transactions synchronization and freshness checks.
 - End-to-end OAuth lifecycle validation against a real approved Yahoo application.
-- League Truth Lock that blocks advice when identity, scoring, roster, opponent, or availability evidence is missing or stale.
+- League Truth Lock integration into the application decision routes; a standalone fail-closed gate now exists, but callers do not yet invoke it.
 - League-specific scoring and eligibility integration across every decision endpoint.
 
 ### Player, team, and game intelligence
@@ -89,12 +90,14 @@ Presence in a file does not prove runtime integration, provider entitlement, or 
 | Work item | Status |
 |---|---|
 | Supporting Cast calculator | Implemented, isolated |
-| Supporting Cast tests | Committed; execution not yet observed |
-| Supporting Cast CI workflow | Committed; workflow run not yet observed |
+| Supporting Cast tests | Tested; included in passing isolated CI run |
+| League Truth Lock utility | Implemented, isolated; 16 targeted test cases included in passing CI run |
+| Isolated safety CI | Passed; run 51067723323, both test files successful |
+| League Truth Lock route integration | Not integrated; application foundation missing |
 | SportsDataIO ingestion | Source and tests present; required fixtures and imported dependencies absent |
 | FastAPI application startup | Blocked by missing tracked modules |
 | Yahoo OAuth/live provider integration | Not verified; external Yahoo approval remains a blocker |
-| Multi-league League Truth Lock | Designed; not evidenced as implemented |
+| Multi-league League Truth Lock | Standalone gate implemented; provider retrieval, tenant authorization, and route integration remain open |
 | Merge/deployment | Not performed |
 
 ## Recommended build order
@@ -102,7 +105,7 @@ Presence in a file does not prove runtime integration, provider entitlement, or 
 1. **Recover or reconstruct the missing application foundation:** restore core/database/schema/service modules from an authoritative source or rebuild them with tests; do not create placeholder imports.
 2. **Restore dependency and fixture reproducibility:** pin supported Python/dependencies and restore sanitized fixture data with provenance.
 3. **Establish a full CI baseline:** run all unit/integration tests and application import/startup checks; preserve actual results.
-4. **League Truth Lock:** enforce verified league/team/scoring/roster/opponent context and fail closed on missing or stale evidence.
+4. **League Truth Lock integration:** connect the standalone gate to authenticated routes after the application foundation is restored.
 5. **Evidence and identity graph:** canonical player/team identities, crosswalk coverage, source provenance, freshness, conflicts and account isolation.
 6. **Supporting-cast and injury domino graph:** add real usage-derived edges and role-specific impact; keep point adjustments disabled until calibrated.
 7. **Decision engine integration:** scenario distributions, counterfactuals, matchup win probability and Decision Value.

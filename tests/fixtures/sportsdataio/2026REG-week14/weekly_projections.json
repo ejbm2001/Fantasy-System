@@ -1,0 +1,10 @@
+[
+  {
+    "PlayerID": 123,
+    "DeclaredInactive": true,
+    "ScoringFormat": "ppr",
+    "StandardDeviation": 5,
+    "GameDate": "2026-12-13T13:00:00",
+    "FantasyPoints": 15.2
+  }
+]

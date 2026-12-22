@@ -14,6 +14,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: dna-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   isolated-safety-tests:
     name: Evidence, league-truth, and ingestion tests

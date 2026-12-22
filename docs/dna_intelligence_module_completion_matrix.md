@@ -104,3 +104,16 @@ Use these statuses in the project ledger: **Designed**, **Implemented (isolated)
 ## Completion rule
 
 D.N.A. is not intelligence-complete when the API merely starts or tests pass for isolated utilities. All applicable modules above must be implemented, integrated, tested, and (where they influence probabilities or recommendations) calibrated. External blockers such as Yahoo approval must be listed separately; they do not excuse building safe mock/fixture-based workflows, but they do prevent claims of live-provider verification.
+
+
+## Verified implementation ledger (2026-12-22)
+
+| Capability | Repository evidence | Current status | Not yet established |
+|---|---|---|---|
+| Prediction persistence | `app/db/predictions.py`, persistence tests | Implemented (isolated); CI run for prior commit passed | API integration, tenant-scoped outcome route, DB-level immutability |
+| Prediction capture | `app/services/prediction_ledger.py`, ledger tests | Implemented (isolated); CI run for prior commit passed | End-to-end capture/read/score workflow |
+| Prediction outcome capture | `app/services/prediction_outcomes.py`, outcome tests | Implemented (isolated); CI pending at time of ledger update | Verified production box-score ingestion, correction workflow, calibration reports |
+| Supporting-cast risk | `app/services/supporting_cast_impact.py`, focused tests | Implemented (isolated) | Dependency graph inference, calibrated player impact, orchestrator integration |
+| Market context | `app/services/market_intelligence.py`, focused tests | Implemented (isolated); CI pending at time of ledger update | Provider ingestion, line history, minimum-sample policy, calibration, orchestrator integration |
+
+These statuses are intentionally conservative. No isolated module is treated as integrated or production-ready merely because its unit tests pass.

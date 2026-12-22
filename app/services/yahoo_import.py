@@ -21,7 +21,8 @@ def extract_yahoo_user_team_ids(payload:dict)->dict[str,str]:
     result={}
     for item in _walk(payload):
         key=item.get("league_key");team_key=item.get("team_key")
-        if not key or not team_key or ".l." not in str(key) or ".t." not in str(team_key):continue
-        league_id=str(key).split(".l.")[-1];team_id=str(team_key).split(".t.")[-1]
+        if not team_key or ".l." not in str(team_key) or ".t." not in str(team_key):continue
+        league_key=str(key) if key and ".l." in str(key) else str(team_key).split(".t.")[0]
+        league_id=league_key.split(".l.")[-1];team_id=str(team_key).split(".t.")[-1]
         if team_id.isdigit():result[league_id]=team_id
     return result

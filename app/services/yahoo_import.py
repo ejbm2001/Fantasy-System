@@ -40,6 +40,12 @@ def extract_yahoo_league_team_refs(payload:dict)->list[dict]:
 def extract_yahoo_free_agent_refs(payload:dict)->list[dict]:
     found={}
     for item in _walk(payload):
+        raw=item.get("player")
+        if isinstance(raw,list):
+            flattened={}
+            for part in raw:
+                if isinstance(part,dict):flattened.update(part)
+            item={**item,**flattened}
         player_id=item.get("player_id")
         if player_id is None:continue
         pid=str(player_id)

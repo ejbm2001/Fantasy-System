@@ -19,7 +19,12 @@ def test_league_truth_profile_promotes_only_when_every_fact_is_verified():
         partial=[TruthEvidence(field="league_identity",value="l1",state="verified",source="yahoo",retrieved_at=NOW,league_id="l1",team_id="8",season=2026)]
         profile,audit=reconcile_league_profile(s,owner_id="tenant-a",profile=p,evidence=partial,as_of=NOW)
         assert profile.verification_state=="partial" and audit.status=="block"
-        full=[TruthEvidence(field=f,value={"verified":True},state="verified",source="yahoo",retrieved_at=NOW,league_id="l1",team_id="8",season=2026) for f in REQUIRED_FIELDS]
+        values={"league_identity":"l1","team_identity":"8",
+            "scoring_settings":{"configuration_hash":"a"*64,"settings":{}},
+            "roster":{"team_id":"8","player_ids":["p1"]},
+            "opponent":{"opponent_team_id":"2"},
+            "availability":{"player_id":"p1","status":"active"}}
+        full=[TruthEvidence(field=f,value=values[f],state="verified",source="yahoo",retrieved_at=NOW,league_id="l1",team_id="8",season=2026) for f in REQUIRED_FIELDS]
         profile,audit=reconcile_league_profile(s,owner_id="tenant-a",profile=p,evidence=full,as_of=NOW)
         assert profile.verification_state=="verified" and audit.status=="allow"
         with pytest.raises(PermissionError):

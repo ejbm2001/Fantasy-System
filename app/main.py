@@ -42,7 +42,7 @@ from app.services.oauth_token_vault import (
 )
 from app.services.projection_evidence import load_verified_player_projection
 from app.services.prediction_ledger import record_prediction
-from app.services.prediction_outcomes import record_prediction_outcome
+from app.services.verified_outcome_capture import capture_prediction_outcome_from_evidence, capture_start_sit_outcome_from_evidence
 from app.services.orchestrator import orchestrate_start_sit_comparison as compare_start_sit, orchestrate_scenarios as analyze_start_sit_scenarios
 from app.services.recommendation_explanation import build_recommendation_explanation
 from app.services.roster_eligibility import (
@@ -1396,14 +1396,11 @@ def capture_prediction_outcome(
         raise HTTPException(status_code=403, detail="Outcome ingestion authorization failed")
 
     try:
-        outcome = record_prediction_outcome(
+        outcome = capture_prediction_outcome_from_evidence(
             session,
             owner_id=user.user_id,
             prediction_id=prediction_id,
-            actual_value=payload.actual_value,
-            actual_source=payload.actual_source,
             source_record_id=payload.source_record_id,
-            retrieved_at=payload.retrieved_at,
             scored_at=datetime.now(UTC),
         )
         session.commit()
@@ -1432,15 +1429,12 @@ def capture_start_sit_outcome(
         raise HTTPException(status_code=403, detail="Outcome ingestion authorization failed")
 
     try:
-        outcome = record_start_sit_outcome(
+        outcome = capture_start_sit_outcome_from_evidence(
             session,
             owner_id=user.user_id,
             decision_id=decision_id,
-            recommended_actual_points=payload.recommended_actual_points,
-            alternative_actual_points=payload.alternative_actual_points,
-            actual_source=payload.actual_source,
-            source_record_id=payload.source_record_id,
-            retrieved_at=payload.retrieved_at,
+            recommended_source_record_id=payload.recommended_source_record_id,
+            alternative_source_record_id=payload.alternative_source_record_id,
             scored_at=datetime.now(UTC),
         )
         session.commit()

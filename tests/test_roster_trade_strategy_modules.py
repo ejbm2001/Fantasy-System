@@ -39,7 +39,9 @@ def test_alerts_and_provider_circuit_breaker():
 
 def test_transaction_intent_and_rival_transaction_monitoring():
     intent=assess_transaction_intent(TeamNeedEvidence("t","RB",1,2,1,3,"in_contention","league",NOW),as_of=NOW)
-    assert intent.urgency_band=="high"
+    assert intent.urgency_band=="moderate"
+    severe=assess_transaction_intent(TeamNeedEvidence("t","RB",0,2,2,3,"in_contention","league",NOW),as_of=NOW)
+    assert severe.urgency_band=="high"
     before=[RosterTransaction("opp","p","hold","RB","yahoo",NOW)]
     after=[RosterTransaction("opp","p","drop","RB","yahoo",NOW)]
     assert detect_rival_transactions(before,after,as_of=NOW)[0].action=="drop"

@@ -14,6 +14,7 @@ class EvidenceCategory(str, Enum):
     USAGE = "usage"
     OPPONENT = "opponent"
     DEFENSE = "defense"
+    ACTUAL_STATS = "actual_stats"
 
 
 class EvidenceState(str, Enum):

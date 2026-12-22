@@ -21,7 +21,4 @@ class YahooDisconnectRequest(BaseModel):
 
 class PredictionOutcomeCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    actual_value: float
-    actual_source: str = Field(min_length=1, max_length=120)
     source_record_id: str = Field(min_length=1, max_length=200)
-    retrieved_at: datetime

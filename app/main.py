@@ -14,9 +14,9 @@ from app.db.repositories import get_league_profile
 from app.db.session import get_db_session
 from app.schemas.health import HealthResponse
 from app.schemas.identity import AuthenticatedUser
-from app.schemas.prediction import PredictionCaptureCreate, YahooDisconnectRequest
+from app.schemas.prediction import PredictionCaptureCreate, PredictionOutcomeCreate, YahooDisconnectRequest
 from app.schemas.league import LeagueProfileResponse
-from app.schemas.start_sit import StartSitDecisionCreate, StartSitDecisionCreated
+from app.schemas.start_sit import StartSitDecisionCreate, StartSitDecisionCreated, StartSitOutcomeCreate, StartSitOutcomeCreated
 from app.schemas.waiver import (
     WaiverDecisionCreate,
     WaiverDecisionCreated,
@@ -32,8 +32,6 @@ from app.services.data_integrity import INTEGRITY_POLICY_VERSION
 from app.services.decision_engine import (
     ScoringFormat,
     StartSitComparisonInput,
-    analyze_start_sit_scenarios,
-    compare_start_sit,
 )
 from app.services.decision_gate import GateStatus, evaluate_persisted_player_evidence
 from app.services.oauth_state import InvalidOAuthState
@@ -44,6 +42,8 @@ from app.services.oauth_token_vault import (
 )
 from app.services.projection_evidence import load_verified_player_projection
 from app.services.prediction_ledger import record_prediction
+from app.services.prediction_outcomes import record_prediction_outcome
+from app.services.orchestrator import orchestrate_start_sit_comparison as compare_start_sit, orchestrate_scenarios as analyze_start_sit_scenarios
 from app.services.recommendation_explanation import build_recommendation_explanation
 from app.services.roster_eligibility import (
     evaluate_lineup_eligibility,
@@ -60,6 +60,7 @@ from app.services.sportsdataio_ingestion import sync_sportsdataio_nfl
 from app.services.sportsdataio_registry import ensure_sportsdataio_source
 from app.services.start_sit_accuracy import (
     record_start_sit_decision,
+    record_start_sit_outcome,
     start_sit_accuracy_report,
 )
 from app.services.waiver_accuracy import (
@@ -1340,6 +1341,7 @@ def create_waiver_outcome(
     try:
         outcome = record_waiver_outcome(
             session,
+            owner_id=user.user_id,
             decision_id=decision_id,
             scored_at=datetime.now(UTC),
             **payload.model_dump(),
@@ -1369,3 +1371,62 @@ def read_waiver_accuracy(
         league_id=league_id,
         horizon_weeks=horizon_weeks,
     )
+
+
+@app.post("/v1/predictions/{prediction_id}/outcomes", tags=["predictions"])
+def capture_prediction_outcome(
+    prediction_id: str,
+    payload: PredictionOutcomeCreate,
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Append a verified post-kickoff result to this tenant's prediction ledger."""
+    try:
+        outcome = record_prediction_outcome(
+            session,
+            owner_id=user.user_id,
+            prediction_id=prediction_id,
+            actual_value=payload.actual_value,
+            actual_source=payload.actual_source,
+            source_record_id=payload.source_record_id,
+            retrieved_at=payload.retrieved_at,
+            scored_at=datetime.now(UTC),
+        )
+        session.commit()
+    except LookupError as exc:
+        session.rollback()
+        raise HTTPException(status_code=404, detail="Prediction not found") from exc
+    except (ValueError, IntegrityError) as exc:
+        session.rollback()
+        raise HTTPException(status_code=409, detail="Prediction outcome failed validation or already exists") from exc
+    return {"outcome_id": outcome.id, "prediction_id": prediction_id, "status": "recorded_immutable"}
+
+
+@app.post("/v1/decisions/start-sit/{decision_id}/outcomes", response_model=StartSitOutcomeCreated, tags=["decisions"])
+def capture_start_sit_outcome(
+    decision_id: str,
+    payload: StartSitOutcomeCreate,
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> StartSitOutcomeCreated:
+    """Record the verified realized scores for a previously captured start/sit pair."""
+    try:
+        outcome = record_start_sit_outcome(
+            session,
+            owner_id=user.user_id,
+            decision_id=decision_id,
+            recommended_actual_points=payload.recommended_actual_points,
+            alternative_actual_points=payload.alternative_actual_points,
+            actual_source=payload.actual_source,
+            source_record_id=payload.source_record_id,
+            retrieved_at=payload.retrieved_at,
+            scored_at=datetime.now(UTC),
+        )
+        session.commit()
+    except LookupError as exc:
+        session.rollback()
+        raise HTTPException(status_code=404, detail="Start/sit decision not found") from exc
+    except (ValueError, IntegrityError) as exc:
+        session.rollback()
+        raise HTTPException(status_code=409, detail="Start/sit outcome failed validation or already exists") from exc
+    return StartSitOutcomeCreated(outcome_id=outcome.id, status="recorded_immutable")

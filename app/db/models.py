@@ -1,0 +1,68 @@
+"""Core evidence-store tables used by provider ingestion."""
+from __future__ import annotations
+from datetime import datetime, UTC
+from uuid import uuid4
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column
+from app.db.base import Base
+
+
+def new_id() -> str:
+    return str(uuid4())
+
+
+class SourceRegistryRow(Base):
+    __tablename__ = "source_registry"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    provider_key: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    display_name: Mapped[str] = mapped_column(String(160))
+    source_type: Mapped[str] = mapped_column(String(80))
+    supported_categories: Mapped[list] = mapped_column(JSON, default=list)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    authority_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class NFLPlayerRow(Base):
+    __tablename__ = "nfl_players"
+    canonical_player_id: Mapped[str] = mapped_column(String(160), primary_key=True)
+    full_name: Mapped[str] = mapped_column(String(200), index=True)
+    position: Mapped[str] = mapped_column(String(12), index=True)
+    current_team: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    roster_status: Mapped[str] = mapped_column(String(40), default="unknown")
+    source_provider: Mapped[str] = mapped_column(String(80))
+    source_record_id: Mapped[str] = mapped_column(String(160))
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class PlayerCrosswalkRow(Base):
+    __tablename__ = "player_crosswalks"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    provider: Mapped[str] = mapped_column(String(80))
+    provider_player_id: Mapped[str] = mapped_column(String(160))
+    canonical_player_id: Mapped[str] = mapped_column(ForeignKey("nfl_players.canonical_player_id"))
+    __table_args__ = (UniqueConstraint("provider", "provider_player_id"),)
+
+
+class EvidenceRow(Base):
+    __tablename__ = "evidence"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    entity_id: Mapped[str] = mapped_column(String(160), index=True)
+    category: Mapped[str] = mapped_column(String(80), index=True)
+    value: Mapped[str] = mapped_column(Text)
+    provider: Mapped[str] = mapped_column(String(80))
+    state: Mapped[str] = mapped_column(String(40))
+    source_url: Mapped[str] = mapped_column(Text)
+    source_record_id: Mapped[str] = mapped_column(String(200))
+    payload_sha256: Mapped[str] = mapped_column(String(64))
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (UniqueConstraint("entity_id", "category", "provider", "source_record_id"),)
+
+
+class ConflictRow(Base):
+    __tablename__ = "evidence_conflicts"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    entity_id: Mapped[str] = mapped_column(String(160))
+    category: Mapped[str] = mapped_column(String(80))
+    values: Mapped[list] = mapped_column(JSON)
+    providers: Mapped[list] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))

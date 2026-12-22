@@ -29,7 +29,6 @@ These are not all integrated into the API. In particular, the partial `decision_
 - `app.db.models.PredictionRow`
 - `app.db.models.PredictionOutcomeRow`
 - `app.db.models.WaiverDecisionRow`
-- `app.db.repositories.get_league_profile`
 
 ### Request/response schemas
 - `app.schemas.health`
@@ -53,7 +52,6 @@ These are not all integrated into the API. In particular, the partial `decision_
 - `app.services.roster_eligibility`
 - `app.services.scenario_engine`
 - `app.services.scenario_evidence`
-- `app.services.sportsdataio_registry`
 - `app.services.start_sit_accuracy`
 - `app.services.waiver_accuracy`
 - `app.services.yahoo_api`

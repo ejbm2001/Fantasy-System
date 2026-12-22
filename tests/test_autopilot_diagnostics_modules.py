@@ -37,13 +37,15 @@ def test_opponent_surge_and_weekly_priority_adds():
 
 def test_self_diagnostics_never_exposes_configured_secret_values():
     engine=create_engine("sqlite://");Base.metadata.create_all(engine)
-    cfg=SimpleNamespace(jwt_secret=SecretStr("jwt"),oauth_encryption_key=SecretStr("enc"),
-        yahoo_client_id=SecretStr("id"),yahoo_client_secret=SecretStr("secret"),
+    cfg=SimpleNamespace(jwt_secret=SecretStr("sensitive-jwt-value"),oauth_encryption_key=SecretStr("sensitive-encryption-value"),
+        yahoo_client_id=SecretStr("client-id-value"),yahoo_client_secret=SecretStr("client-secret-value"),
         yahoo_redirect_uri="https://example/callback",sportsdataio_api_key=None)
     with Session(engine) as s:
         s.add(SourceRegistryRow(provider_key="yahoo",display_name="Yahoo",source_type="api",supported_categories=[],enabled=True));s.flush()
         report=run_system_diagnostics(s,settings=cfg,now=NOW)
         assert report.status=="warning"
         assert report.checks["jwt_signing_key"]=="configured"
-        assert "jwt" not in str(report)
+        assert "sensitive-jwt-value" not in str(report)
+        assert "sensitive-encryption-value" not in str(report)
+        assert "client-secret-value" not in str(report)
     engine.dispose()

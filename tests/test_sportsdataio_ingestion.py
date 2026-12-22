@@ -480,3 +480,30 @@ def test_ingested_sportsdataio_projection_is_consumable_by_decision_loader(sessi
     assert projection.source == SOURCE_KEY
     assert projection.source_record_id == "projection:2026REG:14:123"
     assert projection.retrieved_at == NOW
+
+
+def test_settings_secretstr_is_unwrapped_only_at_provider_boundary(session, monkeypatch):
+    from types import SimpleNamespace
+    from pydantic import SecretStr
+    import app.services.sportsdataio_ingestion as ingestion
+
+    observed = {}
+    class FakeClient:
+        def __init__(self, api_key):
+            observed["api_key"] = api_key
+
+    def fake_ingest(_session, client, **kwargs):
+        return {"status": "test", "api_key_seen": observed["api_key"]}
+
+    monkeypatch.setattr(ingestion, "SportsDataIOClient", FakeClient)
+    monkeypatch.setattr(ingestion, "ingest_sportsdataio_feeds", fake_ingest)
+    result = ingestion.sync_sportsdataio_nfl(
+        session,
+        settings=SimpleNamespace(sportsdataio_api_key=SecretStr("secret-value")),
+        season="2026REG",
+        week=14,
+        transaction_date=date(2026, 12, 7),
+        retrieved_at=NOW,
+    )
+    assert result["status"] == "test"
+    assert result["api_key_seen"] == "secret-value"

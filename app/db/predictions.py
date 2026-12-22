@@ -1,0 +1,52 @@
+"""Tenant-scoped immutable prediction and outcome persistence models."""
+from __future__ import annotations
+
+from datetime import datetime
+from sqlalchemy import DateTime, Float, ForeignKey, JSON, String, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db.base import Base
+from app.db.models import new_id
+
+
+class PredictionRow(Base):
+    __tablename__ = "predictions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(String(160), index=True)
+    prediction_key: Mapped[str] = mapped_column(String(200))
+    league_id: Mapped[str] = mapped_column(String(160), index=True)
+    season: Mapped[int] = mapped_column(index=True)
+    week: Mapped[int] = mapped_column(index=True)
+    season_type: Mapped[str] = mapped_column(String(8))
+    subject_type: Mapped[str] = mapped_column(String(40))
+    subject_id: Mapped[str] = mapped_column(String(160), index=True)
+    position: Mapped[str] = mapped_column(String(12))
+    prediction_type: Mapped[str] = mapped_column(String(40))
+    scoring_format: Mapped[str] = mapped_column(String(40))
+    predicted_value: Mapped[float] = mapped_column(Float)
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    model_version: Mapped[str] = mapped_column(String(120))
+    evidence_snapshot: Mapped[dict] = mapped_column(JSON)
+    prediction_digest: Mapped[str] = mapped_column(String(64))
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    lock_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    kickoff_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        UniqueConstraint("owner_id", "prediction_key", name="uq_prediction_owner_key"),
+    )
+
+
+class PredictionOutcomeRow(Base):
+    __tablename__ = "prediction_outcomes"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    prediction_id: Mapped[str] = mapped_column(
+        ForeignKey("predictions.id", ondelete="RESTRICT"), unique=True, index=True
+    )
+    actual_value: Mapped[float] = mapped_column(Float)
+    actual_source: Mapped[str] = mapped_column(String(120))
+    source_record_id: Mapped[str] = mapped_column(String(200))
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    scored_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

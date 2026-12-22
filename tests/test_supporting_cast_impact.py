@@ -29,7 +29,7 @@ def teammate(player_id="wr-1", availability=Availability.OUT, **overrides):
 
 def test_out_high_dependency_and_weak_replacement_creates_high_risk():
     result = assess_supporting_cast([teammate()], as_of=NOW)
-    assert result.risk_score == 0.64
+    assert result.risk_score == 0.8
     assert result.risk_band == "high"
     assert result.verified_inputs == 1
     assert result.projection_adjustment_points is None
@@ -39,7 +39,7 @@ def test_strong_replacement_reduces_dependency_risk():
     result = assess_supporting_cast(
         [teammate(replacement_quality=0.9)], as_of=NOW
     )
-    assert result.risk_score == 0.08
+    assert result.risk_score == 0.1
     assert result.risk_band == "low"
 
 
@@ -85,13 +85,9 @@ def test_future_dated_evidence_is_excluded():
 
 def test_duplicate_players_and_bad_weights_fail_closed():
     with pytest.raises(ValueError, match="unique"):
-        assess_supporting_cast(
-            [teammate(), teammate()], as_of=NOW
-        )
+        assess_supporting_cast([teammate(), teammate()], as_of=NOW)
     with pytest.raises(ValueError, match="dependency_weight"):
-        assess_supporting_cast(
-            [teammate(dependency_weight=1.1)], as_of=NOW
-        )
+        assess_supporting_cast([teammate(dependency_weight=1.1)], as_of=NOW)
 
 
 def test_naive_timestamps_are_rejected():

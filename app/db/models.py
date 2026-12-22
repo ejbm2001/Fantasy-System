@@ -66,3 +66,21 @@ class ConflictRow(Base):
     values: Mapped[list] = mapped_column(JSON)
     providers: Mapped[list] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+
+
+class LeagueProfileRow(Base):
+    __tablename__ = "league_profiles"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(String(160), index=True)
+    provider: Mapped[str] = mapped_column(String(40), index=True)
+    provider_user_id: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    provider_league_id: Mapped[str] = mapped_column(String(160))
+    provider_team_id: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    season: Mapped[int] = mapped_column(Integer)
+    configuration: Mapped[dict] = mapped_column(JSON, default=dict)
+    configuration_hash: Mapped[str] = mapped_column(String(64))
+    verification_state: Mapped[str] = mapped_column(String(40), default="partial")
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        UniqueConstraint("owner_id", "provider", "provider_league_id", "season"),
+    )

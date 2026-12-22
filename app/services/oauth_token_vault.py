@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.core.config import secret_value
+from app.core.config import get_settings, secret_value
 from app.db.models import OAuthTokenRow
 
 class TokenVaultUnavailable(RuntimeError):
@@ -64,7 +64,8 @@ def store_oauth_tokens(session: Session, *, owner_id: str, provider: str,
     return row
 
 def load_oauth_tokens(session: Session, *, owner_id: str, provider: str,
-                      provider_user_id: str, settings) -> dict | None:
+                      provider_user_id: str, settings=None) -> dict | None:
+    settings = settings or get_settings()
     row = session.scalar(select(OAuthTokenRow).where(
         OAuthTokenRow.owner_id == owner_id,
         OAuthTokenRow.provider == provider.lower(),

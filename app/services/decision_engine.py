@@ -1,3 +1,4 @@
+from __future__ import annotations
 """League-verified scoring and deterministic start/sit comparison primitives."""
 from dataclasses import dataclass
 from datetime import datetime, timedelta

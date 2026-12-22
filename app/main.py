@@ -1127,7 +1127,7 @@ def create_start_sit_decision(
 
     try:
         decision_payload = payload.model_dump(
-            exclude={"provider", "explanation", "evidence_snapshot"}
+            mode="json", exclude={"provider", "explanation", "evidence_snapshot"}
         )
         decision_payload.update(
             {
@@ -1143,8 +1143,8 @@ def create_start_sit_decision(
                 "alternative_position": eligibility_results[alternative_projection.player_id][
                     "verified_position"
                 ],
-                "recommended_kickoff_at": selected_kickoff,
-                "alternative_kickoff_at": alternative_kickoff,
+                "recommended_kickoff_at": selected_kickoff.isoformat(),
+                "alternative_kickoff_at": alternative_kickoff.isoformat(),
                 "confidence": None,
                 "model_version": comparison["model_version"],
             }
@@ -1296,7 +1296,7 @@ def create_waiver_decision(
         )
     try:
         decision_payload = payload.model_dump(
-            exclude={"provider", "explanation", "evidence_snapshot"}
+            mode="json", exclude={"provider", "explanation", "evidence_snapshot"}
         )
         decision_payload["evidence_snapshot"] = {
             "recommendation_explanation": explanation_report,

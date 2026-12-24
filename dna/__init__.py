@@ -1,7 +1,12 @@
 """D.N.A. fantasy-football intelligence foundation."""
 
 from .contracts import ContractAssessment, ContractEvent, ContractEventKind, assess_contract_event
-from .competitive_urgency import (\n    CompetitiveContext, CompetitiveUrgencyAssessment, InjuryReadiness,\n    assess_competitive_urgency,\n)\nfrom .nflverse_public import NflverseInjuryFeedConfig, NflverseInjuryReportAdapter
+from .competitive_urgency import (
+    CompetitiveContext, CompetitiveUrgencyAssessment, InjuryReadiness,
+    assess_competitive_urgency,
+)
+from .injury_decision import InjuryDecisionAssessment, InjuryDecisionInput, WorkloadReadiness, assess_injury_decision
+from .nflverse_public import NflverseInjuryFeedConfig, NflverseInjuryReportAdapter
 from .yahoo_schedule import YahooMatchup, YahooScheduleParseError, YahooScheduleResult, parse_yahoo_team_matchups
 from .yahoo_api import YahooApiError, YahooFantasyScheduleClient
 from .nflverse_contracts import (
@@ -47,7 +52,11 @@ from .providers.sportsdataio import SportsDataIOEndpoints, build_sportsdataio_ad
 __version__ = "0.1.0"
 
 __all__ = [
-    "ContractAssessment", "ContractEvent", "ContractEventKind", "assess_contract_event",\n    "CompetitiveContext", "CompetitiveUrgencyAssessment", "InjuryReadiness",\n    "assess_competitive_urgency",\n    "NflverseInjuryFeedConfig", "NflverseInjuryReportAdapter",
+    "ContractAssessment", "ContractEvent", "ContractEventKind", "assess_contract_event",
+    "CompetitiveContext", "CompetitiveUrgencyAssessment", "InjuryReadiness",
+    "assess_competitive_urgency",
+    "InjuryDecisionAssessment", "InjuryDecisionInput", "WorkloadReadiness", "assess_injury_decision",
+    "NflverseInjuryFeedConfig", "NflverseInjuryReportAdapter",
     "YahooMatchup", "YahooScheduleParseError", "YahooScheduleResult", "parse_yahoo_team_matchups",
     "YahooApiError", "YahooFantasyScheduleClient",
     "HistoricalContractRecord", "NflverseContractsAdapter",

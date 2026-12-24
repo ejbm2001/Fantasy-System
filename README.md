@@ -1,5 +1,12 @@
 # D.N.A. — Decision Network Advantage
 
+## Master requirements and active reconciliation — 2026-12-24
+
+The canonical product backlog and acceptance inventory is [Master Product Requirements & Implementation Ledger](docs/MASTER_PRODUCT_REQUIREMENTS_AND_IMPLEMENTATION_LEDGER.md). It consolidates the product vision, all major intelligence ideas, safety requirements, acceptance scenarios, external blockers, and a branch-reconciliation plan.
+
+Active consolidation branch: `integration/dna-complete-reconciliation-2026-12-24`. This branch is an integration workspace, not a release branch. It is collecting and reconciling capabilities from several existing draft PR/feature branches. New source-intake, source/analyst reliability, preseason storyline, point-in-time evidence, league-truth gate, and injury/competitive-urgency modules have been brought into this workspace; their full end-to-end wiring and exact-head CI verification remain in progress. No merge to `main`, deployment, or Yahoo roster write is authorized.
+
+
 ## Current integration status — 2026-12-18
 
 The active development effort is tracked in [draft PR #9](https://github.com/ejbm2001/Fantasy-System/pull/9), based on the phase-0 acceptance foundation. The current integration readiness record identifies exact branch head `801fc812c2dd889a38b7ed37c4620510bd817383`; exact-head push CI run [50226925509](https://github.com/ejbm2001/Fantasy-System/actions/runs/50226925509) and PR CI run [50226930647](https://github.com/ejbm2001/Fantasy-System/actions/runs/50226930647) both completed successfully. Each run passed all four jobs: Python 3.11, Python 3.12, dependency audit, and PostgreSQL immutability/backup-restore. Both Python jobs reported **800 passed, 8 skipped, 5 warnings, and 15 subtests passed**; API smoke, Ruff lint/format, migrations, and PostgreSQL checks passed. The eight skips and five warnings remain disclosed; this is disposable CI/API evidence, not a manual local smoke test, live Yahoo/NFL provider test, or production-readiness claim.

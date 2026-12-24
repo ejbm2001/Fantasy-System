@@ -95,6 +95,31 @@ class InjuryDecisionIntegrationTests(unittest.TestCase):
         self.assertIsNone(result.availability.estimated_play_probability)
         self.assertEqual(result.availability.medical_gate, "not_cleared")
 
+
+    def test_conflicting_coach_evidence_holds_probability(self):
+        coach = ev("coach-conflict", "coach-presser")
+        result = assess_injury_decision(
+            self.make_input(
+                coaching_evidence=(coach,),
+                conflicted_evidence_ids=("coach-conflict",),
+            ),
+            standing(), now=NOW,
+        )
+        self.assertEqual(result.evidence_gate, "hold")
+        self.assertIsNone(result.availability.estimated_play_probability)
+
+    def test_wrong_player_injury_evidence_holds_probability(self):
+        wrong = EvidenceRecord(
+            "wrong-player", EvidenceStatus.VERIFIED, "nflverse",
+            NOW, "Jahmyr Gibbs DET practice limited",
+        )
+        result = assess_injury_decision(
+            self.make_input(injury_evidence=(wrong,)), standing(), now=NOW
+        )
+        self.assertEqual(result.evidence_gate, "hold")
+        self.assertIsNone(result.availability.estimated_play_probability)
+        self.assertTrue(any("identity" in reason for reason in result.reasons))
+
     def test_invalid_workload_fraction_rejected(self):
         with self.assertRaises(ValueError):
             assess_injury_decision(

@@ -2,7 +2,7 @@
 import sqlalchemy as sa
 from alembic import op
 revision="0016_nfl_storyline_claims"
-down_revision="0015_sportsbook_market_snapshots"
+down_revision="0015_sportsbook_market"
 branch_labels=None
 depends_on=None
 

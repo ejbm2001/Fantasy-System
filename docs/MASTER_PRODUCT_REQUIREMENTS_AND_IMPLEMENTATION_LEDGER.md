@@ -178,3 +178,30 @@ For every requirement/module, record:
 - Approval boundary, if any.
 
 **Definition of done:** a requirement is only marked complete when code is consolidated, invoked by the intended product flow, covered by meaningful tests, verified on the exact integration commit, and—where applicable—validated against the real provider. Calibration and production readiness require separate empirical and operational evidence.
+
+
+## 10. Consolidation work completed in this workspace (2026-12-24)
+
+Workspace branch: `integration/dna-complete-reconciliation-2026-12-24`, created from `feature/team-storyline-snapshot-ledger-2026-12-18`.
+
+The following source-branch capabilities have been copied or reconciled into this workspace:
+- Pure hype/source-claim scoring and preseason team-dominance/storyline assessment modules, with their unit tests.
+- Point-in-time evidence validation and league-truth decision-gate modules, with their unit tests.
+- Competitive-urgency, injury-readiness, standings and injury-lineup safety-gate modules, with their unit tests and package exports.
+- Persistent source-claim, source-relation, forecast-evaluation, adjudication-event, NFL-team and feed-fetch-audit models.
+- Source intake/reliability services, source-feed configuration schema, repository helpers, RSS/Atom operations endpoints, and their tests.
+- Source-claim and forecast-adjudication migrations renumbered after the existing sportsbook migration. The source migration parent was corrected to the actual existing revision `0015_sportsbook_market`; the earlier CI attempt against the incorrect parent failed and is not counted as a pass.
+- Source-intelligence migration integrity test and source-intelligence documentation.
+- Canonical master ledger linked from README.
+
+### Integration status — not yet complete
+- The new point-in-time and league-truth services are present with tests, but are not yet mandatory calls in the production start/sit and waiver request paths.
+- The injury-lineup gate is present with tests, but is not yet called by the app's production start/sit endpoint.
+- RSS polling returns human-review candidates and deliberately does not auto-create claims. A reviewed claim-classification/adjudication workflow and source-scorecard API/UI still need to be completed.
+- Source reliability and preseason storyline primitives exist; scheduled source collection, durable end-to-end evidence-to-recommendation flow and calibrated predictive value are not yet proven.
+- The full injury/urgency package still needs a compatibility review against the app's own evidence, player identity, standings and roster models.
+- Several remaining branches/PRs still need file-level reconciliation, especially player identity/Yahoo bridge, point-in-time/league-truth, sportsbook market hardening, storyline snapshot, and the divergent anticipatory-intelligence feed package.
+- No exact-head full CI result has been recorded for this workspace yet. A previous live-smoke run failed because its migration parent referenced a non-existent revision; the parent was corrected, and a new exact-head run is pending/awaiting execution.
+- Yahoo authenticated tests remain externally blocked without developer approval and a valid access token. No paid feed was enabled.
+
+No capability in this section is described as production-wired, provider-verified or calibrated unless a later exact-head ledger entry proves it.

@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - dna/anticipatory-intelligence-engine
+      - feature/competitive-urgency-injury-preservation
   pull_request:
     branches:
       - main

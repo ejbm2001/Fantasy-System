@@ -19,6 +19,7 @@ from app.schemas.identity import AuthenticatedUser
 from app.schemas.prediction import PredictionCaptureCreate, YahooDisconnectRequest
 from app.schemas.league import LeagueProfileResponse
 from app.schemas.start_sit import StartSitDecisionCreate, StartSitDecisionCreated
+from app.schemas.source_intake import SourceFeedConfiguration
 from app.schemas.waiver import (
     WaiverDecisionCreate,
     WaiverDecisionCreated,
@@ -67,6 +68,11 @@ from app.services.scenario_evidence import load_candidate_evidence_for_player
 from app.services.sportsdataio_api import SportsDataIOError
 from app.services.sportsdataio_ingestion import sync_sportsdataio_nfl
 from app.services.sportsdataio_registry import ensure_sportsdataio_source
+from app.services.source_intake import (
+    SourceIntakeRejected,
+    configure_registered_source_feeds,
+    poll_registered_source_feeds,
+)
 from app.services.start_sit_accuracy import (
     record_start_sit_decision,
     start_sit_accuracy_report,
@@ -126,6 +132,75 @@ def health_check() -> HealthResponse:
 @app.get("/", tags=["operations"])
 def root() -> dict[str, str]:
     return {"service": settings.app_name, "health": "/health"}
+
+
+@app.put("/v1/operations/sources/{source_key}/feeds", tags=["operations"])
+def configure_source_feeds(
+    source_key: str,
+    payload: SourceFeedConfiguration,
+    operations_key: str | None = Header(default=None, alias="X-DNA-Operations-Key"),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Replace one publisher's explicit RSS/Atom allowlist; never enables the source."""
+    expected_key = settings.dna_operations_key
+    if not expected_key:
+        raise HTTPException(status_code=503, detail="Operations sync is not configured")
+    if not operations_key or not hmac.compare_digest(operations_key, expected_key):
+        raise HTTPException(status_code=403, detail="Operations authorization failed")
+    try:
+        source = configure_registered_source_feeds(
+            session,
+            source_key=source_key,
+            feed_urls=payload.feed_urls,
+        )
+        session.commit()
+    except SourceIntakeRejected as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=422, detail={"code": exc.code, "message": str(exc)}
+        ) from exc
+    return {
+        "source_key": source.provider_key,
+        "enabled": source.enabled,
+        "feed_urls": source.feed_urls,
+        "note": "Feed configuration does not enable the source.",
+    }
+
+
+@app.post("/v1/operations/sources/{source_key}/poll", tags=["operations"])
+def poll_source_feeds(
+    source_key: str,
+    max_feeds: int = Query(default=3, ge=1, le=5),
+    operations_key: str | None = Header(default=None, alias="X-DNA-Operations-Key"),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Run one bounded operator-triggered poll; returned items await human classification."""
+    expected_key = settings.dna_operations_key
+    if not expected_key:
+        raise HTTPException(status_code=503, detail="Operations sync is not configured")
+    if not operations_key or not hmac.compare_digest(operations_key, expected_key):
+        raise HTTPException(status_code=403, detail="Operations authorization failed")
+    try:
+        result = poll_registered_source_feeds(
+            session,
+            source_key=source_key,
+            max_feeds=max_feeds,
+        )
+        session.commit()
+    except SourceIntakeRejected as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=409, detail={"code": exc.code, "message": str(exc)}
+        ) from exc
+    except Exception:
+        session.rollback()
+        raise HTTPException(
+            status_code=502,
+            detail="Feed polling failed; inspect retrieval audit where available.",
+        ) from None
+    return result
+
+
 
 
 @app.post("/v1/operations/sportsdataio/source/register", tags=["operations"])

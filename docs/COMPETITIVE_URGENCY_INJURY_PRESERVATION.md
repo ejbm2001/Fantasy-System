@@ -25,3 +25,18 @@ The integrated result reports availability and workload separately, plus competi
 
 ## Probability calibration
 The competitive adjustment is a bounded heuristic, not validated odds. Before production probability claims, run timestamped historical backtests with no postgame leakage and report sample size, Brier score, log loss, and calibration by probability bucket.
+
+
+## Lineup proposal safety boundary
+The `dna.injury_lineup_gate.gate_lineup_proposal` adapter is the mandatory
+boundary for injury-sensitive lineup proposals. It checks player/team identity,
+the integrated evidence gate, explicit medical clearance, an emitted
+availability estimate, and a separately known workload estimate. A failed
+check returns `hold_for_review` and suppresses the proposed action and
+probability from downstream ranking.
+
+A passed result is only `eligible_for_downstream_ranking`; it is not a
+start/sit recommendation. The active repository branch does not yet contain a
+production lineup orchestrator, so this adapter is a tested integration
+contract for that future orchestrator, not a claim that production lineup
+recommendations already invoke it.

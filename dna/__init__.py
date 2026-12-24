@@ -6,6 +6,7 @@ from .competitive_urgency import (
     assess_competitive_urgency,
 )
 from .injury_decision import InjuryDecisionAssessment, InjuryDecisionInput, WorkloadReadiness, assess_injury_decision
+from .injury_lineup_gate import InjuryLineupGateResult, LineupProposal, gate_lineup_proposal
 from .nflverse_public import NflverseInjuryFeedConfig, NflverseInjuryReportAdapter
 from .yahoo_schedule import YahooMatchup, YahooScheduleParseError, YahooScheduleResult, parse_yahoo_team_matchups
 from .yahoo_api import YahooApiError, YahooFantasyScheduleClient
@@ -56,6 +57,7 @@ __all__ = [
     "CompetitiveContext", "CompetitiveUrgencyAssessment", "InjuryReadiness",
     "assess_competitive_urgency",
     "InjuryDecisionAssessment", "InjuryDecisionInput", "WorkloadReadiness", "assess_injury_decision",
+    "InjuryLineupGateResult", "LineupProposal", "gate_lineup_proposal",
     "NflverseInjuryFeedConfig", "NflverseInjuryReportAdapter",
     "YahooMatchup", "YahooScheduleParseError", "YahooScheduleResult", "parse_yahoo_team_matchups",
     "YahooApiError", "YahooFantasyScheduleClient",

@@ -113,3 +113,15 @@
 - ESPN standings smoke test returned all 32 teams, but zero explicit clinch markers and zero explicit elimination markers. The rookies-on-eliminated-teams workflow therefore cannot activate from this feed alone; it must fail closed until reliable playoff elimination evidence is integrated.
 - The current CI runner's Yahoo token is absent. No authenticated roster, scoring, standings, waiver pool, or team schedule data has been verified for either user's Yahoo league. The user must configure the protected `YAHOO_ACCESS_TOKEN` GitHub Actions secret via repository settings; never paste the token into chat or commit it.
 - No full D.N.A. fantasy projection, matchup win-probability, lineup optimizer, calibrated prediction ledger loop, rookie catalog discovery, automated coach-news discovery, production scheduler, or notification delivery has been demonstrated as live-ready. No merge or deployment performed.
+
+
+## 2026-12-24 — Competitive Urgency vs. Injury Preservation Index
+
+| Item | Status | Evidence / limitation |
+|---|---|---|
+| CUIPI assessment engine | Implemented on feature branch; CI verification pending | `dna/competitive_urgency.py` scores current-game urgency against preservation pressure from clinch/seed state, next-opponent importance, and injury severity. |
+| Medical safety gate | Implemented; CI verification pending | An explicit non-clearance or unknown clearance prevents an adjusted play probability from being emitted. Competitive urgency cannot override medical non-clearance. |
+| Probability adjustment | Implemented as heuristic; not calibrated | Requires a separately supplied baseline play probability and explicit medical clearance; capped at +/-12 percentage points. It is not a validated availability model. |
+| Regression tests | Added; CI verification pending | `tests/test_competitive_urgency.py` covers urgency, preservation, unknown/non-clearance, missing baseline, bounds, and invalid inputs. |
+| Specification and integration contract | Added | `docs/COMPETITIVE_URGENCY_INJURY_PRESERVATION.md`; integration into the live injury/news and fantasy decision orchestrators remains a separate verification task. |
+| Main merge / deployment | Not performed | Feature branch only; explicit user approval remains required before merge or deployment. |

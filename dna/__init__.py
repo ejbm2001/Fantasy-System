@@ -1,6 +1,12 @@
 """D.N.A. fantasy-football intelligence foundation."""
 
 from .contracts import ContractAssessment, ContractEvent, ContractEventKind, assess_contract_event
+from .competitive_urgency import (
+    CompetitiveContext, CompetitiveUrgencyAssessment, InjuryReadiness,
+    assess_competitive_urgency,
+)
+from .injury_decision import InjuryDecisionAssessment, InjuryDecisionInput, WorkloadReadiness, assess_injury_decision
+from .injury_lineup_gate import InjuryLineupGateResult, LineupProposal, gate_lineup_proposal
 from .nflverse_public import NflverseInjuryFeedConfig, NflverseInjuryReportAdapter
 from .yahoo_schedule import YahooMatchup, YahooScheduleParseError, YahooScheduleResult, parse_yahoo_team_matchups
 from .yahoo_api import YahooApiError, YahooFantasyScheduleClient
@@ -48,6 +54,10 @@ __version__ = "0.1.0"
 
 __all__ = [
     "ContractAssessment", "ContractEvent", "ContractEventKind", "assess_contract_event",
+    "CompetitiveContext", "CompetitiveUrgencyAssessment", "InjuryReadiness",
+    "assess_competitive_urgency",
+    "InjuryDecisionAssessment", "InjuryDecisionInput", "WorkloadReadiness", "assess_injury_decision",
+    "InjuryLineupGateResult", "LineupProposal", "gate_lineup_proposal",
     "NflverseInjuryFeedConfig", "NflverseInjuryReportAdapter",
     "YahooMatchup", "YahooScheduleParseError", "YahooScheduleResult", "parse_yahoo_team_matchups",
     "YahooApiError", "YahooFantasyScheduleClient",

@@ -7,7 +7,7 @@ from dna.shadow_readiness import (
     NFLSourceSnapshot,
     evaluate_shadow_readiness,
 )
-from dna.yahoo_schedule import YahooScheduleResult
+from dna.yahoo_schedule import YahooMatchup, YahooScheduleResult
 
 NOW = datetime(2026, 12, 19, 12, tzinfo=timezone.utc)
 LEAGUE = "470.l.131831"
@@ -16,7 +16,7 @@ TEAMS = (f"{LEAGUE}.t.1", f"{LEAGUE}.t.2")
 
 def schedule(complete=True):
     return YahooScheduleResult(
-        matchups=(),
+        matchups=(YahooMatchup(16, "m-16", TEAMS[0], TEAMS[1]),),
         requested_team_keys=TEAMS,
         teams_with_response=TEAMS,
         missing_team_responses=() if complete else (TEAMS[1],),
@@ -149,6 +149,10 @@ class ShadowReadinessTests(unittest.TestCase):
         self.assertIn("yahoo_scoring_validation_mismatch", result.blockers)
 
 
+    def test_incomplete_yahoo_scoring_validation_blocks(self):
+        result = self.assess(league_truth=truth(scoring_points_checked=20, scoring_points_incomplete=1))
+        self.assertIn("yahoo_scoring_validation_incomplete", result.blockers)
+
     def test_missing_target_week_matchups_blocks(self):
         result = self.assess(league_truth=truth(target_week_matchup_count=0))
         self.assertIn("target_week_matchups_missing", result.blockers)
@@ -171,6 +175,58 @@ class ShadowReadinessTests(unittest.TestCase):
         result = self.assess(nfl_sources=(source("injuries", retrieved_at=NOW + timedelta(minutes=1)),
                                           source("contracts")))
         self.assertIn("nfl_source_timestamp_in_future:injuries", result.blockers)
+
+
+    def test_future_league_truth_timestamp_blocks(self):
+        result = self.assess(league_truth=truth(retrieved_at=NOW + timedelta(seconds=1)))
+        self.assertIn("league_truth_timestamp_in_future", result.blockers)
+
+    def test_schedule_team_set_mismatch_blocks(self):
+        mismatched = YahooScheduleResult(
+            matchups=(), requested_team_keys=(TEAMS[0],),
+            teams_with_response=(TEAMS[0],), missing_team_responses=(),
+            unmatched_team_keys=(), conflicts=(),
+        )
+        result = self.assess(league_truth=truth(schedule=mismatched))
+        self.assertIn("schedule_team_set_mismatch", result.blockers)
+
+    def test_target_week_baseline_count_must_match_schedule(self):
+        result = self.assess(league_truth=truth(target_week_matchup_count=2))
+        self.assertIn("target_week_matchup_count_mismatch", result.blockers)
+
+    def test_target_week_schedule_must_cover_every_team_exactly_once(self):
+        incomplete = YahooScheduleResult(
+            matchups=(YahooMatchup(16, "m-16", TEAMS[0], "470.l.131831.t.99"),),
+            requested_team_keys=TEAMS,
+            teams_with_response=TEAMS,
+            missing_team_responses=(),
+            unmatched_team_keys=(),
+            conflicts=(),
+        )
+        result = self.assess(league_truth=truth(schedule=incomplete))
+        self.assertIn("target_week_schedule_coverage_incomplete", result.blockers)
+
+    def test_duplicate_target_week_matchup_is_rejected(self):
+        duplicated = YahooScheduleResult(
+            matchups=(
+                YahooMatchup(16, "m-16a", TEAMS[0], TEAMS[1]),
+                YahooMatchup(16, "m-16b", TEAMS[0], TEAMS[1]),
+            ),
+            requested_team_keys=TEAMS,
+            teams_with_response=TEAMS,
+            missing_team_responses=(),
+            unmatched_team_keys=(),
+            conflicts=(),
+        )
+        result = self.assess(league_truth=truth(schedule=duplicated))
+        self.assertIn("target_week_schedule_coverage_incomplete", result.blockers)
+
+    def test_duplicate_required_source_blocks(self):
+        sources = tuple(source(key) for key in (
+            "injuries", "transactions", "usage", "weather", "markets", "contracts", "team_context"
+        )) + (source("injuries"),)
+        result = self.assess(nfl_sources=sources)
+        self.assertIn("duplicate_nfl_source:injuries", result.blockers)
 
 
 if __name__ == "__main__":

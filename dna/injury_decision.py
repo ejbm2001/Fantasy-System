@@ -121,6 +121,8 @@ def assess_injury_decision(
         item.coaching_evidence, now=now, max_age=max_evidence_age,
         conflicted_ids=conflicted_ids,
     )
+    reasons = [f"injury evidence: {reason}" for reason in injury_reasons]
+    reasons.extend(f"coaching evidence: {reason}" for reason in coaching_reasons)
     for source_name, records in (("injury", item.injury_evidence), ("coaching", item.coaching_evidence)):
         for record in records:
             statement = record.statement.casefold()
@@ -130,8 +132,6 @@ def assess_injury_decision(
                     injury_status = EvidenceStatus.UNKNOWN
                 else:
                     coaching_status = EvidenceStatus.UNKNOWN
-    reasons = [f"injury evidence: {reason}" for reason in injury_reasons]
-    reasons.extend(f"coaching evidence: {reason}" for reason in coaching_reasons)
 
     if standing.team.casefold() != item.team.casefold():
         reasons.append("standings team does not match player team")

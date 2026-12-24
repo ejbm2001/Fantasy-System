@@ -37,6 +37,7 @@ class InjuryDecisionInput:
     contact_tolerance: float | None = None
     workload: WorkloadReadiness = WorkloadReadiness()
     competitive_context: CompetitiveContext = CompetitiveContext()
+    conflicted_evidence_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -60,11 +61,14 @@ def _freshness_status(
     *,
     now: datetime,
     max_age: timedelta,
+    conflicted_ids: frozenset[str] = frozenset(),
 ) -> tuple[EvidenceStatus, list[str]]:
     if not evidence:
         return EvidenceStatus.UNKNOWN, ["required evidence is missing"]
     reasons: list[str] = []
     statuses = {item.status for item in evidence}
+    if any(item.evidence_id in conflicted_ids for item in evidence):
+        reasons.append("one or more evidence records conflict with another source")
     if EvidenceStatus.UNKNOWN in statuses:
         reasons.append("one or more evidence records are explicitly unknown")
     stale = any(
@@ -108,12 +112,24 @@ def assess_injury_decision(
         raise ValueError("player_name and team are required")
     now = now.astimezone(timezone.utc)
 
+    conflicted_ids = frozenset(item.conflicted_evidence_ids)
     injury_status, injury_reasons = _freshness_status(
-        item.injury_evidence, now=now, max_age=max_evidence_age
+        item.injury_evidence, now=now, max_age=max_evidence_age,
+        conflicted_ids=conflicted_ids,
     )
     coaching_status, coaching_reasons = _freshness_status(
-        item.coaching_evidence, now=now, max_age=max_evidence_age
+        item.coaching_evidence, now=now, max_age=max_evidence_age,
+        conflicted_ids=conflicted_ids,
     )
+    for source_name, records in (("injury", item.injury_evidence), ("coaching", item.coaching_evidence)):
+        for record in records:
+            statement = record.statement.casefold()
+            if item.player_name.casefold() not in statement or item.team.casefold() not in statement:
+                reasons.append(f"{source_name} evidence identity does not explicitly match player and team")
+                if source_name == "injury":
+                    injury_status = EvidenceStatus.UNKNOWN
+                else:
+                    coaching_status = EvidenceStatus.UNKNOWN
     reasons = [f"injury evidence: {reason}" for reason in injury_reasons]
     reasons.extend(f"coaching evidence: {reason}" for reason in coaching_reasons)
 

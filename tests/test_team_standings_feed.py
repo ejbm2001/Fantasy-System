@@ -1,11 +1,11 @@
 import json
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from dna.models import EvidenceStatus
 from dna.team_standings_feed import ESPNStandingsAdapter, StandingsFeedError
 
-NOW = datetime(2026, 12, 19, 12, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 19, 12, tzinfo=UTC)
 
 
 def entry(team, wins, losses, *, seed=1, clinched="true"):

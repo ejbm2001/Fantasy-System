@@ -6,7 +6,7 @@ from comments, standings, or practice participation.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from .competitive_urgency import (
@@ -72,11 +72,11 @@ def _freshness_status(
     if EvidenceStatus.UNKNOWN in statuses:
         reasons.append("one or more evidence records are explicitly unknown")
     stale = any(
-        now - item.retrieved_at.astimezone(timezone.utc) > max_age
+        now - item.retrieved_at.astimezone(UTC) > max_age
         for item in evidence
     )
     future = any(
-        item.retrieved_at.astimezone(timezone.utc) > now
+        item.retrieved_at.astimezone(UTC) > now
         for item in evidence
     )
     if stale:
@@ -110,7 +110,7 @@ def assess_injury_decision(
         raise ValueError("freshness windows cannot be negative")
     if not item.player_name.strip() or not item.team.strip():
         raise ValueError("player_name and team are required")
-    now = now.astimezone(timezone.utc)
+    now = now.astimezone(UTC)
 
     conflicted_ids = frozenset(item.conflicted_evidence_ids)
     injury_status, injury_reasons = _freshness_status(
@@ -140,10 +140,10 @@ def assess_injury_decision(
     else:
         standings_age = max(
             0.0,
-            (now - standing.retrieved_at.astimezone(timezone.utc)).total_seconds() / 3600,
+            (now - standing.retrieved_at.astimezone(UTC)).total_seconds() / 3600,
         )
         standings_fresh = (
-            standing.retrieved_at.astimezone(timezone.utc) <= now
+            standing.retrieved_at.astimezone(UTC) <= now
             and standings_age <= max_standings_age.total_seconds() / 3600
             and standing.evidence.status is not EvidenceStatus.UNKNOWN
         )

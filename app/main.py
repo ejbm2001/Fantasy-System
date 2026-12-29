@@ -232,6 +232,11 @@ def create_reviewed_source_claim(
 ) -> dict:
     """Persist an operator-reviewed claim from an approved, enabled source."""
     _authorize_operations_key(operations_key)
+    if (payload.evidence_class == "correction") != bool(payload.correction_of_id):
+        raise HTTPException(
+            status_code=422,
+            detail="Correction claims must reference exactly one existing claim.",
+        )
     try:
         claim = ingest_registered_claim(session, **payload.model_dump())
         if payload.correction_of_id:

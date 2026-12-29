@@ -201,8 +201,6 @@ def poll_source_feeds(
     return result
 
 
-
-
 @app.post("/v1/operations/sportsdataio/source/register", tags=["operations"])
 def register_sportsdataio_source(
     operations_key: str | None = Header(default=None, alias="X-DNA-Operations-Key"),

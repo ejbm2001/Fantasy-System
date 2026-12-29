@@ -277,9 +277,7 @@ def create_source_forecast_outcome(
     if session.get(SourceClaimRow, claim_id) is None:
         raise HTTPException(status_code=404, detail="Source claim not found")
     try:
-        evaluation = record_forecast_outcome(
-            session, claim_id=claim_id, **payload.model_dump()
-        )
+        evaluation = record_forecast_outcome(session, claim_id=claim_id, **payload.model_dump())
         session.commit()
     except ValueError as exc:
         session.rollback()
@@ -308,9 +306,7 @@ def create_source_adjudication(
             status_code=422, detail="Resolved adjudication must reference an outcome evaluation"
         )
     try:
-        event = record_adjudication_event(
-            session, claim_id=claim_id, **payload.model_dump()
-        )
+        event = record_adjudication_event(session, claim_id=claim_id, **payload.model_dump())
         session.commit()
     except ValueError as exc:
         session.rollback()

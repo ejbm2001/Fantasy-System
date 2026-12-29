@@ -1,4 +1,5 @@
 import hmac
+from dataclasses import asdict
 from datetime import UTC, date, datetime, timedelta
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
@@ -8,9 +9,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.db.models import OAuthTokenRow, SourceRegistryRow
+from app.db.models import OAuthTokenRow, SourceClaimRow, SourceRegistryRow
 from app.db.predictions import PredictionOutcomeRow, PredictionRow, WaiverDecisionRow
 from app.db.repositories import get_league_profile
+from app.db.storyline_repositories import relate_source_claims
 from app.db.session import get_db_session
 from app.integrations.nflverse_results import ResultsFeedError
 from app.schemas.flaim_snapshot import FlaimYahooSnapshotUpload
@@ -19,7 +21,12 @@ from app.schemas.identity import AuthenticatedUser
 from app.schemas.prediction import PredictionCaptureCreate, YahooDisconnectRequest
 from app.schemas.league import LeagueProfileResponse
 from app.schemas.start_sit import StartSitDecisionCreate, StartSitDecisionCreated
-from app.schemas.source_intake import SourceFeedConfiguration
+from app.schemas.source_intake import (
+    SourceAdjudicationCreate,
+    SourceClaimCreate,
+    SourceFeedConfiguration,
+    SourceForecastOutcomeCreate,
+)
 from app.schemas.waiver import (
     WaiverDecisionCreate,
     WaiverDecisionCreated,
@@ -72,6 +79,12 @@ from app.services.source_intake import (
     SourceIntakeRejected,
     configure_registered_source_feeds,
     poll_registered_source_feeds,
+    ingest_registered_claim,
+)
+from app.services.source_reliability import (
+    build_source_scorecard,
+    record_adjudication_event,
+    record_forecast_outcome,
 )
 from app.services.start_sit_accuracy import (
     record_start_sit_decision,
@@ -111,6 +124,16 @@ from app.services.flaim_snapshot_store import (
 )
 
 settings = get_settings()
+
+
+def _authorize_operations_key(operations_key: str | None) -> None:
+    expected_key = settings.dna_operations_key
+    if not expected_key:
+        raise HTTPException(status_code=503, detail="Operations sync is not configured")
+    if not operations_key or not hmac.compare_digest(operations_key, expected_key):
+        raise HTTPException(status_code=403, detail="Operations authorization failed")
+
+
 app = FastAPI(
     title=settings.app_name,
     version="0.1.0",
@@ -199,6 +222,126 @@ def poll_source_feeds(
             detail="Feed polling failed; inspect retrieval audit where available.",
         ) from None
     return result
+
+
+@app.post("/v1/operations/source-claims", tags=["operations"])
+def create_reviewed_source_claim(
+    payload: SourceClaimCreate,
+    operations_key: str | None = Header(default=None, alias="X-DNA-Operations-Key"),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Persist an operator-reviewed claim from an approved, enabled source."""
+    _authorize_operations_key(operations_key)
+    try:
+        claim = ingest_registered_claim(session, **payload.model_dump())
+        if payload.correction_of_id:
+            relate_source_claims(
+                session,
+                claim_id=claim.id,
+                related_claim_id=payload.correction_of_id,
+                relation_type="corrects",
+            )
+        session.commit()
+    except SourceIntakeRejected as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=422, detail={"code": exc.code, "message": str(exc)}
+        ) from exc
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "claim_id": claim.id,
+        "fingerprint": claim.fingerprint,
+        "source_key": claim.source_key,
+        "subject_id": claim.subject_id,
+        "evidence_class": claim.evidence_class,
+        "status": "stored_immutable_operator_reviewed_claim",
+    }
+
+
+@app.post("/v1/operations/source-claims/{claim_id}/outcomes", tags=["operations"])
+def create_source_forecast_outcome(
+    claim_id: str,
+    payload: SourceForecastOutcomeCreate,
+    operations_key: str | None = Header(default=None, alias="X-DNA-Operations-Key"),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Record a resolved outcome for a locked probabilistic source claim."""
+    _authorize_operations_key(operations_key)
+    if session.get(SourceClaimRow, claim_id) is None:
+        raise HTTPException(status_code=404, detail="Source claim not found")
+    try:
+        evaluation = record_forecast_outcome(
+            session, claim_id=claim_id, **payload.model_dump()
+        )
+        session.commit()
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "evaluation_id": evaluation.id,
+        "claim_id": evaluation.claim_id,
+        "horizon_bucket": evaluation.horizon_bucket,
+        "status": "recorded_immutable_outcome",
+    }
+
+
+@app.post("/v1/operations/source-claims/{claim_id}/adjudications", tags=["operations"])
+def create_source_adjudication(
+    claim_id: str,
+    payload: SourceAdjudicationCreate,
+    operations_key: str | None = Header(default=None, alias="X-DNA-Operations-Key"),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Append a human adjudication event; disputed outcomes require evidence URLs."""
+    _authorize_operations_key(operations_key)
+    if session.get(SourceClaimRow, claim_id) is None:
+        raise HTTPException(status_code=404, detail="Source claim not found")
+    if payload.status == "resolved" and not payload.evaluation_id:
+        raise HTTPException(
+            status_code=422, detail="Resolved adjudication must reference an outcome evaluation"
+        )
+    try:
+        event = record_adjudication_event(
+            session, claim_id=claim_id, **payload.model_dump()
+        )
+        session.commit()
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "adjudication_event_id": event.id,
+        "claim_id": event.claim_id,
+        "status": event.status,
+        "recorded_at": event.recorded_at,
+    }
+
+
+@app.get("/v1/operations/source-scorecards", tags=["operations"])
+def read_source_scorecard(
+    category: str = Query(min_length=1, max_length=80),
+    horizon: str = Query(pattern="^(0-1d|2-7d|8-30d|31d\\+)$"),
+    source_key: str | None = Query(default=None, max_length=80),
+    author_name: str | None = Query(default=None, max_length=160),
+    minimum_sample: int = Query(default=20, ge=20, le=10000),
+    operations_key: str | None = Header(default=None, alias="X-DNA-Operations-Key"),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Return uncertainty-aware reliability metrics scoped to one source or analyst."""
+    _authorize_operations_key(operations_key)
+    try:
+        score = build_source_scorecard(
+            session,
+            category=category,
+            horizon=horizon,
+            source_key=source_key,
+            author_name=author_name,
+            minimum_sample=minimum_sample,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return asdict(score)
 
 
 @app.post("/v1/operations/sportsdataio/source/register", tags=["operations"])

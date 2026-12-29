@@ -1,12 +1,9 @@
-from datetime import UTC, datetime
-
-import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
-from app.db.models import SourceClaimRow, SourceRegistryRow
+from app.db.models import SourceRegistryRow
 from app.db.session import get_db_session
 from app.main import app, settings
 

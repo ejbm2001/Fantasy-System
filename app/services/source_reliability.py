@@ -104,7 +104,12 @@ def record_forecast_outcome(session: Session, *, claim_id: str, actual_outcome: 
         if observed != expected: raise ValueError("forecast outcome already recorded with different data")
         return existing
     category = str(claim.metadata_json.get("intake_category") or claim.claim_type).strip().lower()
-    row = SourceForecastEvaluationRow(claim_id=claim.id, source_key=claim.source_key, publisher_name=claim.publisher_name, author_name=claim.author_name, category=category, horizon_bucket=horizon_bucket(claim.published_at, target), forecast_probability=float(claim.forecast_probability), baseline_probability=baseline_probability, actual_outcome=bool(actual_outcome), outcome_definition_version=outcome_definition_version.strip(), target_at=target, resolved_at=resolved)
+    published_at = claim.published_at
+    # SQLite drops timezone metadata on persistence; all stored claim timestamps
+    # were validated as aware at intake, so restore UTC when reading them back.
+    if published_at.tzinfo is None or published_at.utcoffset() is None:
+        published_at = published_at.replace(tzinfo=UTC)
+    row = SourceForecastEvaluationRow(claim_id=claim.id, source_key=claim.source_key, publisher_name=claim.publisher_name, author_name=claim.author_name, category=category, horizon_bucket=horizon_bucket(published_at, target), forecast_probability=float(claim.forecast_probability), baseline_probability=baseline_probability, actual_outcome=bool(actual_outcome), outcome_definition_version=outcome_definition_version.strip(), target_at=target, resolved_at=resolved)
     session.add(row)
     session.flush()
     return row

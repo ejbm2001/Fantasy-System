@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from dna.injury_decision import (
     InjuryDecisionInput, WorkloadReadiness, assess_injury_decision,
@@ -8,7 +8,7 @@ from dna.competitive_urgency import CompetitiveContext
 from dna.models import EvidenceRecord, EvidenceStatus
 from dna.team_standings_feed import NFLTeamStanding
 
-NOW = datetime(2026, 12, 24, 12, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 24, 12, tzinfo=UTC)
 
 
 def ev(eid, source, *, status=EvidenceStatus.INFERRED, at=NOW):

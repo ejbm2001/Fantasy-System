@@ -8,16 +8,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from enum import Enum
+from enum import StrEnum
 
 
-class EvidenceStatus(str, Enum):
+class EvidenceStatus(StrEnum):
     VERIFIED = "verified"
     INFERRED = "inferred"
     UNKNOWN = "unknown"
 
 
-class EventKind(str, Enum):
+class EventKind(StrEnum):
     INJURY = "injury"
     RETURN = "return"
     TRANSACTION = "transaction"

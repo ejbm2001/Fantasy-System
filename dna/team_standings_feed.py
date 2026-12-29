@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 import json
 import re
 from urllib.parse import urlencode
@@ -74,7 +74,7 @@ class ESPNStandingsAdapter:
         self,
         *,
         transport: Callable[[str, float], str] = _https_get,
-        clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         timeout_seconds: float = 20.0,
         expected_team_count: int = 32,
     ) -> None:
@@ -97,7 +97,7 @@ class ESPNStandingsAdapter:
         now = self.clock()
         if now.tzinfo is None or now.utcoffset() is None:
             raise ValueError("standings clock must be timezone-aware")
-        now = now.astimezone(timezone.utc)
+        now = now.astimezone(UTC)
         entries: list[tuple[Mapping, str | None]] = []
         self._collect_entries(document, None, entries)
         if not entries:

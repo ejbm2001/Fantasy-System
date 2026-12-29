@@ -10,7 +10,7 @@ import json
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
-from typing import Mapping
+from collections.abc import Mapping
 
 
 class DecisionKind(StrEnum):

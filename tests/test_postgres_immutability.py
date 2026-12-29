@@ -99,6 +99,11 @@ def test_postgres_migrations_install_working_immutability_triggers():
             "dna_yahoo_team_roster_snapshot_players_immutable",
             "dna_flaim_yahoo_league_snapshots_immutable",
             "dna_sportsbook_market_snapshots_immutable",
+            "dna_source_claims_immutable",
+            "dna_source_claim_relations_immutable",
+            "dna_source_forecast_evaluations_immutable",
+            "dna_forecast_adjudication_immutable",
+            "dna_feed_fetch_audits_immutable",
         }
 
         connection.execute(

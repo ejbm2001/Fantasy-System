@@ -131,7 +131,7 @@ from app.services.yahoo_oauth import (
     refresh_yahoo_access_token,
 )
 from app.services.yahoo_roster import parse_yahoo_roster_players
-from app.services.yahoo_team_rosters import ingest_yahoo_league_team_rosters
+from app.services.yahoo_team_rosters import ingest_authenticated_yahoo_team_rosters
 from app.services.flaim_snapshot_store import (
     latest_flaim_yahoo_snapshot,
     store_flaim_yahoo_snapshot,
@@ -1097,12 +1097,12 @@ def sync_yahoo_league_team_rosters(
     league_key = expected_league_key
     access_token = tokens["access_token"]
     try:
-        snapshots = ingest_yahoo_league_team_rosters(
+        roster_retrieved_at = datetime.now(UTC)
+        snapshots = ingest_authenticated_yahoo_team_rosters(
             session,
-            owner_id=user.user_id,
-            provider_user_id=profile.provider_user_id,
-            provider_league_id=profile.provider_league_id,
-            season=profile.season,
+            profile=profile,
+            authenticated_owner_id=user.user_id,
+            authenticated_provider_user_id=profile.provider_user_id,
             week=week,
             league_key=league_key,
             expected_team_count=expected_team_count,
@@ -1112,7 +1112,8 @@ def sync_yahoo_league_team_rosters(
                 access_token, league_key, team.provider_team_id, week=week
             ),
             parse_roster_players=lambda payload: parse_yahoo_roster_players(session, payload),
-            retrieved_at=datetime.now(UTC),
+            retrieved_at=roster_retrieved_at,
+            now=roster_retrieved_at,
         )
         session.commit()
     except LookupError as exc:
@@ -1149,7 +1150,7 @@ def sync_yahoo_league_team_rosters(
         "week": week,
         "team_count": len(snapshots),
         "retrieved_at": snapshots[0].retrieved_at if snapshots else None,
-        "snapshot_state": "provider_response_parsed_unverified",
+        "snapshot_state": "authenticated_verified",
         "lineup_state": "not_verified",
         "teams": [
             {
@@ -1161,8 +1162,9 @@ def sync_yahoo_league_team_rosters(
             for snapshot in snapshots
         ],
         "note": (
-            "Yahoo roster responses were parsed and stored as immutable snapshots. "
-            "This does not verify active lineups, player eligibility, or matchup win probability."
+            "Authenticated Yahoo roster membership and eligible positions were verified "
+            "and stored append-only. Active lineup selection and current player availability "
+            "remain separate evidence gates."
         ),
     }
 

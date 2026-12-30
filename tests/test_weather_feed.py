@@ -42,7 +42,7 @@ class OpenMeteoWeatherTests(unittest.TestCase):
     def test_fetches_hourly_weather_near_kickoff_and_marks_inferred(self):
         adapter, calls = self.adapter()
         result = adapter.fetch_kickoff_weather(
-            STADIUM, datetime(2026, 12, 20, 15, 30, tzinfo=timezone.utc)
+            STADIUM, datetime(2026, 12, 20, 15, 30, tzinfo=UTC)
         )
         self.assertIsInstance(result, KickoffWeather)
         self.assertEqual(len(calls), 1)
@@ -63,7 +63,7 @@ class OpenMeteoWeatherTests(unittest.TestCase):
         adapter, _ = self.adapter()
         with self.assertRaisesRegex(WeatherFeedError, "historical"):
             adapter.fetch_kickoff_weather(
-                STADIUM, datetime(2026, 12, 18, 15, tzinfo=timezone.utc)
+                STADIUM, datetime(2026, 12, 18, 15, tzinfo=UTC)
             )
 
     def test_rejects_kickoff_outside_forecast_horizon(self):
@@ -77,7 +77,7 @@ class OpenMeteoWeatherTests(unittest.TestCase):
         adapter, _ = self.adapter(json.dumps({"hourly": {"time": []}}))
         with self.assertRaisesRegex(WeatherFeedError, "schema"):
             adapter.fetch_kickoff_weather(
-                STADIUM, datetime(2026, 12, 20, 15, tzinfo=timezone.utc)
+                STADIUM, datetime(2026, 12, 20, 15, tzinfo=UTC)
             )
 
     def test_rejects_misaligned_hourly_arrays(self):
@@ -86,7 +86,7 @@ class OpenMeteoWeatherTests(unittest.TestCase):
         adapter, _ = self.adapter(json.dumps(document))
         with self.assertRaisesRegex(WeatherFeedError, "inconsistent"):
             adapter.fetch_kickoff_weather(
-                STADIUM, datetime(2026, 12, 20, 15, tzinfo=timezone.utc)
+                STADIUM, datetime(2026, 12, 20, 15, tzinfo=UTC)
             )
 
     def test_rejects_hourly_forecast_too_far_from_kickoff(self):
@@ -94,7 +94,7 @@ class OpenMeteoWeatherTests(unittest.TestCase):
         adapter.max_kickoff_distance = timedelta(minutes=5)
         with self.assertRaisesRegex(WeatherFeedError, "close enough"):
             adapter.fetch_kickoff_weather(
-                STADIUM, datetime(2026, 12, 20, 15, 30, tzinfo=timezone.utc)
+                STADIUM, datetime(2026, 12, 20, 15, 30, tzinfo=UTC)
             )
 
     def test_rejects_invalid_numeric_values(self):
@@ -103,7 +103,7 @@ class OpenMeteoWeatherTests(unittest.TestCase):
         adapter, _ = self.adapter(json.dumps(document))
         with self.assertRaisesRegex(WeatherFeedError, "valid range"):
             adapter.fetch_kickoff_weather(
-                STADIUM, datetime(2026, 12, 20, 15, tzinfo=timezone.utc)
+                STADIUM, datetime(2026, 12, 20, 15, tzinfo=UTC)
             )
 
 
@@ -120,7 +120,7 @@ class OpenMeteoWeatherTests(unittest.TestCase):
             sleeper=lambda delay: None,
         )
         result = adapter.fetch_kickoff_weather(
-            STADIUM, datetime(2026, 12, 20, 15, tzinfo=timezone.utc)
+            STADIUM, datetime(2026, 12, 20, 15, tzinfo=UTC)
         )
         self.assertEqual(len(calls), 2)
         self.assertEqual(result.stadium, "Test Stadium")
@@ -136,7 +136,7 @@ class OpenMeteoWeatherTests(unittest.TestCase):
             sleeper=lambda delay: None,
         )
         result = adapter.fetch_kickoff_weather(
-            STADIUM, datetime(2026, 12, 20, 15, tzinfo=timezone.utc)
+            STADIUM, datetime(2026, 12, 20, 15, tzinfo=UTC)
         )
         self.assertEqual(len(calls), 2)
         self.assertEqual(result.weather_code, 61)
@@ -154,7 +154,7 @@ class OpenMeteoWeatherTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(WeatherFeedError, "after 3 attempts"):
             adapter.fetch_kickoff_weather(
-                STADIUM, datetime(2026, 12, 20, 15, tzinfo=timezone.utc)
+                STADIUM, datetime(2026, 12, 20, 15, tzinfo=UTC)
             )
         self.assertEqual(len(calls), 3)
 

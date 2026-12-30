@@ -8,6 +8,7 @@ GSIS. Names are metadata and are never used to join identities.
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 from collections.abc import Iterable
 from datetime import UTC, datetime
@@ -54,6 +55,30 @@ def _fetch_csv(url: str, *, client: Any | None = None) -> str:
         response = http.get(url, timeout=30.0)
         response.raise_for_status()
         return response.text
+    except httpx.HTTPError as exc:
+        raise PlayerDirectoryError("authoritative player identity feed request failed") from exc
+    finally:
+        if owns_client:
+            http.close()
+
+
+def _fetch_csv_with_revision(url: str, *, client: Any | None = None) -> tuple[str, str]:
+    """Fetch a CSV with its upstream validator, falling back to a content digest."""
+    owns_client = client is None
+    http = client or httpx.Client(follow_redirects=True, timeout=30.0)
+    try:
+        response = http.get(url, timeout=30.0)
+        response.raise_for_status()
+        etag = response.headers.get("etag")
+        if etag:
+            revision = f"etag:{etag.strip()}"
+        else:
+            modified = response.headers.get("last-modified")
+            if modified:
+                revision = f"last-modified:{modified.strip()}"
+            else:
+                revision = "content-sha256:" + hashlib.sha256(response.content).hexdigest()
+        return response.text, revision
     except httpx.HTTPError as exc:
         raise PlayerDirectoryError("authoritative player identity feed request failed") from exc
     finally:
@@ -148,6 +173,15 @@ def fetch_ffverse_player_id_bridge(*, client: Any | None = None) -> list[dict[st
     return parse_ffverse_player_id_bridge(_fetch_csv(FFVERSE_PLAYER_IDS_URL, client=client))
 
 
+def fetch_ffverse_player_id_bridge_with_revision(
+    *,
+    client: Any | None = None,
+) -> tuple[list[dict[str, str]], str]:
+    """Fetch bridge rows and the upstream ETag/Last-Modified revision token."""
+    csv_text, revision = _fetch_csv_with_revision(FFVERSE_PLAYER_IDS_URL, client=client)
+    return parse_ffverse_player_id_bridge(csv_text), revision
+
+
 def import_nflverse_player_directory(
     session: Session,
     records: Iterable[dict[str, str]],
@@ -217,63 +251,19 @@ def import_nflverse_player_directory(
 
 
 def import_ffverse_player_id_bridge(
-    session: Session, records: Iterable[dict[str, str]]
+    session: Session,
+    records: Iterable[dict[str, str]],
+    *,
+    retrieved_at: datetime | None = None,
+    source_revision: str = "unversioned-public-branch",
 ) -> dict[str, int]:
-    """Import unambiguous exact IDs; quarantine provider IDs reused across GSIS rows."""
-    records = list(records)
-    counts = {
-        "crosswalks_created": 0,
-        "unmatched_gsis_rows": 0,
-        "provider_ids_seen": 0,
-        "ambiguous_provider_ids_skipped": 0,
-    }
-    owners: dict[tuple[str, str], set[str]] = {}
-    for record in records:
-        gsis_id = str(record.get("gsis_id", "")).strip()
-        canonical_id = f"gsis:{gsis_id}"
-        if not gsis_id or session.get(NFLPlayerRow, canonical_id) is None:
-            continue
-        for provider in _FFVERSE_PROVIDER_COLUMNS:
-            provider_id = str(record.get(f"{provider}_id") or "").strip()
-            if provider_id:
-                owners.setdefault((provider, provider_id), set()).add(canonical_id)
-    ambiguous = {key for key, canonical_ids in owners.items() if len(canonical_ids) > 1}
-    counts["ambiguous_provider_ids_skipped"] = len(ambiguous)
+    """Persist public ID links as quarantined candidates; never auto-promote."""
+    from app.services.player_identity_candidates import import_identity_candidates
 
-    seen_pairs: set[tuple[str, str, str]] = set()
-    with session.begin_nested():
-        for record in records:
-            gsis_id = str(record.get("gsis_id", "")).strip()
-            canonical_id = f"gsis:{gsis_id}"
-            if not gsis_id or session.get(NFLPlayerRow, canonical_id) is None:
-                counts["unmatched_gsis_rows"] += 1
-                continue
-            for provider in _FFVERSE_PROVIDER_COLUMNS:
-                provider_id = str(record.get(f"{provider}_id") or "").strip()
-                if not provider_id:
-                    continue
-                counts["provider_ids_seen"] += 1
-                if (provider, provider_id) in ambiguous:
-                    continue
-                pair = (provider, provider_id, canonical_id)
-                if pair in seen_pairs:
-                    continue
-                seen_pairs.add(pair)
-                existing = session.scalar(
-                    select(PlayerCrosswalkRow).where(
-                        PlayerCrosswalkRow.provider == provider,
-                        PlayerCrosswalkRow.provider_player_id == provider_id,
-                    )
-                )
-                if existing is not None:
-                    if existing.canonical_player_id != canonical_id:
-                        raise ValueError(f"{provider} ID conflicts with an existing GSIS mapping")
-                    continue
-                register_player_crosswalk(
-                    session,
-                    provider=provider,
-                    provider_player_id=provider_id,
-                    canonical_player_id=canonical_id,
-                )
-                counts["crosswalks_created"] += 1
-    return counts
+    return import_identity_candidates(
+        session,
+        records,
+        retrieved_at=retrieved_at or datetime.now(UTC),
+        source_url=FFVERSE_PLAYER_IDS_URL,
+        source_revision=source_revision,
+    )

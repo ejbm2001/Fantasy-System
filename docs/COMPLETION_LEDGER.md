@@ -140,3 +140,25 @@ The historical offline acceptance plan and results are preserved in `OFFLINE_LIV
 - Public NFLverse live-feed smoke [run 52754209720](https://github.com/ejbm2001/Fantasy-System/actions/runs/52754209720) passed: 26,506 player records imported; 3 GSIS rows remained unmatched. 2025 Week 18 returned 1,066 player-week rows and 2026 Week 15 returned 1,099. Both previews reported `scoring_performed: false` and `writes_performed: 0`. No predictions were seeded in the disposable database, so this validates retrieval and safe preview, not scoring accuracy.
 
 **Still not production:** Yahoo developer approval/OAuth, paid-feed credentials/entitlements, complete canonical identity coverage, authoritative result finality/corrections, prospective probability calibration, and operator-run tenant-isolation acceptance remain outstanding. No Yahoo roster write or deployment has occurred.
+
+
+## 2026-12-30 identity quarantine and operator acceptance update
+
+- PR #49 remains **open, draft, and unmerged**. Its latest reviewed head is `9d05d7a51c8d1b109eef7d3dbd5391b14a0a9d9b`; do not merge or deploy without explicit approval.
+- Public fantasy-platform player IDs are stored as quarantined candidate records, not resolver-visible crosswalks. Exact GSIS anchors, provider-ID collision detection, unknown-anchor rejection, explicit human approval, and append-only approval records are covered by tests.
+- Candidate-batch identity now includes source URL, upstream revision token, and canonical row content. Row-order-only replays remain idempotent; a changed upstream revision creates a distinct auditable batch.
+- The operational sync now records the upstream HTTP ETag when available, Last-Modified otherwise, and a SHA-256 content digest as a fallback. The revision token is persisted with the batch and emitted in the sanitized sync summary. This is an HTTP validator/content revision marker, not a claimed upstream Git commit SHA.
+- PostgreSQL backup/restore verification was extended to include the three identity-candidate tables and their immutable triggers.
+- Added `docs/OPERATOR_ACCEPTANCE_CHECKLIST.md` for the two-account/two-league isolation run, provider-truth checks, identity review, prediction proof, and explicit release gates.
+- Automated acceptance on earlier PR #49 head `6f3178886dfdba2035563ac21529a6aa26c715c6`: Python 3.11/3.12 test suites passed (1,458 passed per matrix); PostgreSQL immutability suite passed 9/9; backup/restore preserved all 20 immutable triggers; dependency audit passed. This evidence predates the latest ETag/Last-Modified integration and must not be used as verification of the newer head.
+- Latest head CI run `52792966317` was queued when this entry was written. Recheck exact-head CI before treating these additional changes as verified.
+
+**Still blocked on external/operator inputs:** separately deployed staging environment and short-lived staging JWT; two independent test accounts/provider connections; Yahoo app approval and Fantasy Sports entitlement; paid-provider entitlement/data-rights review; authoritative final-results/correction policy; prospective real-game probability calibration. No live Yahoo import, paid feed activation, production operation, roster write, or deployment is claimed.
+
+
+## 2026-12-30 CI follow-up — revision-aware identity feed
+
+- Follow-up commit `3064a3291ea5ec2ee7de601a2d33c4e9eb80f529` corrected the CSV newline fixture. On that head, both Python matrices passed **1,459 tests**, migrations passed, API smoke passed (37 documented OpenAPI paths and bearer-token checks), Ruff lint passed, dependency audit passed, and PostgreSQL immutability plus backup/restore passed. The only failure was Ruff formatting in `app/integrations/nflverse_player_directory.py`.
+- Formatting was corrected in commit `6adebc1b03ecd94a582663ee9ca69dd921d9fb9e`.
+- Exact-head validation is pending: Python quality run [52794133184](https://github.com/ejbm2001/Fantasy-System/actions/runs/52794133184) and read-only live-feed run [52794133191](https://github.com/ejbm2001/Fantasy-System/actions/runs/52794133191) were queued and subsequently observed in progress. Do not mark the formatting correction or live-feed check verified until both workflows reach terminal status and their logs are reviewed.
+- PR #49 remains draft, open, and unmerged. No merge, deployment, Yahoo roster write, or production activation is authorized or claimed.

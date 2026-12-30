@@ -432,3 +432,49 @@ class ForecastAdjudicationEventRow(Base):
     reviewer: Mapped[str] = mapped_column(String(160), nullable=False)
     supersedes_event_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("forecast_adjudication_events.id", ondelete="RESTRICT"))
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PlayerIdentityCandidateBatchRow(Base):
+    """Versioned public identity-bridge batch; never resolver-visible."""
+    __tablename__ = "player_identity_candidate_batches"
+    __table_args__ = (UniqueConstraint("dataset_sha256", name="uq_identity_candidate_dataset"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    source_url: Mapped[str] = mapped_column(String(1000), nullable=False)
+    source_revision: Mapped[str] = mapped_column(String(160), nullable=False)
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    dataset_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    records_received: Mapped[int] = mapped_column(nullable=False)
+
+
+class PlayerIdentityCandidateRow(Base):
+    """Quarantined exact-ID proposal, separate from approved crosswalks."""
+    __tablename__ = "player_identity_candidates"
+    __table_args__ = (
+        UniqueConstraint("batch_id", "provider", "provider_player_id", "gsis_id",
+                         name="uq_identity_candidate_row"),
+        Index("ix_identity_candidate_status", "status", "provider"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    batch_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("player_identity_candidate_batches.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    gsis_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    canonical_player_id: Mapped[str | None] = mapped_column(String(160))
+    provider: Mapped[str] = mapped_column(String(80), nullable=False)
+    provider_player_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    reason: Mapped[str] = mapped_column(String(240), nullable=False)
+
+
+class PlayerIdentityCandidateApprovalRow(Base):
+    """Append-only human approval event for an exact provider-ID candidate."""
+    __tablename__ = "player_identity_candidate_approvals"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    candidate_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("player_identity_candidates.id", ondelete="RESTRICT"),
+        nullable=False, unique=True,
+    )
+    approved_by: Mapped[str] = mapped_column(String(160), nullable=False)
+    approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    note: Mapped[str] = mapped_column(Text, nullable=False)

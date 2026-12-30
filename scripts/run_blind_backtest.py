@@ -13,6 +13,7 @@ from pathlib import Path
 
 from dna.blind_backtest import (
     ActualResult,
+    generate_adaptive_recommendations,
     generate_simple_recommendations,
     lock_recommendations,
     prior_week_history,
@@ -36,69 +37,67 @@ def run(payload: dict) -> dict:
         )
         for row in payload["actual_results"]
     ]
-    ledger = []
-    week_reports = {}
+    model_ledgers = {
+        "preseason_only": [],
+        "rolling_mean": [],
+        "dna_adaptive": [],
+    }
+    weekly_reports = {name: {} for name in model_ledgers}
     for week_entry in sorted(weeks, key=lambda row: int(row["week"])):
         week = int(week_entry["week"])
         issued_at = str(week_entry["issued_at"])
         players = week_entry["players"]
         history = prior_week_history(actual_results, target_week=week, as_of=issued_at)
-        projections = generate_simple_recommendations(
-            players,
-            week=week,
-            issued_at=issued_at,
-            model_version="dna-transparent-rolling-baseline-v1",
-            scoring_format=scoring_format,
-            prior_points=history,
-        )
+        model_projections = {
+            "preseason_only": generate_simple_recommendations(
+                players, week=week, issued_at=issued_at,
+                model_version="preseason-only-v1", scoring_format=scoring_format,
+                prior_points={},
+            ),
+            "rolling_mean": generate_simple_recommendations(
+                players, week=week, issued_at=issued_at,
+                model_version="transparent-rolling-mean-v1", scoring_format=scoring_format,
+                prior_points=history,
+            ),
+            "dna_adaptive": generate_adaptive_recommendations(
+                players, week=week, issued_at=issued_at,
+                model_version="dna-adaptive-shrinkage-v1", scoring_format=scoring_format,
+                prior_points=history,
+            ),
+        }
         kickoff_by_player = {
             str(player["player_id"]): str(player["kickoff_at"]) for player in players
         }
-        locked = lock_recommendations(
-            projections, week=week, kickoff_by_player=kickoff_by_player
-        )
-        ledger.extend(dict(row) for row in locked)
-        # Adjudicate only this week after the forecast has been locked.
         week_actuals = [row for row in actual_results if row.week == week]
-        week_reports[str(week)] = score_locked_recommendations(locked, week_actuals)
+        for model_name, projections in model_projections.items():
+            locked = lock_recommendations(
+                projections, week=week, kickoff_by_player=kickoff_by_player
+            )
+            model_ledgers[model_name].extend(dict(row) for row in locked)
+            weekly_reports[model_name][str(week)] = score_locked_recommendations(
+                locked, week_actuals
+            )
 
+    scorecards = {
+        name: score_locked_recommendations(ledger, actual_results)
+        for name, ledger in model_ledgers.items()
+    }
     return {
-        "status": "completed_baseline_replay",
+        "status": "completed_walk_forward_replay",
         "season": season,
         "scoring_format": scoring_format,
-        "model_version": "dna-transparent-rolling-baseline-v1",
         "week_count": len(weeks),
-        "recommendation_count": len(ledger),
-        "position_scorecards": score_locked_recommendations(ledger, actual_results),
-        "weekly_position_scorecards": week_reports,
-        "ledger": ledger,
+        "recommendation_count_per_model": {
+            name: len(ledger) for name, ledger in model_ledgers.items()
+        },
+        "model_scorecards": scorecards,
+        "weekly_position_scorecards": weekly_reports,
+        "ledgers": model_ledgers,
         "limitations": [
-            "This is the transparent rolling baseline, not the integrated D.N.A. decision engine.",
+            "D.N.A. adaptive is a transparent preseason-shrunk rolling model, not the full production intelligence ensemble.",
+            "The preseason-only and rolling-mean models are frozen comparators.",
             "Historical player eligibility and pre-kickoff timestamps must be independently verified.",
-            "Historical injury, odds, weather and depth-chart features are excluded unless archived in the input.",
+            "Historical injury, odds, weather and depth-chart features are included only when timestamped snapshots are supplied.",
             "Only final actual results are scored; provisional rows remain unresolved.",
         ],
     }
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", required=True, type=Path)
-    parser.add_argument("--output", required=True, type=Path)
-    args = parser.parse_args()
-    payload = json.loads(args.input.read_text(encoding="utf-8"))
-    result = run(payload)
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(result, indent=2), encoding="utf-8")
-    print(json.dumps({
-        "status": result["status"],
-        "season": result["season"],
-        "week_count": result["week_count"],
-        "recommendation_count": result["recommendation_count"],
-        "position_scorecards": result["position_scorecards"],
-    }, indent=2))
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

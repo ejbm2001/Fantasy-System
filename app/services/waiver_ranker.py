@@ -150,7 +150,7 @@ def rank_waiver_candidates(
         if status in RANKABLE_STATUSES and record.kickoff_at.astimezone(UTC) <= checked_at:
             return {"status": "blocked", "blockers": [f"candidate {player_id} has already reached kickoff but is not marked played"], "rankings": {}}
 
-    by_position: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    by_position: dict[str, dict[str, list[dict[str, Any]]]] = defaultdict(lambda: defaultdict(list))
     excluded: list[dict[str, str]] = []
     blocked: list[dict[str, str]] = []
     for player_id in pool_ids:
@@ -182,7 +182,7 @@ def rank_waiver_candidates(
         if not isfinite(metric):
             blocked.append({"player_id": player_id, "position": position, "reason": "non-finite ranking metric"})
             continue
-        by_position[position].append({
+        by_position[position][item.move_intent].append({
             "player_id": player_id,
             "position": position,
             "drop_player_id": item.drop_player.player_id,
@@ -204,9 +204,11 @@ def rank_waiver_candidates(
         })
 
     rankings = {}
-    for position, candidates in sorted(by_position.items()):
-        candidates.sort(key=lambda row: (-row["expected_value_delta"], row["player_id"]))
-        rankings[position] = candidates[:top_n]
+    for position, intents in sorted(by_position.items()):
+        rankings[position] = {}
+        for move_intent, candidates in sorted(intents.items()):
+            candidates.sort(key=lambda row: (-row["expected_value_delta"], row["player_id"]))
+            rankings[position][move_intent] = candidates[:top_n]
 
     return {
         "status": "partial" if blocked else "evaluated",
@@ -220,7 +222,7 @@ def rank_waiver_candidates(
         "pool_retrieved_at": pool.retrieved_at.astimezone(UTC).isoformat(),
         "checked_at": checked_at.isoformat(),
         "pool_candidate_count": len(pool_ids),
-        "ranked_candidate_count": sum(len(rows) for rows in rankings.values()),
+        "ranked_candidate_count": sum(len(rows) for intents in rankings.values() for rows in intents.values()),
         "top_n_per_position": top_n,
         "ranking_method": "scenario_expected_point_delta_no_composite_score",
         "rankings": rankings,

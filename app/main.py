@@ -1001,10 +1001,10 @@ def sync_yahoo_league_team_rosters(
     user: AuthenticatedUser = Depends(get_authenticated_user),
     session: Session = Depends(get_db_session),
 ) -> dict:
-    """Fetch every roster for one verified league using only its tenant-bound Yahoo token.
+    """Fetch and verify every team roster for one exact OAuth-bound Yahoo league.
 
-    This is read-only. Provider-parsed snapshots remain unverified until a separate
-    lineup/eligibility authority validates them; a roster is not a starting lineup.
+    This is read-only. Membership and eligible positions are verified from authenticated
+    provider responses; this does not infer active starting lineups or current game status.
     """
     profile = get_league_profile(
         session,

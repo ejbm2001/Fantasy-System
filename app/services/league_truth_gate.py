@@ -219,7 +219,7 @@ def evaluate_league_truth(
             elif timestamp.astimezone(UTC) <= now:
                 reasons.append(f"{field_name}_NOT_IN_FUTURE")
         if (
-            _aware(snapshot.lineup_lock_at) and _aware(snapshot.matchup_event_cutoff_at)
+            snapshot.lineup_lock_at is not None and snapshot.matchup_event_cutoff_at is not None and _aware(snapshot.lineup_lock_at) and _aware(snapshot.matchup_event_cutoff_at)
             and snapshot.matchup_event_cutoff_at.astimezone(UTC) <= snapshot.lineup_lock_at.astimezone(UTC)
         ):
             reasons.append("MATCHUP_EVENT_CUTOFF_NOT_AFTER_LINEUP_LOCK")

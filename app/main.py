@@ -93,6 +93,7 @@ from app.services.start_sit_accuracy import (
 )
 from app.services.dna_orchestrator import orchestrate_waiver_ranking
 from app.services.waiver_ranking import WaiverRankingCandidate
+from app.services.waiver_claim_verification import verify_waiver_candidate_claims
 from app.services.yahoo_waiver_pool import build_yahoo_waiver_pool_snapshot
 from app.services.waiver_accuracy import (
     record_waiver_decision,
@@ -2150,55 +2151,7 @@ def rank_authenticated_yahoo_waivers(
                 or decision.league_configuration_hash != profile.configuration_hash
             ):
                 raise PermissionError("candidate league/team scope does not match authenticated Yahoo profile")
-            # A source claim is the evidence authority. Caller-provided source strings
-            # and timestamps alone cannot promote an evidence item to verified.
-            for item in decision.add_player.evidence + decision.drop_player.evidence:
-                claim = session.get(SourceClaimRow, item.source_record_id)
-                if (
-                    claim is None
-                    or claim.source_key != item.source
-                    or claim.subject_type != "player"
-                    or claim.subject_id not in {
-                        decision.add_player.player_id,
-                        decision.drop_player.player_id,
-                    }
-                    or claim.claim_type != item.category
-                    or claim.evidence_class != "verified_fact"
-                ):
-                    raise PermissionError("waiver evidence does not resolve to a verified registered source claim")
-                registry = session.scalar(select(SourceRegistryRow).where(
-                    SourceRegistryRow.provider_key == claim.source_key
-                ))
-                if (
-                    registry is None
-                    or not registry.enabled
-                    or item.category not in registry.supported_categories
-                    or claim.captured_at.replace(tzinfo=UTC) > checked_at
-                ):
-                    raise PermissionError("waiver evidence source is not enabled or its claim is invalid")
-                if abs((claim.captured_at.replace(tzinfo=UTC) - item.retrieved_at).total_seconds()) > 1:
-                    raise PermissionError("waiver evidence timestamp does not match its source claim")
-            game_claim = session.get(SourceClaimRow, candidate.game_state_record_id)
-            if (
-                game_claim is None
-                or game_claim.source_key != candidate.game_state_source
-                or game_claim.subject_type != "player"
-                or game_claim.subject_id != decision.add_player.player_id
-                or game_claim.claim_type != "game_status"
-                or game_claim.evidence_class != "verified_fact"
-                or (game_claim.metadata_json or {}).get("game_state") != candidate.game_state
-            ):
-                raise PermissionError("game-state evidence does not resolve to a verified source claim")
-            registry = session.scalar(select(SourceRegistryRow).where(
-                SourceRegistryRow.provider_key == game_claim.source_key
-            ))
-            if (
-                registry is None
-                or not registry.enabled
-                or "game_state" not in registry.supported_categories
-                or abs((game_claim.captured_at.replace(tzinfo=UTC) - candidate.game_state_retrieved_at).total_seconds()) > 1
-            ):
-                raise PermissionError("game-state source is not enabled or its timestamp is invalid")
+            verify_waiver_candidate_claims(session, candidate, now=checked_at)
         result = orchestrate_waiver_ranking(
             session,
             candidates,

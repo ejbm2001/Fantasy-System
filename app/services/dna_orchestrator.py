@@ -271,6 +271,15 @@ def orchestrate_matchup_win_forecast(
     )
     if profile is None or profile.verification_state != "verified":
         raise ValueError("provider-verified league profile for this exact team is required")
+    profile_dna = profile.configuration.get("_dna", {}) if isinstance(profile.configuration, dict) else {}
+    yahoo_league_key = str(profile_dna.get("league_key", "")).strip()
+    if (
+        profile_dna.get("verification_source") != "authenticated_yahoo_oauth_import"
+        or profile_dna.get("provider_user_id") != profile.provider_user_id
+        or profile_dna.get("team_key") != f"{yahoo_league_key}.t.{request.scope.team_id}"
+        or not yahoo_league_key
+    ):
+        raise PermissionError("league profile lacks exact authenticated Yahoo OAuth provenance")
     profile_retrieved_at = profile.retrieved_at
     if profile_retrieved_at.tzinfo is None or profile_retrieved_at.utcoffset() is None:
         profile_retrieved_at = profile_retrieved_at.replace(tzinfo=UTC)
@@ -308,9 +317,10 @@ def orchestrate_matchup_win_forecast(
         age = checked_at - row_time
         if (
             row.completeness_state != "authenticated_verified"
+            or row.provider_user_id != profile.provider_user_id
             or row.source_provider != "yahoo"
             or not row.source_record_id.startswith("yahoo:authenticated:")
-            or not row.provider_team_key.strip()
+            or row.provider_team_key != f"{yahoo_league_key}.t.{team_id}"
             or row.player_count < 1
             or age < timedelta(0)
             or age > timedelta(minutes=15)
@@ -444,6 +454,12 @@ def orchestrate_matchup_win_forecast(
             retrieved_at = retrieved_at.replace(tzinfo=UTC)
         else:
             retrieved_at = retrieved_at.astimezone(UTC)
+        team_roster_member = own_members[player_id]
+        if (
+            set(row.eligible_positions) != set(team_roster_member.eligible_positions)
+            or row.position.upper() != team_roster_member.position.upper()
+        ):
+            raise ValueError(f"user roster eligibility stores conflict for {player_id}")
         if (
             row.verification_state != "verified"
             or row.provider_user_id != profile.provider_user_id

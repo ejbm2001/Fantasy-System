@@ -62,7 +62,6 @@ def _fetch_csv(url: str, *, client: Any | None = None) -> str:
             http.close()
 
 
-
 def _fetch_csv_with_revision(url: str, *, client: Any | None = None) -> tuple[str, str]:
     """Fetch a CSV with its upstream validator, falling back to a content digest."""
     owns_client = client is None
@@ -85,6 +84,7 @@ def _fetch_csv_with_revision(url: str, *, client: Any | None = None) -> tuple[st
     finally:
         if owns_client:
             http.close()
+
 
 def parse_nflverse_player_directory(
     csv_text: str, *, retrieved_at: datetime | None = None
@@ -173,13 +173,14 @@ def fetch_ffverse_player_id_bridge(*, client: Any | None = None) -> list[dict[st
     return parse_ffverse_player_id_bridge(_fetch_csv(FFVERSE_PLAYER_IDS_URL, client=client))
 
 
-
 def fetch_ffverse_player_id_bridge_with_revision(
-    *, client: Any | None = None,
+    *,
+    client: Any | None = None,
 ) -> tuple[list[dict[str, str]], str]:
     """Fetch bridge rows and the upstream ETag/Last-Modified revision token."""
     csv_text, revision = _fetch_csv_with_revision(FFVERSE_PLAYER_IDS_URL, client=client)
     return parse_ffverse_player_id_bridge(csv_text), revision
+
 
 def import_nflverse_player_directory(
     session: Session,

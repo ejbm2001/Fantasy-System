@@ -1,3 +1,158 @@
+"""Leakage-safe position-specific ensemble and champion selection."""
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from datetime import datetime
+from statistics import mean
+
+from dna.blind_backtest import ActualResult, score_locked_recommendations
+
+BASE_MODELS = (
+    "preseason_only", "rolling_mean", "dna_adaptive",
+    "dna_calibrated", "dna_position_specialist",
+)
+POSITIONS = ("QB", "RB", "WR", "TE", "K", "DEF")
+
+
+def _timestamp(value: str) -> datetime:
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        raise ValueError("timestamps must be timezone-aware")
+    return parsed
+
+
+def walk_forward_model_weights(
+    ledgers: Mapping[str, Sequence[Mapping]],
+    actual_results: Sequence[ActualResult],
+    *,
+    position: str,
+    target_week: int,
+    as_of: str,
+    min_samples: int = 20,
+    skill_share: float = 0.5,
+) -> dict[str, float]:
+    """Blend equal weights with inverse-MAE skill weights from prior finalized games."""
+    if position not in POSITIONS:
+        raise ValueError(f"unsupported position: {position}")
+    if min_samples < 1 or not 0 <= skill_share <= 1:
+        raise ValueError("invalid sample gate or skill share")
+    cutoff = _timestamp(as_of)
+    actuals = {
+        (row.player_id, row.week): row
+        for row in actual_results
+        if row.final and row.week < target_week and _timestamp(row.finalized_at) <= cutoff
+    }
+    errors: dict[str, list[float]] = {name: [] for name in BASE_MODELS}
+    for model in BASE_MODELS:
+        for forecast in ledgers.get(model, ()):
+            if forecast["position"] != position or int(forecast["week"]) >= target_week:
+                continue
+            actual = actuals.get((str(forecast["player_id"]), int(forecast["week"])))
+            if actual is not None and actual.position == position:
+                errors[model].append(abs(float(forecast["projected_points"]) - actual.actual_points))
+
+    equal = 1.0 / len(BASE_MODELS)
+    if min((len(values) for values in errors.values()), default=0) < min_samples:
+        return {name: equal for name in BASE_MODELS}
+    pooled = [value for values in errors.values() for value in values]
+    anchor = sorted(pooled)[len(pooled) // 2] if pooled else 1.0
+    skill = {
+        name: 1.0 / max(0.75 * mean(values) + 0.25 * anchor, 0.25)
+        for name, values in errors.items()
+    }
+    total = sum(skill.values())
+    return {
+        name: (1.0 - skill_share) * equal + skill_share * skill[name] / total
+        for name in BASE_MODELS
+    }
+
+
+def build_meta_ensemble_ledger(
+    model_ledgers: Mapping[str, Sequence[Mapping]],
+    actual_results: Sequence[ActualResult],
+    week_entries: Sequence[Mapping],
+    *,
+    min_samples: int = 20,
+    skill_share: float = 0.5,
+) -> tuple[list[dict], dict[str, dict[str, float]]]:
+    """Create point forecasts and blended rankings, calculating weights once per position/week."""
+    indexed = {
+        model: {
+            (int(row["week"]), str(row["player_id"])): row
+            for row in model_ledgers.get(model, ())
+        }
+        for model in BASE_MODELS
+    }
+    ensemble: list[dict] = []
+    weight_history: dict[str, dict[str, float]] = {}
+    for entry in sorted(week_entries, key=lambda row: int(row["week"])):
+        week, issued_at = int(entry["week"]), str(entry["issued_at"])
+        weights_by_position = {
+            pos: walk_forward_model_weights(
+                model_ledgers, actual_results, position=pos, target_week=week,
+                as_of=issued_at, min_samples=min_samples, skill_share=skill_share,
+            )
+            for pos in POSITIONS
+        }
+        specialist_rows = [
+            row for (row_week, _), row in indexed["dna_position_specialist"].items()
+            if row_week == week
+        ]
+        specialist_rows.sort(key=lambda row: (-float(row["projected_points"]), str(row["player_id"])))
+        specialist_rank = {
+            str(row["player_id"]): rank
+            for rank, row in enumerate(specialist_rows, start=1)
+        }
+        for pos, weights in weights_by_position.items():
+            weight_history[f"{week}:{pos}"] = weights
+
+        players = sorted({
+            player_id for model in BASE_MODELS
+            for forecast_week, player_id in indexed[model] if forecast_week == week
+        })
+        raw_rows = []
+        for player_id in players:
+            rows = {model: indexed[model].get((week, player_id)) for model in BASE_MODELS}
+            available = {name: row for name, row in rows.items() if row is not None}
+            if len(available) != len(BASE_MODELS):
+                continue
+            pos = str(available["dna_adaptive"]["position"])
+            weights = weights_by_position[pos]
+            prediction = sum(weights[m] * float(available[m]["projected_points"]) for m in BASE_MODELS)
+            lower = sum(weights[m] * float(available[m]["lower_points"]) for m in BASE_MODELS)
+            upper = sum(weights[m] * float(available[m]["upper_points"]) for m in BASE_MODELS)
+            raw_rows.append({
+                "player_id": player_id,
+                "position": pos,
+                "name": str(available["dna_adaptive"]["name"]),
+                "week": week,
+                "projected_points": prediction,
+                "lower_points": min(lower, prediction),
+                "upper_points": max(upper, prediction),
+                "issued_at": issued_at,
+                "model_version": "dna-position-meta-ensemble-v1",
+                "scoring_format": str(available["dna_adaptive"]["scoring_format"]),
+                "source_snapshot": str(available["dna_adaptive"]["source_snapshot"]),
+                "_adaptive_rank": int(available["dna_adaptive"]["rank"]),
+                "_specialist_rank": specialist_rank.get(player_id, int(available["dna_adaptive"]["rank"])),
+                "_weights": weights,
+            })
+        for pos in POSITIONS:
+            cohort = [row for row in raw_rows if row["position"] == pos]
+            cohort.sort(key=lambda row: (
+                0.65 * row["_adaptive_rank"] + 0.35 * row["_specialist_rank"],
+                row["player_id"],
+            ))
+            for rank, row in enumerate(cohort, start=1):
+                row["rank"] = rank
+                row["prediction_key"] = f"{week}:{pos}:{row['player_id']}:dna-position-meta-ensemble-v1"
+                row["locked"] = True
+                row["ranking_signal"] = "65% adaptive rank + 35% position-specialist rank"
+                row["model_weights"] = dict(row.pop("_weights"))
+                row.pop("_adaptive_rank")
+                row.pop("_specialist_rank")
+                ensemble.append(row)
+    return ensemble, weight_history
 
 
 def build_position_champion_ledger(
@@ -12,11 +167,7 @@ def build_position_champion_ledger(
     """Select point and ranking champions independently using prior finalized weeks only."""
     if min_point_samples < 1 or min_rank_weeks < 1 or top_k < 1:
         raise ValueError("sample gates and top_k must be positive")
-    actuals = {
-        (row.player_id, row.week): row
-        for row in actual_results
-        if row.final
-    }
+    actuals = {(row.player_id, row.week): row for row in actual_results if row.final}
     indexed = {
         model: {
             (int(row["week"]), str(row["player_id"])): row
@@ -30,19 +181,19 @@ def build_position_champion_ledger(
         week = int(entry["week"])
         cutoff = _timestamp(str(entry["issued_at"]))
         selected_by_position: dict[str, tuple[str, str]] = {}
-        for position in POSITIONS:
-            point_mae: dict[str, list[float]] = {model: [] for model in BASE_MODELS}
-            rank_hits: dict[str, int] = {model: 0 for model in BASE_MODELS}
-            rank_selected: dict[str, int] = {model: 0 for model in BASE_MODELS}
-            rank_weeks: dict[str, int] = {model: 0 for model in BASE_MODELS}
+        for pos in POSITIONS:
+            point_mae = {model: [] for model in BASE_MODELS}
+            rank_hits = {model: 0 for model in BASE_MODELS}
+            rank_selected = {model: 0 for model in BASE_MODELS}
+            rank_weeks = {model: 0 for model in BASE_MODELS}
             for model in BASE_MODELS:
                 by_prior_week: dict[int, list[tuple[int, float, str]]] = {}
                 for (forecast_week, player_id), forecast in indexed[model].items():
-                    if forecast_week >= week or forecast["position"] != position:
+                    if forecast_week >= week or forecast["position"] != pos:
                         continue
                     actual = actuals.get((player_id, forecast_week))
                     if (
-                        actual is None or actual.position != position
+                        actual is None or actual.position != pos
                         or _timestamp(actual.finalized_at) > cutoff
                     ):
                         continue
@@ -54,21 +205,19 @@ def build_position_champion_ledger(
                     ))
                 for slate in by_prior_week.values():
                     take = min(top_k, len(slate))
-                    if take == 0:
+                    if not take:
                         continue
                     predicted = {
                         row[2] for row in sorted(slate, key=lambda row: row[0])[:take]
                     }
                     actual_top = {
-                        row[2] for row in sorted(
-                            slate, key=lambda row: (-row[1], row[0])
-                        )[:take]
+                        row[2] for row in sorted(slate, key=lambda row: (-row[1], row[0]))[:take]
                     }
                     rank_hits[model] += len(predicted & actual_top)
                     rank_selected[model] += take
                     rank_weeks[model] += 1
 
-            if max((len(values) for values in point_mae.values()), default=0) >= min_point_samples:
+            if max(map(len, point_mae.values()), default=0) >= min_point_samples:
                 point_model = min(
                     BASE_MODELS,
                     key=lambda model: (
@@ -82,36 +231,32 @@ def build_position_champion_ledger(
                 rank_model = max(
                     BASE_MODELS,
                     key=lambda model: (
-                        rank_hits[model] / rank_selected[model]
-                        if rank_selected[model] else -1.0,
+                        rank_hits[model] / rank_selected[model] if rank_selected[model] else -1.0,
                         -(mean(point_mae[model]) if point_mae[model] else float("inf")),
                         model,
                     ),
                 )
             else:
                 rank_model = "dna_adaptive"
-            selected_by_position[position] = (point_model, rank_model)
-            choices[f"{week}:{position}"] = {
+            selected_by_position[pos] = (point_model, rank_model)
+            choices[f"{week}:{pos}"] = {
                 "point_model": point_model,
                 "ranking_model": rank_model,
             }
 
         player_ids = sorted({
-            player_id
-            for model in BASE_MODELS
-            for forecast_week, player_id in indexed[model]
-            if forecast_week == week
+            player_id for model in BASE_MODELS
+            for forecast_week, player_id in indexed[model] if forecast_week == week
         })
-        for position in POSITIONS:
-            point_model, rank_model = selected_by_position[position]
+        for pos in POSITIONS:
+            point_model, rank_model = selected_by_position[pos]
             cohort = []
             for player_id in player_ids:
                 point_row = indexed[point_model].get((week, player_id))
                 rank_row = indexed[rank_model].get((week, player_id))
                 if (
                     point_row is None or rank_row is None
-                    or point_row["position"] != position
-                    or rank_row["position"] != position
+                    or point_row["position"] != pos or rank_row["position"] != pos
                 ):
                     continue
                 cohort.append((int(rank_row["rank"]), player_id, point_row))
@@ -121,9 +266,15 @@ def build_position_champion_ledger(
                     **dict(point_row),
                     "rank": rank,
                     "model_version": "dna-position-champion-v1",
-                    "prediction_key": f"{week}:{position}:{player_id}:dna-position-champion-v1",
+                    "prediction_key": f"{week}:{pos}:{player_id}:dna-position-champion-v1",
                     "locked": True,
                     "point_model": point_model,
                     "ranking_model": rank_model,
                 })
     return output, choices
+
+
+def score_meta_ensemble(
+    ledger: Sequence[Mapping], actual_results: Sequence[ActualResult]
+) -> dict[str, dict]:
+    return score_locked_recommendations(ledger, actual_results)

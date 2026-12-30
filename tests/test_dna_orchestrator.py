@@ -1,10 +1,16 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
 
+from app.db.base import Base
+from app.db.models import LeagueProfileRow, LeagueRosterPlayerRow
+from app.db.predictions import ProbabilityForecastRow
 from app.services.dna_orchestrator import (
     IntelligenceSignal,
     orchestrate_matchup_decision,
+    orchestrate_matchup_win_forecast,
 )
 from app.services.league_truth_gate import (
     DecisionKind,
@@ -212,3 +218,203 @@ def test_team_probability_requires_full_verified_roster_coverage():
     )
     assert result["analysis"]["team_win_probability"] == 0.6
     assert result["analysis"]["team_probability_status"] == "scenario_estimate_uncalibrated"
+
+
+
+def matchup_truth_snapshot(**overrides):
+    values = dict(
+        scope=SCOPE,
+        retrieved_at=NOW - timedelta(minutes=2),
+        verification_state="provider_verified",
+        complete=True,
+        roster_player_ids=frozenset({"u-qb"}),
+        available_player_ids=frozenset(),
+        evidence_times={
+            "roster": NOW - timedelta(minutes=2),
+            "settings": NOW - timedelta(minutes=5),
+            "player_news": NOW - timedelta(minutes=2),
+            "matchup": NOW - timedelta(minutes=2),
+            "opponent_roster": NOW - timedelta(minutes=2),
+            "schedule": NOW - timedelta(minutes=2),
+        },
+        player_status={"u-qb": "active", "o-qb": "active"},
+        scoring_settings_verified=True,
+        opponent_team_id="team-9",
+        opponent_roster_player_ids=frozenset({"o-qb"}),
+        opponent_eligible_positions={"o-qb": ("QB",)},
+        opponent_roster_complete=True,
+        schedule_complete=True,
+        lineup_lock_at=NOW + timedelta(hours=1),
+        matchup_event_cutoff_at=NOW + timedelta(hours=4),
+    )
+    values.update(overrides)
+    return LeagueTruthSnapshot(**values)
+
+
+def matchup_request(**overrides):
+    values = dict(
+        scope=SCOPE,
+        kind=DecisionKind.MATCHUP,
+        evaluated_at=NOW,
+        relevant_player_ids=frozenset({"u-qb", "o-qb"}),
+    )
+    values.update(overrides)
+    return DecisionRequest(**values)
+
+
+def matchup_payload(**overrides):
+    values = {
+        "league_id": "league-1",
+        "league_configuration_hash": "a" * 64,
+        "league_truth_verified": False,
+        "scoring_format": "ppr",
+        "slot_counts": {"QB": 1},
+        "user_lineup": {
+            "QB": [{
+                "player_id": "u-qb",
+                "eligible_slots": ["RB"],
+                "eligibility_verified": False,
+            }]
+        },
+        "opponent_lineup": {
+            "QB": [{
+                "player_id": "o-qb",
+                "eligible_slots": ["WR"],
+                "eligibility_verified": False,
+            }]
+        },
+        "scenarios": [
+            {"label": "user-ahead", "probability": 0.6, "player_points": {"u-qb": 25, "o-qb": 20}},
+            {"label": "opponent-ahead", "probability": 0.4, "player_points": {"u-qb": 15, "o-qb": 21}},
+        ],
+        "issued_at": NOW,
+        "lock_at": NOW + timedelta(hours=1),
+        "event_cutoff_at": NOW + timedelta(hours=4),
+    }
+    values.update(overrides)
+    return values
+
+
+def matchup_provenance():
+    return {
+        label: {
+            "source": "validated-joint-scenario-engine",
+            "source_record_id": f"joint-scenario-{label}",
+            "model_version": "joint-outcome-v1",
+            "retrieved_at": NOW - timedelta(minutes=1),
+            "confidence": 0.9,
+        }
+        for label in ("user-ahead", "opponent-ahead")
+    }
+
+
+@pytest.fixture
+def matchup_session():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        session.add(
+            LeagueProfileRow(
+                owner_id="owner-1",
+                provider="yahoo",
+                provider_user_id="yahoo-user-1",
+                provider_league_id="league-1",
+                provider_team_id="team-8",
+                season=2026,
+                configuration={"roster": {"QB": 1}, "scoring_format": "ppr"},
+                configuration_hash="a" * 64,
+                verification_state="verified",
+                retrieved_at=NOW - timedelta(minutes=5),
+            )
+        )
+        session.add(
+            LeagueRosterPlayerRow(
+                owner_id="owner-1",
+                provider="yahoo",
+                provider_user_id="yahoo-user-1",
+                provider_league_id="league-1",
+                season=2026,
+                canonical_player_id="u-qb",
+                position="QB",
+                eligible_positions=["QB"],
+                verification_state="verified",
+                source_provider="yahoo",
+                source_record_id="yahoo-u-qb",
+                retrieved_at=NOW - timedelta(minutes=5),
+            )
+        )
+        session.flush()
+        yield session
+    engine.dispose()
+
+
+def run_matchup_forecast(session, *, snapshot=None, request_value=None, matchup=None, provenance=None, **overrides):
+    args = {
+        "opponent_team_id": "team-9",
+        "week": 16,
+        "season_type": "REG",
+        "forecast_key": "league-1-team-8-team-9-2026-w16",
+        "event_definition_version": "provider-matchup-win-v1",
+        "event_description": "team-8 finishes with more league-scored points than team-9",
+        "scenario_provenance": matchup_provenance(),
+        "now": NOW,
+    }
+    args.update(overrides)
+    return orchestrate_matchup_win_forecast(
+        session,
+        snapshot or matchup_truth_snapshot(),
+        request_value or matchup_request(),
+        matchup or matchup_payload(),
+        **args,
+    )
+
+
+def test_matchup_orchestrator_persists_complete_uncalibrated_win_forecast(matchup_session):
+    result = run_matchup_forecast(matchup_session)
+    assert result["status"] == "ready_for_review"
+    assert result["analysis"]["user_win_probability"] == 0.6
+    assert result["analysis"]["tie_probability"] == 0
+    assert result["analysis"]["is_calibrated"] is False
+    assert result["analysis"]["calibration_status"] == "uncalibrated"
+    assert result["forecast"]["status"] == "persisted_immutable_pregame_forecast"
+    row = matchup_session.scalar(
+        select(ProbabilityForecastRow).where(ProbabilityForecastRow.id == result["forecast"]["id"])
+    )
+    assert row is not None
+    assert row.event_type == "matchup_win"
+    assert row.probability == 0.6
+    assert row.owner_id == "owner-1"
+    assert row.league_id == "league-1"
+
+
+def test_matchup_orchestrator_blocks_incomplete_opponent_truth_without_forecast(matchup_session):
+    snapshot = matchup_truth_snapshot(opponent_roster_complete=False)
+    result = run_matchup_forecast(matchup_session, snapshot=snapshot)
+    assert result["status"] == "blocked"
+    assert "OPPONENT_ROSTER_INCOMPLETE" in result["truth_gate"]["reason_codes"]
+    assert matchup_session.query(ProbabilityForecastRow).count() == 0
+
+
+def test_matchup_orchestrator_rejects_unverified_provider_slot_assignment_mismatch(matchup_session):
+    payload = matchup_payload(slot_counts={"QB": 2})
+    with pytest.raises(ValueError, match="lineup slots do not match"):
+        run_matchup_forecast(matchup_session, matchup=payload)
+    assert matchup_session.query(ProbabilityForecastRow).count() == 0
+
+
+def test_matchup_orchestrator_rejects_wrong_opponent_or_stale_scenario_provenance(matchup_session):
+    with pytest.raises(ValueError, match="does not match the provider-verified"):
+        run_matchup_forecast(matchup_session, opponent_team_id="team-10")
+    provenance = matchup_provenance()
+    provenance["user-ahead"]["retrieved_at"] = NOW - timedelta(hours=7)
+    with pytest.raises(ValueError, match="stale or future-dated"):
+        run_matchup_forecast(matchup_session, provenance=provenance)
+    assert matchup_session.query(ProbabilityForecastRow).count() == 0
+
+
+def test_matchup_orchestrator_rejects_missing_joint_scenario_provenance(matchup_session):
+    provenance = matchup_provenance()
+    provenance.pop("opponent-ahead")
+    with pytest.raises(ValueError, match="exactly one provenance"):
+        run_matchup_forecast(matchup_session, provenance=provenance)
+    assert matchup_session.query(ProbabilityForecastRow).count() == 0

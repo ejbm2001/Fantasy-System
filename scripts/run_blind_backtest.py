@@ -84,7 +84,11 @@ def run(payload: dict) -> dict:
         week = int(week_entry["week"])
         issued_at = str(week_entry["issued_at"])
         players = week_entry["players"]
-        history = prior_week_history(actual_results, target_week=week, as_of=issued_at)
+        history = {}
+        for position in ("QB", "RB", "WR", "TE", "K", "DEF"):
+            history.update(prior_week_history(
+                actual_results, target_week=week, as_of=issued_at, position=position
+            ))
         calibrated_errors = prior_projection_errors(
             model_ledgers["dna_calibrated"], actual_results,
             target_week=week, as_of=issued_at,

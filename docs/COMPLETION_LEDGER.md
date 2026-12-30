@@ -1,7 +1,7 @@
 # D.N.A. Development Completion Ledger
 
-**Branch:** `integration/dna-counterfactual-regret-2026-12-30`
-**Baseline:** Integrated development branch reconciles the main product spine and previously separate intelligence/provider modules; production release remains gated.
+**Branch:** `main` (PR #43 merged 2026-12-30; merge commit `45c668ca44444405a334feabf804780a5147dbd6`)
+**Baseline:** Consolidated D.N.A. integration is merged into `main`; production release remains gated.
 
 | Workstream | State | Evidence / next gate |
 |---|---|---|
@@ -115,16 +115,28 @@
 - No full D.N.A. fantasy projection, matchup win-probability, lineup optimizer, calibrated prediction ledger loop, rookie catalog discovery, automated coach-news discovery, production scheduler, or notification delivery has been demonstrated as live-ready. No merge or deployment performed.
 
 
-## 2026-12-30 integrated release-gate update
+## Historical integration-branch release-gate snapshot — 2026-12-30
 
-The earlier branch/baseline description is historical. The active integration branch is now `integration/dna-counterfactual-regret-2026-12-30`.
+This section records the pre-merge integration state. The current mainline state is recorded in the post-merge verification section below.
 
 - The provider ingestion, market-history, NFLverse player stats/contracts, Yahoo schedule/truth/scoring, transaction-resolution, and read-only shadow-readiness modules have been reconciled into the integrated branch.
 - Model-version chronological calibration and counterfactual regret auditing are included.
-- Exact-head GitHub Actions run [52752756736](https://github.com/ejbm2001/Fantasy-System/actions/runs/52752756736) passed: **1,451 tests passed, 9 skipped, 8 warnings, 37 subtests passed** on each of Python 3.11 and 3.12.
+- Post-merge mainline GitHub Actions run [52754581732](https://github.com/ejbm2001/Fantasy-System/actions/runs/52754581732) passed: **1,452 tests passed, 9 skipped, 1 warning, 37 subtests passed** on each of Python 3.11 and 3.12.
 - API smoke, Ruff lint/format, dependency audit, PostgreSQL immutability, and backup/restore passed. All 17 append-only triggers were preserved.
-- This does not prove live Yahoo access, paid-provider entitlement, calibrated win probability, or production operation. The nine skipped tests and eight warnings require review. Real OAuth, provider identity validation, result-finality/correction policy, two-user manual acceptance, and prospective calibration remain release gates.
+- This does not prove live Yahoo access, paid-provider entitlement, calibrated win probability, or production operation. The nine intentional skips in the SQLite matrix are PostgreSQL-only tests; all nine passed in the dedicated PostgreSQL job. The single remaining warning is an upstream Starlette/httpx deprecation. Real OAuth, provider identity validation, result-finality/correction policy, two-user manual acceptance, and prospective calibration remain release gates.
 
 The historical offline acceptance plan and results are preserved in `OFFLINE_LIVE_TEST_PLAN.md` and `OFFLINE_ACCEPTANCE_RESULTS_2026-12-19.md`.
 
 - The nine intentional skips in the SQLite matrix are PostgreSQL-only immutability tests; the dedicated PostgreSQL job reran all nine and passed. The single remaining test warning is an upstream Starlette/httpx deprecation from FastAPI's test client.
+
+
+## Post-merge mainline verification — 2026-12-30
+
+- Main merge commit: `45c668ca44444405a334feabf804780a5147dbd6`, merged through [PR #43](https://github.com/ejbm2001/Fantasy-System/pull/43).
+- Post-merge main CI [run 52754581732](https://github.com/ejbm2001/Fantasy-System/actions/runs/52754581732) passed all four jobs.
+- Python 3.11 and 3.12 each: **1,452 passed, 9 skipped, 1 warning, 37 subtests passed**.
+- The nine skips in the SQLite matrix are database-specific; the dedicated PostgreSQL job ran both suites and passed **all 9 PostgreSQL immutability tests**.
+- PostgreSQL backup/restore passed and preserved all 17 append-only triggers. Dependency audit, Ruff, migrations, and API smoke passed.
+- Public NFLverse live-feed smoke [run 52754209720](https://github.com/ejbm2001/Fantasy-System/actions/runs/52754209720) passed: 26,506 player records imported; 3 GSIS rows remained unmatched. 2025 Week 18 returned 1,066 player-week rows and 2026 Week 15 returned 1,099. Both previews reported `scoring_performed: false` and `writes_performed: 0`. No predictions were seeded in the disposable database, so this validates retrieval and safe preview, not scoring accuracy.
+
+**Still not production:** Yahoo developer approval/OAuth, paid-feed credentials/entitlements, complete canonical identity coverage, authoritative result finality/corrections, prospective probability calibration, and operator-run tenant-isolation acceptance remain outstanding. No Yahoo roster write or deployment has occurred.

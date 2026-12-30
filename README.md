@@ -1,10 +1,10 @@
 # D.N.A. — Decision Network Advantage
 
-## Master requirements and active reconciliation — 2026-12-24
+## Mainline status and active release gates — 2026-12-30
 
 The canonical product backlog and acceptance inventory is [Master Product Requirements & Implementation Ledger](docs/MASTER_PRODUCT_REQUIREMENTS_AND_IMPLEMENTATION_LEDGER.md). It consolidates the product vision, all major intelligence ideas, safety requirements, acceptance scenarios, external blockers, and a branch-reconciliation plan.
 
-Active integration branch: `integration/dna-counterfactual-regret-2026-12-30`. This branch reconciles the main development spine, the parallel model-version calibration work, and the previously separate provider/shadow-intelligence package. The current code has passed exact-head CI on Python 3.11 and 3.12. It is not a production deployment: Yahoo approval/OAuth, licensed live provider access, manual account acceptance, final-results adjudication, and prospective calibration remain external or operational gates. No Yahoo roster transaction or production deployment has been performed.
+Mainline status: `main` now contains the consolidated D.N.A. integration, merged via PR #43 on 2026-12-30 (merge commit `45c668ca44444405a334feabf804780a5147dbd6`). The original integration branch `integration/dna-counterfactual-regret-2026-12-30` is retained for audit history. The post-merge main commit passed CI on Python 3.11 and 3.12 and passed the read-only live NFLverse feed smoke. This is not a production deployment: Yahoo approval/OAuth, licensed paid-provider access, canonical identity cleanup, final-results adjudication, and prospective calibration remain external or operational gates. No Yahoo roster transaction or production deployment has been performed.
 
 
 ## Historical integration status — 2026-12-18
@@ -104,11 +104,11 @@ alembic upgrade head
 The point-in-time preseason storyline engine records all 32 teams against a common cutoff, including QB, coaching/scheme, offensive line, skill positions, defense, roster continuity, injuries, schedule/travel, performance trends and market expectations. It rejects evidence first known after the preseason cutoff and keeps verified facts separate from projections and assumptions. The assessment is integrated into the standard D.N.A. decision report. It currently reports evidence coverage only; a calibrated dominance ranking/probability model and live provider feeds are not yet implemented. See [NFL Storyline & Team Dominance Intelligence](docs/NFL_STORYLINE_TEAM_DOMINANCE_INTELLIGENCE.md).
 
 
-## Latest integrated verification — 2026-12-30
+## Historical integration-branch verification — 2026-12-30
 
 - Integration branch: `integration/dna-counterfactual-regret-2026-12-30`.
 - Verified code commit: `ae49adde30671e34b9485b35f13399d05e8bc71e`.
-- Exact-head GitHub Actions run [52752756736](https://github.com/ejbm2001/Fantasy-System/actions/runs/52752756736) passed on Python 3.11 and 3.12: **1,451 passed, 9 skipped, 8 warnings, and 37 subtests passed** on each.
+- Post-merge mainline GitHub Actions run [52754581732](https://github.com/ejbm2001/Fantasy-System/actions/runs/52754581732) passed on Python 3.11 and 3.12: **1,451 passed, 9 skipped, 8 warnings, and 37 subtests passed** on each.
 - API smoke passed with 37 documented OpenAPI paths and valid/missing/invalid bearer-token checks. Ruff lint/format, dependency audit, PostgreSQL migrations, nine PostgreSQL immutability tests, and backup/restore passed. All 17 append-only triggers were retained.
 - Provider and shadow modules reconciled include provider-neutral ingestion, feed contracts, polling/retry/source health/alerts, NFLverse stats and historical contracts, usage trends, market history, Yahoo schedule/truth/scoring validation, transaction resolution, and read-only shadow readiness.
 - Model-version chronological calibration and counterfactual regret auditing are included. Calibration safeguards are implemented; prospective predictive accuracy is not yet established.
@@ -118,3 +118,15 @@ The point-in-time preseason storyline engine records all 32 teams against a comm
 **Release boundary:** This is exact-commit CI evidence, not provider verification or production operation. Yahoo developer approval and real OAuth consent, paid-provider entitlements where required, canonical identity validation, authoritative result finality/correction handling, operator-run two-user acceptance, and prospective calibration remain open. No deployment or live roster write has occurred.
 
 - The nine intentional skips in the SQLite matrix are PostgreSQL-only immutability tests; the dedicated PostgreSQL job reran all nine and passed. The single remaining test warning is an upstream Starlette/httpx deprecation from FastAPI's test client.
+
+
+## Post-merge mainline verification — 2026-12-30
+
+- Main merge commit: `45c668ca44444405a334feabf804780a5147dbd6`, merged through [PR #43](https://github.com/ejbm2001/Fantasy-System/pull/43).
+- Post-merge main CI [run 52754581732](https://github.com/ejbm2001/Fantasy-System/actions/runs/52754581732) passed all four jobs.
+- Python 3.11 and 3.12 each: **1,452 passed, 9 skipped, 1 warning, 37 subtests passed**.
+- The nine skips in the SQLite matrix are database-specific; the dedicated PostgreSQL job ran both suites and passed **all 9 PostgreSQL immutability tests**.
+- PostgreSQL backup/restore passed and preserved all 17 append-only triggers. Dependency audit, Ruff, migrations, and API smoke passed.
+- Public NFLverse live-feed smoke [run 52754209720](https://github.com/ejbm2001/Fantasy-System/actions/runs/52754209720) passed: 26,506 player records imported; 3 GSIS rows remained unmatched. 2025 Week 18 returned 1,066 player-week rows and 2026 Week 15 returned 1,099. Both previews reported `scoring_performed: false` and `writes_performed: 0`. No predictions were seeded in the disposable database, so this validates retrieval and safe preview, not scoring accuracy.
+
+**Still not production:** Yahoo developer approval/OAuth, paid-feed credentials/entitlements, complete canonical identity coverage, authoritative result finality/corrections, prospective probability calibration, and operator-run tenant-isolation acceptance remain outstanding. No Yahoo roster write or deployment has occurred.

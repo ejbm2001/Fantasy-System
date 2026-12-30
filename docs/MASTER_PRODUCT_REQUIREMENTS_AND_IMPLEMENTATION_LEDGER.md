@@ -2,7 +2,7 @@
 
 **Canonical product:** D.N.A. — Decision Network Advantage  
 **Repository:** `ejbm2001/Fantasy-System`  
-**Reconciliation branch:** `integration/dna-counterfactual-regret-2026-12-30`  
+**Reconciliation branch:** `main` (PR #43 merged 2026-12-30; merge commit `45c668ca44444405a334feabf804780a5147dbd6`)  
 **Created:** 2026-12-24  
 **Purpose:** One traceable inventory of every product requirement, intelligence idea, safety rule, integration, and acceptance obligation discussed for D.N.A. This ledger prevents parallel branches and old design notes from silently dropping requirements.
 
@@ -246,7 +246,7 @@ These modules are **implemented and unit/CI verified on the named development br
 - Yahoo authenticated validation remains externally blocked pending developer approval and valid OAuth consent.
 
 
-## 2026-12-30 integrated reconciliation update
+## Historical integration-branch reconciliation snapshot — 2026-12-30
 
 The previous reconciliation status above is historical. The integration branch now includes the previously separate provider/shadow-intelligence package and the parallel model-version calibration work.
 
@@ -278,3 +278,15 @@ The previous reconciliation status above is historical. The integration branch n
 No production deployment, real Yahoo league transaction, or live paid-provider test is claimed by this update.
 
 - The nine intentional skips in the SQLite matrix are PostgreSQL-only immutability tests; the dedicated PostgreSQL job reran all nine and passed. The single remaining test warning is an upstream Starlette/httpx deprecation from FastAPI's test client.
+
+
+## Post-merge mainline verification — 2026-12-30
+
+- Main merge commit: `45c668ca44444405a334feabf804780a5147dbd6`, merged through [PR #43](https://github.com/ejbm2001/Fantasy-System/pull/43).
+- Post-merge main CI [run 52754581732](https://github.com/ejbm2001/Fantasy-System/actions/runs/52754581732) passed all four jobs.
+- Python 3.11 and 3.12 each: **1,452 passed, 9 skipped, 1 warning, 37 subtests passed**.
+- The nine skips in the SQLite matrix are database-specific; the dedicated PostgreSQL job ran both suites and passed **all 9 PostgreSQL immutability tests**.
+- PostgreSQL backup/restore passed and preserved all 17 append-only triggers. Dependency audit, Ruff, migrations, and API smoke passed.
+- Public NFLverse live-feed smoke [run 52754209720](https://github.com/ejbm2001/Fantasy-System/actions/runs/52754209720) passed: 26,506 player records imported; 3 GSIS rows remained unmatched. 2025 Week 18 returned 1,066 player-week rows and 2026 Week 15 returned 1,099. Both previews reported `scoring_performed: false` and `writes_performed: 0`. No predictions were seeded in the disposable database, so this validates retrieval and safe preview, not scoring accuracy.
+
+**Still not production:** Yahoo developer approval/OAuth, paid-feed credentials/entitlements, complete canonical identity coverage, authoritative result finality/corrections, prospective probability calibration, and operator-run tenant-isolation acceptance remain outstanding. No Yahoo roster write or deployment has occurred.

@@ -227,6 +227,9 @@ def import_ffverse_player_id_bridge(
     from app.services.player_identity_candidates import import_identity_candidates
 
     return import_identity_candidates(
-        session, records, retrieved_at=retrieved_at or datetime.now(UTC),
-        source_url=FFVERSE_PLAYER_IDS_URL, source_revision=source_revision,
+        session,
+        records,
+        retrieved_at=retrieved_at or datetime.now(UTC),
+        source_url=FFVERSE_PLAYER_IDS_URL,
+        source_revision=source_revision,
     )

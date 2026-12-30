@@ -109,7 +109,7 @@ jobs:
         run: |
           alembic upgrade head
           alembic current
-          pytest tests/test_postgres_immutability.py
+          pytest -rs tests/test_postgres_immutability.py tests/test_sportsbook_postgres_immutability.py
       - name: Verify PostgreSQL backup and restore
         env:
           PGPASSWORD: postgres

@@ -7,10 +7,8 @@ from hashlib import sha256
 import math
 import sqlite3
 
-
 class LedgerConflictError(RuntimeError):
     """Raised when an immutable prediction/outcome would be overwritten."""
-
 
 @dataclass(frozen=True)
 class PredictionRecord:
@@ -27,7 +25,6 @@ class PredictionRecord:
     confidence: float
     created_at: datetime
 
-
 @dataclass(frozen=True)
 class OutcomeRecord:
     prediction_id: str
@@ -38,7 +35,6 @@ class OutcomeRecord:
     recorded_at: datetime
     correction_note: str | None
 
-
 @dataclass(frozen=True)
 class CalibrationSummary:
     sample_size: int
@@ -46,19 +42,16 @@ class CalibrationSummary:
     brier_score: float | None
     win_accuracy: float | None
 
-
 def _utc(value: datetime, label: str) -> str:
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError(f"{label} must be timezone-aware")
-    return value.astimezone(timezone.utc).isoformat()
-
+    return value.astimezone(UTC).isoformat()
 
 def _finite(value: float, label: str) -> float:
     result = float(value)
     if not math.isfinite(result):
         raise ValueError(f"{label} must be finite")
     return result
-
 
 def prediction_identity(
     league_key: str, team_key: str, opponent_team_key: str,
@@ -69,7 +62,6 @@ def prediction_identity(
         model_version, input_hash,
     )).encode("utf-8")
     return "dna-pred-" + sha256(raw).hexdigest()
-
 
 class SQLitePredictionLedger:
     """Predictions are immutable; outcome corrections are append-only revisions."""
@@ -137,7 +129,7 @@ class SQLitePredictionLedger:
         )
         record = PredictionRecord(
             prediction_id, league_key, team_key, opponent_team_key, season, week,
-            score, probability, model_version, input_hash, certainty, created_at.astimezone(timezone.utc),
+            score, probability, model_version, input_hash, certainty, created_at.astimezone(UTC),
         )
         values = (
             prediction_id, league_key, team_key, opponent_team_key, season, week,
@@ -205,7 +197,7 @@ class SQLitePredictionLedger:
             ))
         return OutcomeRecord(
             prediction_id, revision, score, actual_win, source,
-            recorded_at.astimezone(timezone.utc), correction_note,
+            recorded_at.astimezone(UTC), correction_note,
         )
 
     def calibration_summary(self, *, league_key: str | None = None) -> CalibrationSummary:

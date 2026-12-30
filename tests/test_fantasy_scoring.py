@@ -1,12 +1,12 @@
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from dna.fantasy_scoring import score_player_game
-from dna.models import EvidenceRecord, EvidenceStatus
+from dna.models import EvidenceRecord
 from dna.player_stats_feed import PlayerUsageRecord
 from dna.yahoo_truth import YahooLeagueTruth, YahooStatCategory
 
-NOW = datetime(2026, 12, 19, 12, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 19, 12, tzinfo=UTC)
 
 
 def league_truth(rules):

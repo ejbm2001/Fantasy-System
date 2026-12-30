@@ -1,6 +1,6 @@
 """Tests for the public nflverse injury report adapter."""
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from dna.nflverse_public import NflverseInjuryFeedConfig, NflverseInjuryReportAdapter
 from dna.models import EvidenceStatus
@@ -14,7 +14,7 @@ class NflversePublicTests(unittest.TestCase):
     def test_maps_live_schema_rows_with_provenance_and_inferred_status(self):
         adapter = NflverseInjuryReportAdapter(
             NflverseInjuryFeedConfig(2026), transport=lambda url, timeout: CSV.encode(),
-            clock=lambda: datetime(2026, 12, 18, tzinfo=timezone.utc))
+            clock=lambda: datetime(2026, 12, 18, tzinfo=UTC))
         rows = adapter.fetch_updates()
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[0].player_name, "Example Player")
@@ -28,7 +28,7 @@ class NflversePublicTests(unittest.TestCase):
         bad = CSV + "2026,REG,REG,KC,15,,WR,,Example,Player,ankle,,Questionable,ankle,,Limited\n"
         adapter = NflverseInjuryReportAdapter(
             NflverseInjuryFeedConfig(2026), transport=lambda url, timeout: bad.encode(),
-            clock=lambda: datetime(2026, 12, 18, tzinfo=timezone.utc))
+            clock=lambda: datetime(2026, 12, 18, tzinfo=UTC))
         snapshot = adapter.fetch_snapshot()
         self.assertEqual(len(snapshot.updates), 2)
         self.assertEqual(snapshot.season_rows, 3)
@@ -38,14 +38,14 @@ class NflversePublicTests(unittest.TestCase):
     def test_since_filter_fails_closed_without_source_timestamps(self):
         adapter = NflverseInjuryReportAdapter(
             NflverseInjuryFeedConfig(2026), transport=lambda url, timeout: CSV.encode(),
-            clock=lambda: datetime(2026, 12, 18, tzinfo=timezone.utc))
+            clock=lambda: datetime(2026, 12, 18, tzinfo=UTC))
         with self.assertRaisesRegex(ValueError, "no per-row source timestamp"):
-            adapter.fetch_updates(since=datetime(2026, 12, 17, 20, 30, tzinfo=timezone.utc))
+            adapter.fetch_updates(since=datetime(2026, 12, 17, 20, 30, tzinfo=UTC))
 
     def test_schema_drift_fails_closed_with_actual_headers(self):
         adapter = NflverseInjuryReportAdapter(
             NflverseInjuryFeedConfig(2026), transport=lambda url, timeout: b"season,week,team",
-            clock=lambda: datetime(2026, 12, 18, tzinfo=timezone.utc))
+            clock=lambda: datetime(2026, 12, 18, tzinfo=UTC))
         with self.assertRaisesRegex(ValueError, "schema"):
             adapter.fetch_updates()
 

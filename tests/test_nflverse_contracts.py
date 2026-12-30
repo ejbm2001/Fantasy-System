@@ -1,7 +1,7 @@
 import unittest
 import tempfile
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from dna.nflverse_contracts import (
     NFLVERSE_CONTRACTS_URL, NflverseContractsAdapter, SOURCE_NAME,
@@ -9,7 +9,7 @@ from dna.nflverse_contracts import (
 )
 from dna.models import EvidenceStatus
 
-NOW = datetime(2026, 12, 18, 20, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 18, 20, tzinfo=UTC)
 HEADER = (
     "player,position,team,is_active,year_signed,years,value,apy,guaranteed,"
     "gsis_id,otc_id\n"

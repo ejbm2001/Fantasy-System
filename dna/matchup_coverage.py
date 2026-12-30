@@ -1,10 +1,10 @@
 """Fail-closed validation for fantasy league matchup coverage."""
 
+from collections.abc import Iterable, Mapping
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Iterable, Mapping
-
+from typing import Any
 
 @dataclass(frozen=True)
 class MatchupCoverage:
@@ -17,7 +17,6 @@ class MatchupCoverage:
     @property
     def complete(self) -> bool:
         return not (self.missing_team_ids or self.duplicate_team_ids or self.malformed_matchup_indexes)
-
 
 def validate_matchup_coverage(
     expected_team_ids: Iterable[str],

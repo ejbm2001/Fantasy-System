@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 from dna.market_feed import MarketFeedResult
@@ -19,7 +19,7 @@ from dna.player_stats_feed import PlayerStatsResult
 from dna.transaction_feed import TransactionFeedResult
 from dna.team_standings_feed import TeamStandingsResult
 
-NOW = datetime(2026, 12, 19, 12, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 19, 12, tzinfo=UTC)
 
 
 def evidence(name):

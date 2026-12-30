@@ -1,11 +1,11 @@
 import unittest
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime, timedelta
 
 from dna.market_feed import NFLMarketLine
 from dna.market_history import SQLiteMarketLineHistoryStore
-from dna.models import EvidenceRecord, EvidenceStatus
+from dna.models import EvidenceRecord
 
-T0 = datetime(2026, 12, 19, 12, tzinfo=timezone.utc)
+T0 = datetime(2026, 12, 19, 12, tzinfo=UTC)
 
 
 def line(at, spread, total, handle=None, tickets=None):

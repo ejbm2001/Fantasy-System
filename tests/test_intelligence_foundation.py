@@ -1,17 +1,17 @@
 """Tests for D.N.A.'s first evidence-to-opportunity vertical slice."""
 
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from dna.models import (
-    EventKind, EvidenceRecord, EvidenceStatus, ImpactLink, NFLSignal,
+    EventKind, EvidenceRecord, ImpactLink, NFLSignal,
 )
 from dna.opportunities import detect_opportunities
 
 
 class OpportunityDetectionTests(unittest.TestCase):
     def setUp(self):
-        self.now = datetime(2026, 12, 15, 20, 0, tzinfo=timezone.utc)
+        self.now = datetime(2026, 12, 15, 20, 0, tzinfo=UTC)
         self.evidence = {
             "injury-report": EvidenceRecord(
                 "injury-report", EvidenceStatus.VERIFIED, "official injury report",

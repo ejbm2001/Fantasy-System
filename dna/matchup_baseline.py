@@ -1,16 +1,14 @@
 """Current-lineup rolling-score baselines for read-only matchup shadow reports."""
+from collections.abc import Iterable
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterable
 
 from .yahoo_projection_baseline import YahooPlayerBaseline
 from .yahoo_schedule import YahooScheduleResult
 from .yahoo_truth import YahooTeamRoster
 
-
 INACTIVE_SLOTS = {"BN", "IR", "IR+", "NA", "RES", "PUP"}
-
 
 @dataclass(frozen=True)
 class TeamLineupBaseline:
@@ -21,7 +19,6 @@ class TeamLineupBaseline:
     missing_player_keys: tuple[str, ...]
     baseline_points: float | None
     complete: bool
-
 
 @dataclass(frozen=True)
 class MatchupBaseline:
@@ -37,7 +34,6 @@ class MatchupBaseline:
     complete: bool
     baseline_type: str = "rolling_actual_current_lineup"
     win_probability: None = None
-
 
 def build_team_lineup_baselines(
     rosters: Iterable[YahooTeamRoster],
@@ -82,7 +78,6 @@ def build_team_lineup_baselines(
             missing_player_keys=missing, baseline_points=total, complete=complete,
         ))
     return tuple(sorted(output, key=lambda item: item.team_key))
-
 
 def build_matchup_baselines(
     schedule: YahooScheduleResult,

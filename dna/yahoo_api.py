@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from hashlib import sha256
 from xml.etree import ElementTree
 from urllib.request import Request, urlopen
@@ -14,13 +14,10 @@ from urllib.request import Request, urlopen
 from .yahoo_schedule import YahooScheduleResult, parse_yahoo_team_matchups
 from .yahoo_truth import YahooLeagueTruth, parse_yahoo_league_truth
 
-
 class YahooApiError(RuntimeError):
     """Raised when Yahoo schedule retrieval fails."""
 
-
 Transport = Callable[[str, str, float], str]
-
 
 def _https_get_xml(url: str, access_token: str, timeout: float) -> str:
     request = Request(
@@ -35,7 +32,6 @@ def _https_get_xml(url: str, access_token: str, timeout: float) -> str:
         if response.status != 200:
             raise YahooApiError(f"Yahoo returned HTTP {response.status}")
         return response.read().decode("utf-8")
-
 
 class YahooFantasyScheduleClient:
     """Fetch one authenticated team-level schedule per expected team.
@@ -96,8 +92,6 @@ class YahooFantasyScheduleClient:
             )
         return result
 
-
-
 @dataclass(frozen=True)
 class YahooPlayerWeekPoint:
     league_key: str
@@ -107,7 +101,6 @@ class YahooPlayerWeekPoint:
     stats: tuple[tuple[str, str], ...]
     retrieved_at: datetime
     payload_sha256: str
-
 
 @dataclass(frozen=True)
 class YahooPlayerWeekPointsResult:
@@ -128,7 +121,6 @@ class YahooPlayerWeekPointsResult:
             and all(item.points is not None for item in self.players)
         )
 
-
 @dataclass(frozen=True)
 class YahooResourceSnapshot:
     resource_name: str
@@ -136,7 +128,6 @@ class YahooResourceSnapshot:
     team_key: str | None
     retrieved_at: datetime
     payload_sha256: str
-
 
 class YahooFantasyReadOnlyClient(YahooFantasyScheduleClient):
     """Fetch raw, hashed Yahoo league-truth resources without exposing payloads."""
@@ -147,7 +138,7 @@ class YahooFantasyReadOnlyClient(YahooFantasyScheduleClient):
         *,
         transport: Transport = _https_get_xml,
         timeout_seconds: float = 20.0,
-        clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ):
         super().__init__(
             access_token, transport=transport, timeout_seconds=timeout_seconds
@@ -196,7 +187,7 @@ class YahooFantasyReadOnlyClient(YahooFantasyScheduleClient):
             resource_name=resource_name,
             league_key=league_key,
             team_key=team_key,
-            retrieved_at=retrieved_at.astimezone(timezone.utc),
+            retrieved_at=retrieved_at.astimezone(UTC),
             payload_sha256=sha256(payload.encode("utf-8")).hexdigest(),
         )
 
@@ -229,7 +220,6 @@ class YahooFantasyReadOnlyClient(YahooFantasyScheduleClient):
                 league_key, f"team/{team_key}/roster;week={week}", team_key=team_key
             ))
         return tuple(snapshots)
-
 
     def fetch_weekly_player_points(
         self,
@@ -285,7 +275,7 @@ class YahooFantasyReadOnlyClient(YahooFantasyScheduleClient):
             retrieved_at = self.clock()
             if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
                 raise ValueError("Yahoo resource clock must be timezone-aware")
-            retrieved_at = retrieved_at.astimezone(timezone.utc)
+            retrieved_at = retrieved_at.astimezone(UTC)
             digest = sha256(payload.encode("utf-8")).hexdigest()
             for node in root.iter():
                 if self._local_name(node.tag) != "player":
@@ -365,7 +355,7 @@ class YahooFantasyReadOnlyClient(YahooFantasyScheduleClient):
             players=tuple(sorted(players, key=lambda item: item.player_key)),
             missing_player_keys=missing,
             duplicate_player_keys=duplicate_keys,
-            retrieved_at=final_time.astimezone(timezone.utc),
+            retrieved_at=final_time.astimezone(UTC),
         )
 
     def fetch_normalized_league_truth(
@@ -407,7 +397,7 @@ class YahooFantasyReadOnlyClient(YahooFantasyScheduleClient):
             stamp = self.clock()
             if stamp.tzinfo is None or stamp.utcoffset() is None:
                 raise ValueError("Yahoo resource clock must be timezone-aware")
-            retrieved[resource] = stamp.astimezone(timezone.utc)
+            retrieved[resource] = stamp.astimezone(UTC)
 
         try:
             return parse_yahoo_league_truth(

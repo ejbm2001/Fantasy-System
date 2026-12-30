@@ -8,11 +8,11 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from threading import RLock
 
 from .alert_store import SQLiteAlertStore
-from .data_ingestion import IngestionResult, NFLDataAdapter, normalize_updates
+from .data_ingestion import NFLDataAdapter, normalize_updates
 from .monitoring import OperationalAlert, PollFailure, RefreshResult, build_alerts
 from .reliability import SQLiteSourceHealthRegistry, SourceHealth
 
@@ -35,7 +35,7 @@ class SQLitePollingStateStore:
     def _time(value: datetime) -> str:
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("cursor timestamps must be timezone-aware")
-        return value.astimezone(timezone.utc).isoformat()
+        return value.astimezone(UTC).isoformat()
 
     def get_since(self, source: str, *, overlap: timedelta, now: datetime) -> datetime | None:
         if not source.strip() or overlap.total_seconds() < 0:
@@ -111,7 +111,7 @@ class NFLPollingRunner:
         now = self._clock()
         if now.tzinfo is None or now.utcoffset() is None:
             raise ValueError("runner clock must return a timezone-aware datetime")
-        now = now.astimezone(timezone.utc)
+        now = now.astimezone(UTC)
         attempted: list[str] = []
         succeeded: list[str] = []
         failed: list[PollFailure] = []

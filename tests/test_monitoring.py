@@ -1,6 +1,6 @@
 """Tests for refresh orchestration and deterministic alert generation."""
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from dna.data_ingestion import RawNFLUpdate
 from dna.models import EventKind, EvidenceStatus
@@ -9,7 +9,7 @@ from dna.contract_monitoring import ContractSnapshot, detect_contract_change
 from dna.reliability import SourceHealthRegistry
 
 
-NOW = datetime(2026, 12, 15, 20, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 15, 20, tzinfo=UTC)
 
 
 def update(source="feed-a", record="1", kind=EventKind.INJURY, statement="Starter ruled out"):

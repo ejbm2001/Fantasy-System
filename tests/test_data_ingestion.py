@@ -1,12 +1,12 @@
 """Regression tests for provider-neutral NFL event ingestion."""
 
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from dna.data_ingestion import (
     RawNFLUpdate, ingest_from_adapters, normalize_updates,
 )
-from dna.models import EventKind, EvidenceStatus
+from dna.models import EventKind
 
 
 class FakeAdapter:
@@ -21,7 +21,7 @@ class FakeAdapter:
 
 class IngestionTests(unittest.TestCase):
     def setUp(self):
-        self.now = datetime(2026, 12, 15, 20, 0, tzinfo=timezone.utc)
+        self.now = datetime(2026, 12, 15, 20, 0, tzinfo=UTC)
 
     def update(self, **overrides):
         values = dict(

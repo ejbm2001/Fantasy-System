@@ -1,9 +1,9 @@
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from dna.yahoo_api import YahooApiError, YahooFantasyReadOnlyClient
 
-NOW = datetime(2026, 12, 19, 12, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 19, 12, tzinfo=UTC)
 LEAGUE = "470.l.131831"
 P1 = "470.p.101"
 P2 = "470.p.102"

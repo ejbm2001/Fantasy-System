@@ -22,12 +22,10 @@ REQUIRED_MAPPING_KEYS = {
     "records", "record_id", "player_name", "team", "occurred_at", "statement"
 }
 
-
 @dataclass(frozen=True)
 class ValidatedFeedContract:
     name: str
     config: JsonFeedConfig
-
 
 def _path(value: object, field: str) -> tuple[str, ...]:
     if not isinstance(value, list) or not value or any(
@@ -35,7 +33,6 @@ def _path(value: object, field: str) -> tuple[str, ...]:
     ):
         raise ValueError(f"{field} must be a non-empty array of field-name strings")
     return tuple(value)
-
 
 def validate_feed_contract_document(document: object) -> tuple[ValidatedFeedContract, ...]:
     """Validate the complete checked-in contract; never accepts arbitrary hosts."""
@@ -121,7 +118,6 @@ def validate_feed_contract_document(document: object) -> tuple[ValidatedFeedCont
         missing = ", ".join(sorted(REQUIRED_FEEDS - names))
         raise ValueError(f"feed contract must define all required feeds; missing: {missing}")
     return tuple(validated)
-
 
 def load_feed_contract(path: str | Path) -> tuple[ValidatedFeedContract, ...]:
     """Load and validate a JSON contract without logging its contents."""

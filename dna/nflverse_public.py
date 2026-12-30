@@ -18,7 +18,6 @@ from .models import EventKind, EvidenceStatus
 
 Transport = Callable[[str, float], bytes]
 
-
 def _https_get_csv(url: str, timeout: float) -> bytes:
     request = Request(url, headers={
         "Accept": "text/csv",
@@ -28,7 +27,6 @@ def _https_get_csv(url: str, timeout: float) -> bytes:
         if response.status != 200:
             raise ValueError(f"nflverse returned HTTP {response.status}")
         return response.read()
-
 
 @dataclass(frozen=True)
 class NflverseInjuryFeedConfig:
@@ -48,7 +46,6 @@ class NflverseInjuryFeedConfig:
             f"injuries_{self.season}.csv"
         )
 
-
 @dataclass(frozen=True)
 class NflverseInjurySnapshot:
     season: int
@@ -61,7 +58,6 @@ class NflverseInjurySnapshot:
     def complete(self) -> bool:
         return bool(self.updates) and not self.rejected_rows
 
-
 class NflverseInjuryReportAdapter(NFLDataAdapter):
     """Fetch and normalize one season of public nflverse injury-report rows."""
 
@@ -72,7 +68,7 @@ class NflverseInjuryReportAdapter(NFLDataAdapter):
         config: NflverseInjuryFeedConfig,
         *,
         transport: Transport = _https_get_csv,
-        clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ):
         self.config, self.transport, self.clock = config, transport, clock
 
@@ -95,7 +91,7 @@ class NflverseInjuryReportAdapter(NFLDataAdapter):
         retrieved = self.clock()
         if retrieved.tzinfo is None or retrieved.utcoffset() is None:
             raise ValueError("adapter clock must return a timezone-aware datetime")
-        retrieved = retrieved.astimezone(timezone.utc)
+        retrieved = retrieved.astimezone(UTC)
         updates: list[RawNFLUpdate] = []
         rejected: list[str] = []
         season_rows = 0

@@ -2,7 +2,7 @@
 import sys
 from collections import Counter
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -11,7 +11,7 @@ from dna.player_usage import build_player_usage_trends
 
 
 def main() -> int:
-    season = datetime.now(timezone.utc).year
+    season = datetime.now(UTC).year
     result = NflversePlayerStatsAdapter(season, timeout_seconds=45).fetch_records()
     if not result.records:
         raise SystemExit("LIVE_SOURCE_ERROR source=nflverse-player-stats reason=empty-feed")

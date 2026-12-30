@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from dna.matchup_baseline import (
     build_matchup_baselines, build_team_lineup_baselines,
@@ -8,7 +8,7 @@ from dna.yahoo_projection_baseline import YahooPlayerBaseline
 from dna.yahoo_schedule import YahooMatchup, YahooScheduleResult
 from dna.yahoo_truth import YahooRosterPlayer, YahooTeamRoster
 
-NOW = datetime(2026, 12, 19, 12, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 19, 12, tzinfo=UTC)
 LEAGUE = "470.l.131831"
 T1 = f"{LEAGUE}.t.1"
 T2 = f"{LEAGUE}.t.2"

@@ -11,7 +11,6 @@ import re
 from .player_stats_feed import PlayerUsageRecord
 from .yahoo_truth import YahooLeagueTruth, YahooScoringRule
 
-
 @dataclass(frozen=True)
 class FantasyScoreResult:
     player_id: str
@@ -22,10 +21,8 @@ class FantasyScoreResult:
     missing_categories: tuple[str, ...]
     unsupported_categories: tuple[str, ...]
 
-
 def _norm(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", value.casefold()).strip()
-
 
 FIELD_ALIASES = {
     "passing yards": "passing_yards",
@@ -84,7 +81,6 @@ BONUS_RULES = {
     "100 receiving yards": ("receiving_yards", 100),
 }
 
-
 def _position_type(position: str) -> str:
     normalized = position.upper()
     if normalized in {"K", "P"}:
@@ -94,7 +90,6 @@ def _position_type(position: str) -> str:
     if normalized in {"DE", "DT", "NT", "DL", "LB", "CB", "S", "FS", "SS", "DB"}:
         return "DT"
     return "UNKNOWN"
-
 
 def _field_value(record: PlayerUsageRecord, field: str) -> float | None:
     if field == "fumbles_lost":
@@ -114,12 +109,10 @@ def _field_value(record: PlayerUsageRecord, field: str) -> float | None:
     value = getattr(record, field, None)
     return float(value) if value is not None else None
 
-
 def _applicable(rule: YahooScoringRule, player_position_type: str) -> bool:
     if not rule.position_types:
         return True
     return player_position_type in rule.position_types
-
 
 def score_player_game(
     record: PlayerUsageRecord, league: YahooLeagueTruth

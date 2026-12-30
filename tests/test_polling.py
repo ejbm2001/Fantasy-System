@@ -1,7 +1,7 @@
 """Durable per-source polling runner tests."""
 import tempfile
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from dna.alert_store import SQLiteAlertStore
@@ -10,7 +10,7 @@ from dna.data_ingestion import RawNFLUpdate
 from dna.polling import NFLPollingRunner, SQLitePollingStateStore
 from dna.reliability import SQLiteSourceHealthRegistry, SourceHealthState
 
-NOW = datetime(2026, 12, 16, 2, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 16, 2, tzinfo=UTC)
 
 
 class Adapter:

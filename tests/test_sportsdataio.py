@@ -1,7 +1,7 @@
 """Tests for documented SportsDataIO endpoint construction and auth wiring."""
 import json
 import unittest
-from datetime import date
+from datetime import UTC, date
 
 from dna.models import EventKind
 from dna.http_adapter import ProviderRequestError

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from .models import EvidenceStatus
 from .shadow_readiness import NFLSourceSnapshot
@@ -13,7 +13,6 @@ from .market_feed import MarketFeedResult
 from .team_standings_feed import TeamStandingsResult
 from .weather_feed import KickoffWeather
 
-
 def _status(values: Iterable[EvidenceStatus]) -> EvidenceStatus:
     statuses = tuple(values)
     if not statuses:
@@ -23,7 +22,6 @@ def _status(values: Iterable[EvidenceStatus]) -> EvidenceStatus:
     if EvidenceStatus.INFERRED in statuses:
         return EvidenceStatus.INFERRED
     return EvidenceStatus.VERIFIED
-
 
 def _snapshot(
     source_key: str,
@@ -38,12 +36,11 @@ def _snapshot(
     return NFLSourceSnapshot(
         source_key=source_key,
         source_name=source_name,
-        retrieved_at=retrieved_at.astimezone(timezone.utc),
+        retrieved_at=retrieved_at.astimezone(UTC),
         record_count=record_count,
         complete=complete,
         evidence_status=evidence_status,
     )
-
 
 def snapshot_from_injuries(
     records: Iterable[object], *, retrieved_at: datetime, complete: bool
@@ -58,7 +55,6 @@ def snapshot_from_injuries(
         ),
     )
 
-
 def snapshot_from_contracts(
     records: Iterable[object], *, retrieved_at: datetime, complete: bool
 ) -> NFLSourceSnapshot:
@@ -69,15 +65,12 @@ def snapshot_from_contracts(
         _status(getattr(item, "evidence").status for item in rows),
     )
 
-
 def snapshot_from_snap_counts(result: SnapCountsResult) -> NFLSourceSnapshot:
     return _snapshot(
         "usage", "nflverse-pfr-snap-counts", result.retrieved_at,
         len(result.records), result.complete,
         _status(item.evidence.status for item in result.records),
     )
-
-
 
 def snapshot_from_usage(
     snap_counts: SnapCountsResult, player_stats: PlayerStatsResult
@@ -94,14 +87,12 @@ def snapshot_from_usage(
         _status(statuses),
     )
 
-
 def snapshot_from_transactions(result: TransactionFeedResult) -> NFLSourceSnapshot:
     return _snapshot(
         "transactions", "espn-public-nfl-transactions", result.retrieved_at,
         len(result.transactions), result.complete,
         _status(item.evidence.status for item in result.transactions),
     )
-
 
 def snapshot_from_markets(result: MarketFeedResult) -> NFLSourceSnapshot:
     return _snapshot(
@@ -110,15 +101,12 @@ def snapshot_from_markets(result: MarketFeedResult) -> NFLSourceSnapshot:
         _status(item.evidence.status for item in result.lines),
     )
 
-
-
 def snapshot_from_team_standings(result: TeamStandingsResult) -> NFLSourceSnapshot:
     return _snapshot(
         "team_context", "espn-public-nfl-standings", result.retrieved_at,
         len(result.teams), result.complete,
         _status(item.evidence.status for item in result.teams),
     )
-
 
 def snapshot_from_weather(
     forecasts: Iterable[KickoffWeather], *, expected_games: int, retrieved_at: datetime

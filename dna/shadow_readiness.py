@@ -4,15 +4,14 @@ This module does not generate lineup advice or win probabilities. It decides
 whether the required league truth and configured NFL evidence snapshots are
 complete and fresh enough for a downstream shadow orchestrator to run.
 """
+from collections.abc import Iterable
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
-from typing import Iterable
+from datetime import UTC, datetime, timedelta
 
 from .models import EvidenceStatus
 from .yahoo_schedule import YahooScheduleResult
-
 
 @dataclass(frozen=True)
 class LeagueTruthSnapshot:
@@ -43,7 +42,6 @@ class LeagueTruthSnapshot:
         if min(self.scoring_points_checked, self.scoring_points_mismatches, self.scoring_points_incomplete, self.target_week_matchup_count, self.target_week_matchup_incomplete_count) < 0:
             raise ValueError("shadow readiness counts must be non-negative")
 
-
 @dataclass(frozen=True)
 class NFLSourceSnapshot:
     source_key: str
@@ -61,7 +59,6 @@ class NFLSourceSnapshot:
         if self.record_count < 0:
             raise ValueError("record_count cannot be negative")
 
-
 @dataclass(frozen=True)
 class ShadowReadiness:
     league_key: str
@@ -71,7 +68,6 @@ class ShadowReadiness:
     blockers: tuple[str, ...]
     warnings: tuple[str, ...]
     source_keys: tuple[str, ...]
-
 
 def evaluate_shadow_readiness(
     *,
@@ -97,7 +93,7 @@ def evaluate_shadow_readiness(
     if max_age.total_seconds() < 0:
         raise ValueError("max_age cannot be negative")
 
-    now = now.astimezone(timezone.utc)
+    now = now.astimezone(UTC)
     expected = tuple(dict.fromkeys(str(key) for key in expected_team_keys))
     if not expected:
         raise ValueError("expected_team_keys cannot be empty")
@@ -135,7 +131,7 @@ def evaluate_shadow_readiness(
             league_truth.schedule.requested_team_keys
         ) != set(expected):
             blockers.append("schedule_team_set_mismatch")
-        age = now - league_truth.retrieved_at.astimezone(timezone.utc)
+        age = now - league_truth.retrieved_at.astimezone(UTC)
         if age < timedelta(0):
             blockers.append("league_truth_timestamp_in_future")
         elif age > max_age:
@@ -155,7 +151,7 @@ def evaluate_shadow_readiness(
         if item is None:
             blockers.append(f"required_nfl_source_missing:{key}")
             continue
-        age = now - item.retrieved_at.astimezone(timezone.utc)
+        age = now - item.retrieved_at.astimezone(UTC)
         if age < timedelta(0):
             blockers.append(f"nfl_source_timestamp_in_future:{key}")
         elif age > max_age:

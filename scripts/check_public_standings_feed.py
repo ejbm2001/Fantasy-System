@@ -1,5 +1,5 @@
 """Live, read-only ESPN NFL standings smoke check."""
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 import sys
 from pathlib import Path
 
@@ -9,7 +9,7 @@ from dna.team_standings_feed import ESPNStandingsAdapter
 
 
 def main() -> int:
-    season = datetime.now(timezone.utc).year
+    season = datetime.now(UTC).year
     result = ESPNStandingsAdapter(timeout_seconds=20).fetch_standings(season)
     print(
         ("LIVE_SOURCE_OK" if result.complete else "LIVE_SOURCE_PARTIAL") + " "

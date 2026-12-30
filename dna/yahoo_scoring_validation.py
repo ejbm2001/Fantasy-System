@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from .yahoo_api import YahooPlayerWeekPoint
 from .yahoo_truth import YahooLeagueTruth
 
-
 @dataclass(frozen=True)
 class YahooScoringValidation:
     league_key: str
@@ -18,7 +17,6 @@ class YahooScoringValidation:
     status: str
     missing_stat_ids: tuple[str, ...]
     duplicate_stat_ids: tuple[str, ...]
-
 
 def validate_yahoo_player_points(
     player: YahooPlayerWeekPoint,

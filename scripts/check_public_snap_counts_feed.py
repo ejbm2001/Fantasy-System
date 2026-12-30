@@ -4,7 +4,7 @@ from __future__ import annotations
 import sys
 from collections import Counter
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -12,7 +12,7 @@ from dna.snap_counts_feed import NflverseSnapCountsAdapter
 
 
 def main() -> int:
-    season = datetime.now(timezone.utc).year
+    season = datetime.now(UTC).year
     result = NflverseSnapCountsAdapter(season, timeout_seconds=30).fetch_records()
     if not result.records:
         raise SystemExit("LIVE_SOURCE_ERROR source=nflverse-snap-counts reason=empty-feed")

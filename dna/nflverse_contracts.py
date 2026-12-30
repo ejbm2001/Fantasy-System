@@ -10,10 +10,12 @@ import csv
 import io
 import json
 import math
+import sqlite3
 import hashlib
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+from threading import RLock
 
 from .http_adapter import Transport, _https_get
 from .models import EvidenceRecord, EvidenceStatus
@@ -89,7 +91,7 @@ class NflverseContractsAdapter:
     """Fetch and normalize historical contract rows; no credentials required."""
 
     transport: Transport = _https_get
-    clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC)
     timeout_seconds: float = 20.0
 
     @property
@@ -377,9 +379,6 @@ def normalize_contract_history(
     return tuple(output)
 
 
-import sqlite3
-from threading import RLock
-from collections.abc import Iterable
 
 
 class SQLiteContractHistoryStore:
@@ -428,7 +427,7 @@ class SQLiteContractHistoryStore:
     def _timestamp(value: datetime) -> str:
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("contract history timestamps must be timezone-aware")
-        return value.astimezone(timezone.utc).isoformat()
+        return value.astimezone(UTC).isoformat()
 
     def upsert_many(
         self, records: Iterable[HistoricalContractRecord], *, seen_at: datetime

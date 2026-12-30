@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
-from enum import Enum
+from datetime import UTC, datetime, timedelta
+from enum import StrEnum
 import sqlite3
 from threading import RLock
 from typing import TypeAlias
@@ -65,7 +65,7 @@ def retrying_transport(
     return request
 
 
-class SourceHealthState(str, Enum):
+class SourceHealthState(StrEnum):
     UNKNOWN = "unknown"
     HEALTHY = "healthy"
     DEGRADED = "degraded"
@@ -111,7 +111,7 @@ class SourceHealthRegistry:
         if not source.strip():
             raise ValueError("source is required")
         with self._lock:
-            self._success[source] = at.astimezone(timezone.utc)
+            self._success[source] = at.astimezone(UTC)
             self._failures[source] = 0
             self._errors.pop(source, None)
         return self.snapshot(source, now=at)
@@ -142,7 +142,7 @@ class SourceHealthRegistry:
             state = SourceHealthState.FAILED
         elif last_success is None:
             state = SourceHealthState.DEGRADED if failures else SourceHealthState.UNKNOWN
-        elif now.astimezone(timezone.utc) - last_success > self._stale_after:
+        elif now.astimezone(UTC) - last_success > self._stale_after:
             state = SourceHealthState.STALE
         elif failures:
             state = SourceHealthState.DEGRADED
@@ -213,7 +213,7 @@ class SQLiteSourceHealthRegistry:
                    ON CONFLICT(source) DO UPDATE SET
                      last_success_at=excluded.last_success_at,
                      consecutive_failures=0, last_error=NULL""",
-                (source, at.astimezone(timezone.utc).isoformat()),
+                (source, at.astimezone(UTC).isoformat()),
             )
         return self.snapshot(source, now=at)
 
@@ -252,7 +252,7 @@ class SQLiteSourceHealthRegistry:
             state = SourceHealthState.FAILED
         elif last_success is None:
             state = SourceHealthState.DEGRADED if failures else SourceHealthState.UNKNOWN
-        elif now.astimezone(timezone.utc) - last_success > self._stale_after:
+        elif now.astimezone(UTC) - last_success > self._stale_after:
             state = SourceHealthState.STALE
         elif failures:
             state = SourceHealthState.DEGRADED

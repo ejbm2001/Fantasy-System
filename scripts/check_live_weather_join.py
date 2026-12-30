@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -15,7 +15,7 @@ from dna.weather_orchestrator import fetch_week_weather
 
 
 def main() -> int:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     week = int(os.environ.get("DNA_NFL_WEEK", "16"))
     market = ESPNMarketAdapter(timeout_seconds=20).fetch_week(now.year, week)
     stadiums = NflStadiumRegistryAdapter(timeout_seconds=20).fetch_current_stadiums()

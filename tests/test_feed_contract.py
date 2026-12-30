@@ -1,5 +1,4 @@
 """Tests for fail-closed SportsDataIO contract validation."""
-import copy
 import unittest
 
 from dna.feed_contract import validate_feed_contract_document

@@ -1,15 +1,14 @@
 """Yahoo team-level schedule fallback parser (no credentials or network policy)."""
 
+from collections.abc import Iterable, Mapping
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterable, Mapping
-from xml.etree import ElementTree
 
+from xml.etree import ElementTree
 
 class YahooScheduleParseError(ValueError):
     """Raised when Yahoo schedule XML is malformed or incomplete."""
-
 
 @dataclass(frozen=True)
 class YahooMatchup:
@@ -17,7 +16,6 @@ class YahooMatchup:
     matchup_id: str
     home_team_key: str
     away_team_key: str
-
 
 @dataclass(frozen=True)
 class YahooScheduleResult:
@@ -32,17 +30,14 @@ class YahooScheduleResult:
     def complete(self) -> bool:
         return not (self.missing_team_responses or self.unmatched_team_keys or self.conflicts)
 
-
 def _local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
-
 
 def _child_text(node: ElementTree.Element, name: str) -> str | None:
     for child in node.iter():
         if _local(child.tag) == name and child.text:
             return child.text.strip()
     return None
-
 
 def parse_yahoo_team_matchups(
     xml_documents: Mapping[str, str],

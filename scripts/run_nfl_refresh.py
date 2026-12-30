@@ -8,7 +8,7 @@ storage.
 from __future__ import annotations
 
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from time import sleep
 
@@ -60,7 +60,7 @@ def main() -> int:
     try:
         runner = NFLPollingRunner(
             state_store=state, health_registry=health, alert_store=alerts,
-            clock=lambda: datetime.now(timezone.utc),
+            clock=lambda: datetime.now(UTC),
         )
         cycle = runner.run(adapters)
         print(

@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from io import BytesIO
 
 import pyarrow as pa
@@ -11,7 +11,7 @@ from dna.player_stats_feed import (
     PlayerStatsFeedError,
 )
 
-NOW = datetime(2026, 12, 19, 12, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 19, 12, tzinfo=UTC)
 ROW = {
     "player_id": "00-0031234",
     "player_name": "Example Player",

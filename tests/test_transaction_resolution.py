@@ -1,12 +1,12 @@
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from dna.models import EvidenceRecord, EvidenceStatus, EventKind
 from dna.transaction_feed import NFLTransaction
 from dna.transaction_resolution import resolve_transaction_for_league
 from dna.yahoo_truth import YahooRosterPlayer, YahooTeamRoster
 
-NOW = datetime(2026, 12, 19, 12, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 19, 12, tzinfo=UTC)
 LEAGUE = "470.l.131831"
 
 

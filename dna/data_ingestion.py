@@ -9,11 +9,10 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Protocol
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 
 from .models import EventKind, EvidenceRecord, EvidenceStatus, NFLSignal
-
 
 @dataclass(frozen=True)
 class RawNFLUpdate:
@@ -41,7 +40,6 @@ class RawNFLUpdate:
         if self.source_url is not None and not self.source_url.startswith(("https://", "http://")):
             raise ValueError("source_url must be an HTTP(S) URL")
 
-
 class NFLDataAdapter(Protocol):
     """Contract implemented by an NFL data provider integration."""
 
@@ -50,13 +48,11 @@ class NFLDataAdapter(Protocol):
 
     def fetch_updates(self, *, since: datetime | None = None) -> Iterable[RawNFLUpdate]: ...
 
-
 @dataclass(frozen=True)
 class IngestionConflict:
     event_key: str
     evidence_ids: tuple[str, ...]
     statements: tuple[str, ...]
-
 
 @dataclass(frozen=True)
 class IngestionResult:
@@ -66,20 +62,17 @@ class IngestionResult:
     rejected: tuple[str, ...]
     conflicts: tuple[IngestionConflict, ...]
 
-
 def _digest(*parts: str) -> str:
     payload = "\x1f".join(parts).encode("utf-8")
     return sha256(payload).hexdigest()[:24]
-
 
 def _event_key(update: RawNFLUpdate) -> str:
     return _digest(
         update.kind.value,
         update.player_name.strip().casefold(),
         update.team.strip().casefold(),
-        update.occurred_at.astimezone(timezone.utc).isoformat(),
+        update.occurred_at.astimezone(UTC).isoformat(),
     )
-
 
 def normalize_updates(
     updates: Iterable[RawNFLUpdate],
@@ -111,7 +104,7 @@ def normalize_updates(
             continue
         seen.add(dedupe_key)
 
-        age = now.astimezone(timezone.utc) - update.retrieved_at.astimezone(timezone.utc)
+        age = now.astimezone(UTC) - update.retrieved_at.astimezone(UTC)
         future_event = update.occurred_at > now + max_future_skew
         if age < -max_future_skew:
             rejected.append(
@@ -174,7 +167,6 @@ def normalize_updates(
         rejected=tuple(rejected),
         conflicts=tuple(conflicts),
     )
-
 
 def ingest_from_adapters(
     adapters: Iterable[NFLDataAdapter],

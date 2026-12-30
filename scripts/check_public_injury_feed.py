@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -11,7 +11,7 @@ from dna.nflverse_public import NflverseInjuryFeedConfig, NflverseInjuryReportAd
 
 
 def main() -> int:
-    season = datetime.now(timezone.utc).year
+    season = datetime.now(UTC).year
     snapshot = NflverseInjuryReportAdapter(
         NflverseInjuryFeedConfig(season)
     ).fetch_snapshot()

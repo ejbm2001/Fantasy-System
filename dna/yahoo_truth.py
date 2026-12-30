@@ -6,16 +6,14 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Iterable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from hashlib import sha256
 from xml.etree import ElementTree
 
 from .yahoo_schedule import YahooScheduleResult
 
-
 class YahooTruthParseError(ValueError):
     """Raised when Yahoo league truth cannot be normalized completely."""
-
 
 @dataclass(frozen=True)
 class YahooRosterPlayer:
@@ -27,14 +25,12 @@ class YahooRosterPlayer:
     status: str | None
     nfl_team: str | None = None
 
-
 @dataclass(frozen=True)
 class YahooTeamRoster:
     team_key: str
     players: tuple[YahooRosterPlayer, ...]
     retrieved_at: datetime
     payload_sha256: str
-
 
 @dataclass(frozen=True)
 class YahooStanding:
@@ -48,7 +44,6 @@ class YahooStanding:
     points_for: str | None
     points_against: str | None
 
-
 @dataclass(frozen=True)
 class YahooStatCategory:
     stat_id: str
@@ -57,7 +52,6 @@ class YahooStatCategory:
     sort_order: int | None
     position_types: tuple[str, ...]
 
-
 @dataclass(frozen=True)
 class YahooScoringRule:
     stat_id: str
@@ -65,7 +59,6 @@ class YahooScoringRule:
     display_name: str
     value: str
     position_types: tuple[str, ...]
-
 
 @dataclass(frozen=True)
 class YahooLeagueTruth:
@@ -119,21 +112,17 @@ class YahooLeagueTruth:
     def standings_team_keys(self) -> tuple[str, ...]:
         return tuple(item.team_key for item in self.standings)
 
-
 def _local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
 
-
 def _children(node: ElementTree.Element, name: str) -> list[ElementTree.Element]:
     return [child for child in list(node) if _local(child.tag) == name]
-
 
 def _first(node: ElementTree.Element, name: str) -> ElementTree.Element | None:
     for child in node.iter():
         if _local(child.tag) == name:
             return child
     return None
-
 
 def _text(node: ElementTree.Element, name: str) -> str | None:
     item = _first(node, name)
@@ -142,13 +131,11 @@ def _text(node: ElementTree.Element, name: str) -> str | None:
     value = item.text.strip()
     return value or None
 
-
 def _required(node: ElementTree.Element, name: str, context: str) -> str:
     value = _text(node, name)
     if value is None:
         raise YahooTruthParseError(f"{context} is missing {name}")
     return value
-
 
 def _parse_root(payload: str, resource: str, league_key: str) -> ElementTree.Element:
     try:
@@ -164,7 +151,6 @@ def _parse_root(payload: str, resource: str, league_key: str) -> ElementTree.Ele
         raise YahooTruthParseError(f"{resource} belongs to another league")
     return root
 
-
 def _team_nodes(root: ElementTree.Element, resource: str) -> list[ElementTree.Element]:
     containers = [node for node in root.iter() if _local(node.tag) == "teams"]
     if not containers:
@@ -173,7 +159,6 @@ def _team_nodes(root: ElementTree.Element, resource: str) -> list[ElementTree.El
     if not nodes:
         raise YahooTruthParseError(f"{resource} contains no teams")
     return nodes
-
 
 def _parse_roster_player(node: ElementTree.Element, context: str) -> YahooRosterPlayer:
     player_key = _required(node, "player_key", context)
@@ -206,7 +191,6 @@ def _parse_roster_player(node: ElementTree.Element, context: str) -> YahooRoster
         eligible_positions=eligible, selected_position=selected, status=status,
         nfl_team=_text(node, "editorial_team_abbr") or _text(node, "team_abbr"),
     )
-
 
 def parse_yahoo_league_truth(
     *,
@@ -396,11 +380,11 @@ def parse_yahoo_league_truth(
             raise YahooTruthParseError(f"roster is empty or has duplicate players for {team_key}")
         rosters.append(YahooTeamRoster(
             team_key=team_key, players=players,
-            retrieved_at=retrieved_at[resource].astimezone(timezone.utc),
+            retrieved_at=retrieved_at[resource].astimezone(UTC),
             payload_sha256=sha256(payloads[resource].encode("utf-8")).hexdigest(),
         ))
 
-    oldest = min(stamp.astimezone(timezone.utc) for stamp in retrieved_at.values())
+    oldest = min(stamp.astimezone(UTC) for stamp in retrieved_at.values())
     hashes = tuple(sorted(
         (resource, sha256(payload.encode("utf-8")).hexdigest())
         for resource, payload in payloads.items()

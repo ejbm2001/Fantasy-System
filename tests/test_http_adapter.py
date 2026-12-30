@@ -2,15 +2,15 @@
 
 import json
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from dna.http_adapter import JsonFeedConfig, JsonRestNFLAdapter
-from dna.models import EventKind, EvidenceStatus
+from dna.models import EventKind
 
 
 class HttpAdapterTests(unittest.TestCase):
     def setUp(self):
-        self.now = datetime(2026, 12, 15, 20, 0, tzinfo=timezone.utc)
+        self.now = datetime(2026, 12, 15, 20, 0, tzinfo=UTC)
         self.config = JsonFeedConfig(
             source_name="fixture-feed",
             endpoint_url="https://provider.example/api/injuries",
@@ -65,7 +65,7 @@ class HttpAdapterTests(unittest.TestCase):
             ),
             clock=lambda: self.now,
         )
-        adapter.fetch_updates(since=datetime(2026, 12, 15, 18, 0, tzinfo=timezone.utc))
+        adapter.fetch_updates(since=datetime(2026, 12, 15, 18, 0, tzinfo=UTC))
         self.assertIn("since=2026-12-15T18%3A00%3A00%2B00%3A00", calls[0])
 
     def test_auth_secret_required_when_header_configured(self):

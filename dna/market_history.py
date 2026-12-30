@@ -4,15 +4,14 @@ The first stored observation is not claimed to be the bookmaker's true opening
 line. Movement is computed only between timestamped observations captured by
 D.N.A.; handle and ticket percentages remain separate nullable fields.
 """
+from collections.abc import Iterable
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 import sqlite3
-from typing import Iterable
 
 from .market_feed import NFLMarketLine
-
 
 @dataclass(frozen=True)
 class ObservedLineMovement:
@@ -31,7 +30,6 @@ class ObservedLineMovement:
     first_ticket_pct: float | None
     latest_ticket_pct: float | None
     sample_count: int
-
 
 class SQLiteMarketLineHistoryStore:
     def __init__(self, path: str = ":memory:") -> None:
@@ -65,7 +63,7 @@ class SQLiteMarketLineHistoryStore:
                     spread, total, handle_pct, ticket_pct
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
-                line.event_id, line.provider, line.retrieved_at.astimezone(timezone.utc).isoformat(),
+                line.event_id, line.provider, line.retrieved_at.astimezone(UTC).isoformat(),
                 line.home_team, line.away_team, line.spread, line.total,
                 line.handle_pct, line.ticket_pct,
             ))
@@ -83,8 +81,8 @@ class SQLiteMarketLineHistoryStore:
         if len(rows) < 2:
             return None
         first, latest = rows[0], rows[-1]
-        first_at = datetime.fromisoformat(first[0]).astimezone(timezone.utc)
-        latest_at = datetime.fromisoformat(latest[0]).astimezone(timezone.utc)
+        first_at = datetime.fromisoformat(first[0]).astimezone(UTC)
+        latest_at = datetime.fromisoformat(latest[0]).astimezone(UTC)
         return ObservedLineMovement(
             event_id=event_id, provider=provider,
             first_observed_at=first_at, latest_observed_at=latest_at,

@@ -2,7 +2,7 @@
 import unittest
 import tempfile
 from pathlib import Path
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from dna.http_adapter import ProviderRequestError
 from dna.reliability import (
@@ -77,7 +77,7 @@ class ReliabilityTests(unittest.TestCase):
 
     def test_health_transitions_unknown_healthy_degraded_failed_and_recovered(self):
         registry = SourceHealthRegistry(failed_after=2)
-        now = datetime(2026, 12, 15, 20, tzinfo=timezone.utc)
+        now = datetime(2026, 12, 15, 20, tzinfo=UTC)
         self.assertEqual(registry.snapshot("sportsdataio", now=now).state, SourceHealthState.UNKNOWN)
         self.assertEqual(registry.record_success("sportsdataio", at=now).state, SourceHealthState.HEALTHY)
         err = ProviderRequestError("temporary", status_code=503, retryable=True)
@@ -87,7 +87,7 @@ class ReliabilityTests(unittest.TestCase):
 
     def test_first_failed_poll_is_degraded_until_threshold(self):
         registry = SourceHealthRegistry(failed_after=2)
-        now = datetime(2026, 12, 15, 20, tzinfo=timezone.utc)
+        now = datetime(2026, 12, 15, 20, tzinfo=UTC)
         health = registry.record_failure(
             "sportsdataio", at=now,
             error=ProviderRequestError("unavailable", status_code=503, retryable=True),
@@ -96,7 +96,7 @@ class ReliabilityTests(unittest.TestCase):
 
     def test_health_marks_successful_but_old_feed_stale(self):
         registry = SourceHealthRegistry(stale_after=timedelta(minutes=30))
-        now = datetime(2026, 12, 15, 20, tzinfo=timezone.utc)
+        now = datetime(2026, 12, 15, 20, tzinfo=UTC)
         registry.record_success("sportsdataio", at=now)
         self.assertEqual(
             registry.snapshot("sportsdataio", now=now + timedelta(minutes=31)).state,
@@ -105,7 +105,7 @@ class ReliabilityTests(unittest.TestCase):
 
     def test_health_never_persists_exception_message_or_secret(self):
         registry = SourceHealthRegistry()
-        now = datetime(2026, 12, 15, 20, tzinfo=timezone.utc)
+        now = datetime(2026, 12, 15, 20, tzinfo=UTC)
         health = registry.record_failure(
             "sportsdataio", at=now,
             error=ProviderRequestError("api-key=do-not-log", status_code=403),
@@ -119,7 +119,7 @@ class ReliabilityTests(unittest.TestCase):
             registry.record_success("sportsdataio", at=datetime(2026, 12, 15))
 
     def test_sqlite_health_registry_persists_state_across_reopen(self):
-        now = datetime(2026, 12, 15, 20, tzinfo=timezone.utc)
+        now = datetime(2026, 12, 15, 20, tzinfo=UTC)
         with tempfile.TemporaryDirectory() as folder:
             database = str(Path(folder) / "health.sqlite3")
             first = SQLiteSourceHealthRegistry(database, failed_after=2)
@@ -138,7 +138,7 @@ class ReliabilityTests(unittest.TestCase):
             reopened.close()
 
     def test_sqlite_registry_stores_only_sanitized_error_labels(self):
-        now = datetime(2026, 12, 15, 20, tzinfo=timezone.utc)
+        now = datetime(2026, 12, 15, 20, tzinfo=UTC)
         with tempfile.TemporaryDirectory() as folder:
             database = str(Path(folder) / "health.sqlite3")
             registry = SQLiteSourceHealthRegistry(database)
@@ -151,7 +151,7 @@ class ReliabilityTests(unittest.TestCase):
             registry.close()
 
     def test_health_tracked_adapter_records_success_and_failure(self):
-        now = datetime(2026, 12, 15, 20, tzinfo=timezone.utc)
+        now = datetime(2026, 12, 15, 20, tzinfo=UTC)
         registry = SourceHealthRegistry()
         class FakeAdapter:
             source_name = "sportsdataio"

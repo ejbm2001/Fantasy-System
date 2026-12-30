@@ -5,17 +5,16 @@ links a transaction when exactly one rostered Yahoo player full name appears
 as an exact normalized substring in the source description. Ambiguous/unmatched
 transactions are held and never guessed.
 """
+from collections.abc import Iterable
 from __future__ import annotations
 
 from dataclasses import dataclass
 import re
-from typing import Iterable
 
 from .data_ingestion import RawNFLUpdate
 from .models import EventKind, EvidenceStatus
 from .transaction_feed import NFLTransaction
 from .yahoo_truth import YahooTeamRoster
-
 
 @dataclass(frozen=True)
 class TransactionResolution:
@@ -28,10 +27,8 @@ class TransactionResolution:
     reason: str
     update: RawNFLUpdate | None
 
-
 def _normalize(value: str) -> str:
     return re.sub(r"[^a-z0-9]", "", value.casefold())
-
 
 def resolve_transaction_for_league(
     transaction: NFLTransaction,

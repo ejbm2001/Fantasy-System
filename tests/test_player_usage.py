@@ -1,11 +1,11 @@
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from dna.models import EvidenceRecord, EvidenceStatus
 from dna.player_stats_feed import PlayerUsageRecord
 from dna.player_usage import build_player_usage_trends
 
-NOW = datetime(2026, 12, 19, 12, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 19, 12, tzinfo=UTC)
 
 
 def record(week, *, player="p1", team="BUF", position="WR", targets=8,

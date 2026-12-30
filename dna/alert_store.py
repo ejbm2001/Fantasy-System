@@ -2,12 +2,11 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from threading import RLock
 from collections.abc import Iterable
 
 from .monitoring import OperationalAlert
-
 
 class SQLiteAlertStore:
     """Persist alert history without storing provider payloads or credentials.
@@ -33,7 +32,7 @@ class SQLiteAlertStore:
     def _time(value: datetime) -> str:
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("alert timestamps must be timezone-aware")
-        return value.astimezone(timezone.utc).isoformat()
+        return value.astimezone(UTC).isoformat()
 
     def upsert_many(self, alerts: Iterable[OperationalAlert], *, seen_at: datetime) -> int:
         seen = self._time(seen_at)

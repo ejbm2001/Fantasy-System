@@ -35,10 +35,8 @@ OPTIONAL_COLUMNS = {
     "fantasy_points", "fantasy_points_ppr",
 }
 
-
 class PlayerStatsFeedError(RuntimeError):
     """Raised when weekly player stats cannot be normalized safely."""
-
 
 def _https_get(url: str, timeout: float) -> bytes:
     from urllib.request import Request, urlopen
@@ -51,7 +49,6 @@ def _https_get(url: str, timeout: float) -> bytes:
         if response.status != 200:
             raise PlayerStatsFeedError(f"nflverse returned HTTP {response.status}")
         return response.read()
-
 
 @dataclass(frozen=True)
 class PlayerUsageRecord:
@@ -93,7 +90,6 @@ class PlayerUsageRecord:
     fantasy_points_ppr: float | None = None
     data_quality_flags: tuple[str, ...] = ()
 
-
 @dataclass(frozen=True)
 class PlayerStatsResult:
     season: int
@@ -113,14 +109,13 @@ class PlayerStatsResult:
     def quality_flag_count(self) -> int:
         return sum(len(item.data_quality_flags) for item in self.records)
 
-
 class NflversePlayerStatsAdapter:
     def __init__(
         self,
         season: int,
         *,
         transport: Callable[[str, float], bytes] = _https_get,
-        clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         timeout_seconds: float = 45.0,
     ) -> None:
         if not 1999 <= season <= 2100:
@@ -167,7 +162,7 @@ class NflversePlayerStatsAdapter:
         retrieved_at = self.clock()
         if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
             raise ValueError("player stats clock must be timezone-aware")
-        retrieved_at = retrieved_at.astimezone(timezone.utc)
+        retrieved_at = retrieved_at.astimezone(UTC)
         output: list[PlayerUsageRecord] = []
         rejected: list[str] = []
         seen: set[tuple[str, int, int, str, str]] = set()

@@ -4,7 +4,7 @@ from __future__ import annotations
 import sys
 import time
 from pathlib import Path
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -12,7 +12,7 @@ from dna.weather_feed import OpenMeteoStadiumWeatherAdapter, StadiumLocation
 
 
 def main() -> int:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     kickoff = (now + timedelta(days=1)).replace(minute=0, second=0, microsecond=0)
     # Lincoln Financial Field coordinates; smoke check only, not a game schedule.
     stadium = StadiumLocation(

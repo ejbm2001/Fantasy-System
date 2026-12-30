@@ -13,7 +13,6 @@ from typing import Iterable
 from .models import EvidenceStatus
 from .player_stats_feed import PlayerUsageRecord
 
-
 @dataclass(frozen=True)
 class PlayerUsageTrend:
     player_id: str
@@ -36,18 +35,15 @@ class PlayerUsageTrend:
     sample_size: int
     evidence_status: EvidenceStatus = EvidenceStatus.INFERRED
 
-
 def _change(values: tuple[float | None, ...]) -> float | None:
     known = [value for value in values if value is not None]
     if len(known) < 2:
         return None
     return known[-1] - known[0]
 
-
 def _average(values: tuple[float | None, ...]) -> float | None:
     known = [value for value in values if value is not None]
     return mean(known) if known else None
-
 
 def build_player_usage_trends(
     records: Iterable[PlayerUsageRecord],

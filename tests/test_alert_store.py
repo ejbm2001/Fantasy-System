@@ -1,14 +1,14 @@
 """Persistence and deduplication tests for operational alert history."""
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from dna.alert_store import SQLiteAlertStore
 from dna.monitoring import OperationalAlert
 
 
-NOW = datetime(2026, 12, 16, 1, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 16, 1, tzinfo=UTC)
 
 
 class AlertStoreTests(unittest.TestCase):
@@ -19,7 +19,7 @@ class AlertStoreTests(unittest.TestCase):
                                      "Player status changed", NOW, "evt-1")
             store = SQLiteAlertStore(path)
             self.assertEqual(store.upsert_many([alert], seen_at=NOW), 1)
-            later = datetime(2026, 12, 16, 2, tzinfo=timezone.utc)
+            later = datetime(2026, 12, 16, 2, tzinfo=UTC)
             store.upsert_many([alert, alert], seen_at=later)
             store.close()
             reopened = SQLiteAlertStore(path)

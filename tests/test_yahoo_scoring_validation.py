@@ -1,11 +1,11 @@
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from dna.yahoo_api import YahooPlayerWeekPoint
 from dna.yahoo_scoring_validation import validate_yahoo_player_points
 from dna.yahoo_truth import YahooLeagueTruth, YahooStatCategory
 
-NOW = datetime(2026, 12, 19, 12, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 19, 12, tzinfo=UTC)
 
 
 def league():

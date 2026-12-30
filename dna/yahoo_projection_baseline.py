@@ -3,15 +3,14 @@
 These are descriptive historical baselines, not calibrated projections or
 start/sit recommendations. Missing player-week points remain missing.
 """
+from collections.abc import Iterable
 from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
 from statistics import mean, pstdev
-from typing import Iterable
 
 from .yahoo_api import YahooPlayerWeekPointsResult
-
 
 @dataclass(frozen=True)
 class YahooPlayerBaseline:
@@ -26,7 +25,6 @@ class YahooPlayerBaseline:
     status: str
     confidence: str
     baseline_type: str = "rolling_actual_league_scoring"
-
 
 def build_yahoo_rolling_baselines(
     results: Iterable[YahooPlayerWeekPointsResult],

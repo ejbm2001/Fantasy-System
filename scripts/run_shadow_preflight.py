@@ -11,7 +11,7 @@ import os
 from dataclasses import replace
 import sys
 from pathlib import Path
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime, timedelta
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -183,7 +183,7 @@ def _public_nfl_sources(season: int, week: int, now: datetime) -> tuple[tuple[NF
         stadiums = NflStadiumRegistryAdapter(timeout_seconds=20).fetch_current_stadiums()
         if market is None:
             raise ValueError("market schedule unavailable")
-        weather_now = datetime.now(timezone.utc)
+        weather_now = datetime.now(UTC)
         weather = fetch_week_weather(
             market, stadiums, OpenMeteoStadiumWeatherAdapter(timeout_seconds=45), now=weather_now
         )
@@ -219,7 +219,7 @@ def main() -> int:
         print("SHADOW_PREFLIGHT_SKIPPED reason=YAHOO_ACCESS_TOKEN_not_configured")
         return 0
 
-    season = datetime.now(timezone.utc).year
+    season = datetime.now(UTC).year
     week = int(os.environ.get("YAHOO_TARGET_WEEK", "16"))
     weeks = _ints("YAHOO_WEEKS", str(week))
     team_ids = _ints("YAHOO_TEAM_IDS", "1,2,3,4,5,6,7,8,9,10,11,12")
@@ -230,7 +230,7 @@ def main() -> int:
     if set(league_keys) != set(LEAGUES):
         raise SystemExit("SHADOW_PREFLIGHT_ERROR unexpected league key set")
 
-    weather_now = datetime.now(timezone.utc)
+    weather_now = datetime.now(UTC)
     nfl_sources, transaction_result = _public_nfl_sources(season, week, weather_now)
     client = YahooFantasyReadOnlyClient(token)
     reports = []
@@ -291,7 +291,7 @@ def main() -> int:
             )
         except Exception as exc:
             league_error = type(exc).__name__
-        evaluated_at = datetime.now(timezone.utc)
+        evaluated_at = datetime.now(UTC)
         result = evaluate_shadow_readiness(
             league_key=league_key,
             target_week=week,

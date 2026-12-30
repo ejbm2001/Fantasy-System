@@ -9,7 +9,7 @@ import json
 from email.utils import parsedate_to_datetime
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
@@ -17,9 +17,7 @@ from urllib.request import Request, urlopen
 from .data_ingestion import NFLDataAdapter, RawNFLUpdate
 from .models import EventKind, EvidenceStatus
 
-
 Transport = Callable[[str, Mapping[str, str], float], bytes]
-
 
 class ProviderRequestError(RuntimeError):
     """Sanitized provider transport failure with retry metadata."""
@@ -37,7 +35,6 @@ class ProviderRequestError(RuntimeError):
         self.retry_after_seconds = retry_after_seconds
         self.retryable = retryable
 
-
 def _retry_after_seconds(value: str | None) -> float | None:
     if not value:
         return None
@@ -47,11 +44,10 @@ def _retry_after_seconds(value: str | None) -> float | None:
         try:
             retry_at = parsedate_to_datetime(value)
             if retry_at.tzinfo is None:
-                retry_at = retry_at.replace(tzinfo=timezone.utc)
-            return max(0.0, (retry_at - datetime.now(timezone.utc)).total_seconds())
+                retry_at = retry_at.replace(tzinfo=UTC)
+            return max(0.0, (retry_at - datetime.now(UTC)).total_seconds())
         except (TypeError, ValueError, OverflowError):
             return None
-
 
 def _https_get(url: str, headers: Mapping[str, str], timeout: float) -> bytes:
     request = Request(url, headers=dict(headers), method="GET")
@@ -72,7 +68,6 @@ def _https_get(url: str, headers: Mapping[str, str], timeout: float) -> bytes:
             f"NFL provider transport failed: {type(exc).__name__}", retryable=True,
         ) from exc
 
-
 def _read_path(record: object, path: tuple[str, ...]) -> object:
     current = record
     for part in path:
@@ -80,7 +75,6 @@ def _read_path(record: object, path: tuple[str, ...]) -> object:
             raise ValueError(f"provider response is missing configured field path: {'.'.join(path)}")
         current = current[part]
     return current
-
 
 @dataclass(frozen=True)
 class JsonFeedConfig:
@@ -115,7 +109,6 @@ class JsonFeedConfig:
         if any(not path for path in required_paths):
             raise ValueError("all required JSON field paths must be non-empty")
 
-
 class JsonRestNFLAdapter(NFLDataAdapter):
     """Fetch one configured JSON feed and normalize records to RawNFLUpdate."""
 
@@ -125,7 +118,7 @@ class JsonRestNFLAdapter(NFLDataAdapter):
         *,
         secret: str | None = None,
         transport: Transport = _https_get,
-        clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         if config.auth_header and not secret:
             raise ValueError("a runtime secret is required for the configured auth header")
@@ -148,7 +141,7 @@ class JsonRestNFLAdapter(NFLDataAdapter):
                 query = parse_qsl(parts.query, keep_blank_values=True)
                 query.append((
                     self._config.since_query_parameter,
-                    since.astimezone(timezone.utc).isoformat(),
+                    since.astimezone(UTC).isoformat(),
                 ))
                 url = urlunsplit((
                     parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment

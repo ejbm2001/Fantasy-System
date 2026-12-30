@@ -8,11 +8,11 @@ left to an explicitly authorized notification integration.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from collections.abc import Iterable
 
-from .data_ingestion import IngestionConflict, IngestionResult, NFLDataAdapter, RawNFLUpdate, normalize_updates
+from .data_ingestion import IngestionResult, NFLDataAdapter, RawNFLUpdate, normalize_updates
 from .models import EventKind, NFLSignal
 from .contract_monitoring import ContractChange
 from .reliability import (
@@ -58,7 +58,7 @@ def refresh_adapters(
     if since is not None and (since.tzinfo is None or since.utcoffset() is None):
         raise ValueError("since must be timezone-aware")
 
-    started_at = now.astimezone(timezone.utc)
+    started_at = now.astimezone(UTC)
     attempted: list[str] = []
     succeeded: list[str] = []
     failures: list[PollFailure] = []
@@ -85,7 +85,7 @@ def refresh_adapters(
     ingestion = normalize_updates(updates, now=now, max_age=max_age)
     return RefreshResult(
         started_at=started_at,
-        completed_at=now.astimezone(timezone.utc),
+        completed_at=now.astimezone(UTC),
         attempted_sources=tuple(attempted),
         successful_sources=tuple(succeeded),
         failed_sources=tuple(failures),

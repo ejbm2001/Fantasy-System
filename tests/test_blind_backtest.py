@@ -122,7 +122,8 @@ def test_prior_week_history_excludes_target_week_and_unfinalized_rows():
         ActualResult("p1", "WR", 2, 30, "2026-09-22T01:00:00Z", "final"),
         ActualResult("p1", "WR", 3, 99, "2026-09-29T01:00:00Z", "provisional", False),
     ]
-    assert prior_week_history(results, target_week=2) == {"p1": (10,)}
+    assert prior_week_history(results, target_week=2, as_of="2026-09-20T23:59:00Z") == {"p1": (10,)}
+    assert prior_week_history(results, target_week=2, as_of="2026-09-14T23:59:00Z") == {}
 
 
 def test_learning_uses_shrinkage_and_minimum_sample_gate():

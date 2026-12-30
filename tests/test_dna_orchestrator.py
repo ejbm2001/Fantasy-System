@@ -176,7 +176,7 @@ def test_orchestrator_rejects_scenario_from_another_league():
 def test_orchestrator_rejects_player_not_in_league_decision_scope():
     payload = scenario_input(alternative_player_id="unrelated-player")
     with pytest.raises(ValueError, match="included in the league-truth"):
-        orchestrate_matchup_decision(truth_snapshot(), request(), payload, now=NOW)
+        orchestrate_matchup_decision(truth_snapshot(), request(), payload, authenticated_owner_id="owner-1", now=NOW)
 
 
 def test_supplemental_intelligence_is_provenance_only():

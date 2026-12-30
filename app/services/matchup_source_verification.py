@@ -57,6 +57,13 @@ def verify_joint_environment_claims(
         metadata = claim.metadata_json or {}
         if metadata.get("model_version") != environment.model_version:
             raise PermissionError("joint environment model version does not match its source claim")
+        recorded_confidence = metadata.get("confidence")
+        if (
+            isinstance(recorded_confidence, bool)
+            or not isinstance(recorded_confidence, (int, float))
+            or abs(float(recorded_confidence) - environment.confidence) > 1e-6
+        ):
+            raise PermissionError("joint environment confidence does not match its source claim")
         recorded_probability = metadata.get("environment_probability")
         if (
             isinstance(recorded_probability, bool)

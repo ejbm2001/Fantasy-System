@@ -2089,6 +2089,14 @@ def rank_authenticated_yahoo_waivers(
             status_code=409,
             detail="A verified Yahoo league and exact team import is required",
         )
+    profile_retrieved_at = (
+        profile.retrieved_at.replace(tzinfo=UTC)
+        if profile.retrieved_at.tzinfo is None
+        else profile.retrieved_at.astimezone(UTC)
+    )
+    profile_age = checked_at - profile_retrieved_at
+    if profile_age < timedelta(0) or profile_age > timedelta(hours=24):
+        raise HTTPException(status_code=409, detail="Yahoo league settings snapshot is stale")
     dna_meta = profile.configuration.get("_dna", {}) if isinstance(profile.configuration, dict) else {}
     league_key = str(dna_meta.get("league_key", "")).strip()
     if (

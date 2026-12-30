@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.db.models import OAuthTokenRow, SourceClaimRow, SourceRegistryRow
+from app.db.models import LeagueProfileRow, OAuthTokenRow, SourceClaimRow, SourceRegistryRow
 from app.db.predictions import PredictionOutcomeRow, PredictionRow, WaiverDecisionRow
 from app.db.repositories import get_league_profile
 from app.db.storyline_repositories import relate_source_claims
@@ -27,6 +27,7 @@ from app.schemas.source_intake import (
     SourceFeedConfiguration,
     SourceForecastOutcomeCreate,
 )
+from app.schemas.waiver_ranking import WaiverRankingRequest
 from app.schemas.waiver import (
     WaiverDecisionCreate,
     WaiverDecisionCreated,
@@ -90,6 +91,9 @@ from app.services.start_sit_accuracy import (
     record_start_sit_decision,
     start_sit_accuracy_report,
 )
+from app.services.dna_orchestrator import orchestrate_waiver_ranking
+from app.services.waiver_ranking import WaiverRankingCandidate
+from app.services.yahoo_waiver_pool import build_yahoo_waiver_pool_snapshot
 from app.services.waiver_accuracy import (
     record_waiver_decision,
     record_waiver_outcome,
@@ -2040,3 +2044,184 @@ def read_waiver_accuracy(
         league_id=league_id,
         horizon_weeks=horizon_weeks,
     )
+
+
+@app.post("/v1/dna/leagues/yahoo/{league_id}/waivers/rankings", tags=["dna"])
+def rank_authenticated_yahoo_waivers(
+    league_id: str,
+    payload: WaiverRankingRequest,
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Rank candidates against a freshly fetched, complete Yahoo waiver pool.
+
+    Candidate evidence references must resolve to enabled, registered, verified-fact
+    source claims. The authenticated tenant and provider account are resolved server
+    side; request-supplied owner IDs or availability lists are never authoritative.
+    """
+    checked_at = datetime.now(UTC)
+    token_rows = list(session.scalars(
+        select(OAuthTokenRow).where(
+            OAuthTokenRow.owner_id == user.user_id,
+            OAuthTokenRow.provider == "yahoo",
+        )
+    ).all())
+    if len(token_rows) != 1:
+        raise HTTPException(
+            status_code=409,
+            detail="Exactly one connected Yahoo account is required for waiver ranking",
+        )
+    provider_user_id = token_rows[0].provider_user_id
+    profile = session.scalar(select(LeagueProfileRow).where(
+        LeagueProfileRow.owner_id == user.user_id,
+        LeagueProfileRow.provider == "yahoo",
+        LeagueProfileRow.provider_user_id == provider_user_id,
+        LeagueProfileRow.provider_league_id == league_id,
+        LeagueProfileRow.season == payload.season,
+    ))
+    if (
+        profile is None
+        or profile.verification_state != "verified"
+        or not profile.provider_team_id
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="A verified Yahoo league and exact team import is required",
+        )
+    dna_meta = profile.configuration.get("_dna", {}) if isinstance(profile.configuration, dict) else {}
+    league_key = str(dna_meta.get("league_key", "")).strip()
+    if (
+        dna_meta.get("verification_source") != "authenticated_yahoo_oauth_import"
+        or dna_meta.get("provider_user_id") != provider_user_id
+        or dna_meta.get("team_key") != f"{league_key}.t.{profile.provider_team_id}"
+        or not league_key
+    ):
+        raise HTTPException(status_code=409, detail="Yahoo league provenance is not authenticated")
+    try:
+        tokens = load_oauth_tokens(
+            session,
+            owner_id=user.user_id,
+            provider="yahoo",
+            provider_user_id=provider_user_id,
+        )
+        if tokens is None:
+            raise HTTPException(status_code=409, detail="Yahoo account is not connected")
+        expires_at = tokens.get("expires_at")
+        if expires_at is None:
+            raise HTTPException(status_code=409, detail="Yahoo token expiry is unavailable; reconnect")
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=UTC)
+        if expires_at <= checked_at:
+            tokens = refresh_yahoo_access_token(
+                session,
+                owner_id=user.user_id,
+                provider_user_id=provider_user_id,
+                settings=settings,
+            )
+            session.commit()
+            expires_at = tokens.get("expires_at")
+            if expires_at is None or (
+                (expires_at.replace(tzinfo=UTC) if expires_at.tzinfo is None else expires_at)
+                <= datetime.now(UTC)
+            ):
+                raise HTTPException(status_code=409, detail="Yahoo token refresh failed; reconnect")
+        pool = build_yahoo_waiver_pool_snapshot(
+            session,
+            owner_id=user.user_id,
+            provider_user_id=provider_user_id,
+            league_id=league_id,
+            season=payload.season,
+            league_key=league_key,
+            access_token=tokens["access_token"],
+            now=checked_at,
+        )
+        candidates = [
+            WaiverRankingCandidate.model_validate(item)
+            for item in payload.candidates
+        ]
+        for candidate in candidates:
+            decision = candidate.decision
+            if (
+                decision.owner_id != user.user_id
+                or decision.provider.strip().lower() != "yahoo"
+                or decision.league_id != league_id
+                or decision.season != payload.season
+                or decision.week != payload.week
+                or decision.league_configuration_hash != profile.configuration_hash
+            ):
+                raise PermissionError("candidate league/team scope does not match authenticated Yahoo profile")
+            # A source claim is the evidence authority. Caller-provided source strings
+            # and timestamps alone cannot promote an evidence item to verified.
+            for item in decision.add_player.evidence + decision.drop_player.evidence:
+                claim = session.get(SourceClaimRow, item.source_record_id)
+                if (
+                    claim is None
+                    or claim.source_key != item.source
+                    or claim.subject_type != "player"
+                    or claim.subject_id not in {
+                        decision.add_player.player_id,
+                        decision.drop_player.player_id,
+                    }
+                    or claim.claim_type != item.category
+                    or claim.evidence_class != "verified_fact"
+                ):
+                    raise PermissionError("waiver evidence does not resolve to a verified registered source claim")
+                registry = session.scalar(select(SourceRegistryRow).where(
+                    SourceRegistryRow.provider_key == claim.source_key
+                ))
+                if (
+                    registry is None
+                    or not registry.enabled
+                    or item.category not in registry.supported_categories
+                    or claim.captured_at.replace(tzinfo=UTC) > checked_at
+                ):
+                    raise PermissionError("waiver evidence source is not enabled or its claim is invalid")
+                if abs((claim.captured_at.replace(tzinfo=UTC) - item.retrieved_at).total_seconds()) > 1:
+                    raise PermissionError("waiver evidence timestamp does not match its source claim")
+            game_claim = session.get(SourceClaimRow, candidate.game_state_record_id)
+            if (
+                game_claim is None
+                or game_claim.source_key != candidate.game_state_source
+                or game_claim.subject_type != "player"
+                or game_claim.subject_id != decision.add_player.player_id
+                or game_claim.claim_type != "game_status"
+                or game_claim.evidence_class != "verified_fact"
+                or (game_claim.metadata_json or {}).get("game_state") != candidate.game_state
+            ):
+                raise PermissionError("game-state evidence does not resolve to a verified source claim")
+            registry = session.scalar(select(SourceRegistryRow).where(
+                SourceRegistryRow.provider_key == game_claim.source_key
+            ))
+            if (
+                registry is None
+                or not registry.enabled
+                or "game_state" not in registry.supported_categories
+                or abs((game_claim.captured_at.replace(tzinfo=UTC) - candidate.game_state_retrieved_at).total_seconds()) > 1
+            ):
+                raise PermissionError("game-state source is not enabled or its timestamp is invalid")
+        result = orchestrate_waiver_ranking(
+            session,
+            candidates,
+            pool=pool,
+            authenticated_owner_id=user.user_id,
+            top_n=payload.top_n,
+            positions=payload.positions,
+            now=checked_at,
+        )
+    except HTTPException:
+        raise
+    except YahooAPIError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="Yahoo waiver-pool retrieval failed; no partial pool was used",
+        ) from exc
+    except (YahooOAuthError, TokenVaultUnavailable) as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="Yahoo authorization could not be refreshed; reconnect the account",
+        ) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return result

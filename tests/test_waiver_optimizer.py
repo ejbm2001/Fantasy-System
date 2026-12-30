@@ -470,8 +470,8 @@ def test_top_five_waiver_ranker_covers_complete_pool_and_groups_by_position(sess
     }
     result = rank_waiver_candidates(
         session,
-        authenticated_owner_id="tenant-a",
         [decision(), second],
+        authenticated_owner_id="tenant-a",
         pool=pool,
         eligibility=eligibility,
         now=NOW,

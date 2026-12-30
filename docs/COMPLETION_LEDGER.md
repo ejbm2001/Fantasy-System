@@ -154,3 +154,11 @@ The historical offline acceptance plan and results are preserved in `OFFLINE_LIV
 - Latest head CI run `52792966317` was queued when this entry was written. Recheck exact-head CI before treating these additional changes as verified.
 
 **Still blocked on external/operator inputs:** separately deployed staging environment and short-lived staging JWT; two independent test accounts/provider connections; Yahoo app approval and Fantasy Sports entitlement; paid-provider entitlement/data-rights review; authoritative final-results/correction policy; prospective real-game probability calibration. No live Yahoo import, paid feed activation, production operation, roster write, or deployment is claimed.
+
+
+## 2026-12-30 CI follow-up — revision-aware identity feed
+
+- Follow-up commit `3064a3291ea5ec2ee7de601a2d33c4e9eb80f529` corrected the CSV newline fixture. On that head, both Python matrices passed **1,459 tests**, migrations passed, API smoke passed (37 documented OpenAPI paths and bearer-token checks), Ruff lint passed, dependency audit passed, and PostgreSQL immutability plus backup/restore passed. The only failure was Ruff formatting in `app/integrations/nflverse_player_directory.py`.
+- Formatting was corrected in commit `6adebc1b03ecd94a582663ee9ca69dd921d9fb9e`.
+- Exact-head validation is pending: Python quality run [52794133184](https://github.com/ejbm2001/Fantasy-System/actions/runs/52794133184) and read-only live-feed run [52794133191](https://github.com/ejbm2001/Fantasy-System/actions/runs/52794133191) were queued and subsequently observed in progress. Do not mark the formatting correction or live-feed check verified until both workflows reach terminal status and their logs are reviewed.
+- PR #49 remains draft, open, and unmerged. No merge, deployment, Yahoo roster write, or production activation is authorized or claimed.

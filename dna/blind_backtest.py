@@ -1,9 +1,8 @@
 """Leakage-safe point-in-time fantasy backtesting primitives.
 
 The engine deliberately consumes pregame projection snapshots rather than
-reconstructing unavailable historical news/odds from hindsight. It keeps
-predictions immutable and only admits prior-week outcomes to later-week
-learning. All fantasy-point values are supplied by a versioned scoring layer.
+reconstructing unavailable historical news/odds from hindsight. All fantasy
+point values are supplied by a versioned scoring layer.
 """
 from __future__ import annotations
 
@@ -11,6 +10,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from math import sqrt
 from statistics import mean
+from types import MappingProxyType
 from typing import Iterable, Mapping, Sequence
 
 POSITIONS = ("QB", "RB", "WR", "TE", "K", "DEF")
@@ -86,11 +86,7 @@ class ActualResult:
 def eligible_features(
     records: Iterable[FeatureRecord], *, season: int, target_week: int, cutoff: str | datetime
 ) -> list[FeatureRecord]:
-    """Return only information actually observable by cutoff.
-
-    For the target season, Week N can see performance features only through
-    Week N-1. Week 1 therefore sees no current-season performance statistics.
-    """
+    """Only allow data observed by cutoff and current-season performance through N-1."""
     cutoff_dt = _dt(cutoff)
     accepted: list[FeatureRecord] = []
     for record in records:
@@ -123,8 +119,8 @@ def lock_recommendations(
     *,
     week: int,
     kickoff_by_player: Mapping[str, str],
-) -> tuple[dict, ...]:
-    """Freeze a deterministic ranked recommendation ledger before outcomes."""
+) -> tuple[Mapping, ...]:
+    """Freeze a deterministic, immutable ranked ledger before outcomes."""
     validate_pregame_snapshot(projections, week=week, kickoff_by_player=kickoff_by_player)
     locked = []
     for position in POSITIONS:
@@ -133,48 +129,43 @@ def lock_recommendations(
             key=lambda p: (-p.projected_points, p.player_id),
         )
         for rank, row in enumerate(cohort, start=1):
-            locked.append({
+            locked.append(MappingProxyType({
                 **asdict(row),
                 "rank": rank,
                 "prediction_key": f"{week}:{position}:{row.player_id}:{row.model_version}",
                 "locked": True,
-            })
+            }))
     return tuple(locked)
 
 
 def score_locked_recommendations(
     ledger: Sequence[Mapping], results: Sequence[ActualResult]
 ) -> dict[str, dict]:
-    """Score only final results; no forecast row is modified."""
+    """Score only final results; locked forecast rows are never changed."""
     actuals = {(r.player_id, r.week): r for r in results if r.final}
     grouped: dict[str, list[tuple[float, float, int]]] = {p: [] for p in POSITIONS}
     for forecast in ledger:
         result = actuals.get((forecast["player_id"], forecast["week"]))
-        if result is None:
-            continue
-        if result.position != forecast["position"]:
+        if result is None or result.position != forecast["position"]:
             continue
         grouped[result.position].append((
             float(forecast["projected_points"]), result.actual_points, int(forecast["rank"])
         ))
-    report: dict[str, dict] = {}
-    for position, rows in grouped.items():
-        errors = [pred - actual for pred, actual, _ in rows]
-        absolute = [abs(x) for x in errors]
-        report[position] = {
+    return {
+        position: {
             "n": len(rows),
-            "mae": mean(absolute) if rows else None,
-            "rmse": sqrt(mean(x * x for x in errors)) if rows else None,
-            "bias": mean(errors) if rows else None,
+            "mae": mean(abs(pred - actual) for pred, actual, _ in rows) if rows else None,
+            "rmse": sqrt(mean((pred - actual) ** 2 for pred, actual, _ in rows)) if rows else None,
+            "bias": mean(pred - actual for pred, actual, _ in rows) if rows else None,
             "top_12_actual_top_12_hit_rate": _top_k_hit_rate(rows, 12),
         }
-    return report
+        for position, rows in grouped.items()
+    }
 
 
 def _top_k_hit_rate(rows: Sequence[tuple[float, float, int]], k: int) -> float | None:
     if not rows:
         return None
-    # Ranking hit rate: fraction of the model's top-k that is also in actual top-k.
     predicted = sorted(range(len(rows)), key=lambda i: rows[i][2])[: min(k, len(rows))]
     actual = sorted(range(len(rows)), key=lambda i: (-rows[i][1], rows[i][2]))[: min(k, len(rows))]
     return len(set(predicted) & set(actual)) / len(predicted)
@@ -195,11 +186,7 @@ def generate_simple_recommendations(
     players: Sequence[Mapping], *, week: int, issued_at: str, model_version: str,
     scoring_format: str = "PPR", prior_points: Mapping[str, Sequence[float]] | None = None,
 ) -> tuple[PregameProjection, ...]:
-    """Transparent baseline for weeks lacking a production D.N.A. forecast archive.
-
-    Week 1 uses only supplied preseason priors. Later weeks use prior completed
-    weeks plus the preseason prior, never the target week's actual result.
-    """
+    """Transparent baseline; supplied history must contain only games before target week."""
     prior_points = prior_points or {}
     projections = []
     for player in players:
@@ -221,3 +208,20 @@ def generate_simple_recommendations(
             source_snapshot=str(player.get("source_snapshot", "explicit-baseline-input")),
         ))
     return tuple(projections)
+
+
+def prior_week_history(
+    results: Sequence[ActualResult], *, target_week: int, position: str | None = None
+) -> dict[str, tuple[float, ...]]:
+    """Build learning inputs from final earlier-week outcomes only."""
+    grouped: dict[str, list[tuple[int, float]]] = {}
+    for row in results:
+        if not row.final or row.week >= target_week:
+            continue
+        if position is not None and row.position != position:
+            continue
+        grouped.setdefault(row.player_id, []).append((row.week, row.actual_points))
+    return {
+        player_id: tuple(points for _, points in sorted(rows))
+        for player_id, rows in grouped.items()
+    }

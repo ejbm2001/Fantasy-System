@@ -96,7 +96,7 @@ class ESPNMarketAdapter:
         now = self.clock()
         if now.tzinfo is None or now.utcoffset() is None:
             raise ValueError("adapter clock must be timezone-aware")
-        now = now.astimezone(timezone.utc)
+        now = now.astimezone(UTC)
         url = ESPN_SCOREBOARD_URL + "?" + urlencode({
             "dates": season, "seasontype": season_type, "week": week,
         })
@@ -204,7 +204,7 @@ class ESPNMarketAdapter:
                         source_url=url,
                     )
                     lines.append(NFLMarketLine(
-                        event_id=event_id, game_date=game_date.astimezone(timezone.utc),
+                        event_id=event_id, game_date=game_date.astimezone(UTC),
                         home_team=home, away_team=away, provider=provider,
                         details=item.get("details") if isinstance(item.get("details"), str) else None,
                         spread=spread, total=total, home_moneyline=home_ml,

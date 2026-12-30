@@ -306,7 +306,11 @@ def prior_projection_errors(
         if int(forecast["week"]) >= target_week:
             continue
         result = actuals.get((str(forecast["player_id"]), int(forecast["week"])))
-        if result is None or _dt(result.finalized_at) > cutoff:
+        if (
+            result is None
+            or result.position != str(forecast["position"])
+            or _dt(result.finalized_at) > cutoff
+        ):
             continue
         position = str(forecast["position"])
         error = float(forecast["projected_points"]) - result.actual_points

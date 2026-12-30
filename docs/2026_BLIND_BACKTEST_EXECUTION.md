@@ -1,85 +1,58 @@
 # D.N.A. 2026 Blind Backtest — Execution Runbook
 
-## What is implemented
+## Implemented in the development branch
 
-- `dna/blind_backtest.py`: point-in-time feature eligibility, immutable pregame forecast locks, final-result scoring, position scorecards, conservative bias update, and prior-week history restricted by both week and result-finalization timestamp.
-- `scripts/run_blind_backtest.py`: chronological JSON replay for a transparent baseline.
-- `tests/test_blind_backtest.py`: tests for Week 1 zero-current-season performance, Week N cutoffs, late-arriving information, pre-kickoff locks, immutable forecasts, final-only adjudication, six-position coverage, and learning cutoffs.
+- `dna/blind_backtest.py`: point-in-time feature filtering, immutable pregame locks, final-result scoring, six position scorecards, prior-week-only learning, and a preseason-shrunk adaptive model.
+- `scripts/build_2026_backtest_input.py`: downloads versioned public nflverse data, hashes every input, builds 2025-only preseason priors, derives 2026 actual scores, and constructs weekly pregame player pools.
+- `scripts/run_blind_backtest.py`: compares three chronological models: preseason-only, transparent rolling mean, and D.N.A. adaptive shrinkage.
+- `tests/test_blind_backtest.py`: anti-leakage, immutability, finality-cutoff, six-position coverage, and adaptive-learning tests.
+- `.github/workflows/backtest-2026.yml`: runs the data acquisition and replay and uploads the immutable input, model ledgers, and scorecards as a workflow artifact.
 
-## Critical distinction
+## Exact scoring profile
 
-This first executable replay is a **transparent baseline**, not yet the integrated D.N.A. recommendation engine. It produces a defensible reference ranking using a preseason prior and only finalized earlier-week results. It does not prove that the full D.N.A. intelligence stack was accurate. The production decision engine still needs an adapter that turns its point-in-time evidence and scenario outputs into the same `PregameProjection` ledger.
+The replay uses the saved Return of the Masters scoring profile (Yahoo league 131831):
 
-No archived pregame recommendation snapshots should be invented. If the 2026 season does not have an archived point-in-time D.N.A. ledger, results must be labelled a retrospective simulation. Injury/news, weather, betting-market, depth-chart, availability and waiver-pool modules are scored only if their original timestamped snapshots and historical player-pool eligibility are supplied.
+- QB: 1 point per 25 passing yards; +6 passing TD; −2 interception; +5 at 320 passing yards; +2 per 40+ passing TD.
+- Rushing: 1 point per 10 yards; +6 TD; +5 at 180 yards; +2 per 40+ rushing TD.
+- Receiving: 1 point per reception; 1 point per 10 receiving yards; +6 TD; +5 at 180 yards; +2 per 40+ receiving TD.
+- Other offense: +6 return TD; +2 two-point conversion; −2 fumble lost; +6 offensive fumble-recovery TD.
+- K: FG 0–39 yards +3, 40–49 +4, 50+ +5; made PAT +1; missed PAT −1.
+- DEF/ST: sacks, interceptions, fumble recoveries, safeties and blocked kicks +2 each; defensive/ST TD +6; extra-point return +2. Points allowed: 0 +15; 1–6 +7; 7–13 +4; 14–20 +1; 21–27 0; 28–34 −1; 35+ −5.
 
-## Input contract
+The 40+ TD bonuses are derived from play-by-play, not inferred from long-play yardage totals. K and DEF/ST use their own stat calculations; the nflverse offensive fantasy-points field is not treated as a K or DEF/ST score.
 
-The runner consumes one UTF-8 JSON file:
+## Walk-forward design
 
-```json
-{
-  "season": 2026,
-  "scoring_format": "PPR",
-  "weeks": [
-    {
-      "week": 1,
-      "issued_at": "2026-09-10T12:00:00Z",
-      "players": [
-        {
-          "player_id": "GSIS_PLAYER_ID",
-          "name": "Player Name",
-          "position": "RB",
-          "preseason_prior": 12.4,
-          "kickoff_at": "2026-09-10T20:00:00Z",
-          "source_snapshot": "sha256-or-source-id"
-        }
-      ]
-    }
-  ],
-  "actual_results": [
-    {
-      "player_id": "GSIS_PLAYER_ID",
-      "position": "RB",
-      "week": 1,
-      "actual_points": 14.8,
-      "finalized_at": "2026-09-12T10:00:00Z",
-      "source": "nflverse:stats_player_week",
-      "final": true
-    }
-  ]
-}
-```
+1. Week 1 player priors are computed from 2025 statistics only. No 2026 performance is used to build the preseason prior.
+2. Each week's candidate pool comes from the corresponding 2026 weekly roster snapshot, excludes explicit inactive/reserve statuses and excludes OUT/IR injury reports only when their `date_modified` precedes that week's cutoff.
+3. The forecast cutoff is 24 hours before the earliest scheduled kickoff of that week. Each player/team forecast must also precede that player's/team's kickoff.
+4. Later weeks may use only earlier-week results whose estimated finality timestamp precedes the forecast cutoff.
+5. The models are compared on the same forecast/player cohorts:
+   - `preseason_only`: frozen 2025-derived prior.
+   - `rolling_mean`: preseason prior plus the mean of earlier 2026 results.
+   - `dna_adaptive`: preseason shrinkage plus season and recent-form weighting.
+6. The report compares MAE, RMSE, bias and top-12 ranking hit rate for QB, RB, WR, TE, K and DEF.
 
-The example is schema-only, not real player data. Use the same scoring format for the preseason prior and actual points. Include the exact eligible player pool for each week; do not use a current roster to reconstruct a past waiver pool. A player without a verifiable pregame kickoff and eligibility snapshot must be omitted from decision-level claims and counted as a coverage gap.
+## Important data limitations
 
-## Run
+- nflverse publishes week-level roster snapshots but not exact per-row capture timestamps. They are an eligibility proxy, not proof of the exact player pool known at the forecast cutoff.
+- The current public nflverse player/team stat releases do not publish per-row result-finalization timestamps. The builder records kickoff + 6 hours as an explicit *estimated* finality time. This is not a verified data-feed publication timestamp and later scoring corrections cannot be reconstructed from the current file alone.
+- Injury rows are filtered using their `date_modified` value. If an injury row was not preserved in the public weekly file, that historical information cannot be recovered.
+- Only complete regular-season weeks are included. Future or partially completed weeks are excluded.
+- The model is a reproducible adaptive baseline, not the full D.N.A. production ensemble. It does not yet include timestamped historical betting-market, weather, full depth-chart, waiver availability, or league-specific opponent roster snapshots.
+- Player-level scorecards do not prove lineup win probability, waiver value, trade value, or matchup decision value. Those require historical league roster/opponent snapshots and the production decision engine.
 
-After installing the project and dev dependencies:
+## Run locally
+
+After installing project dependencies:
 
 ```bash
-python scripts/run_blind_backtest.py --input data/backtest/2026-input.json --output artifacts/2026-baseline-report.json
+python scripts/build_2026_backtest_input.py --output artifacts/2026-blind-input.json
+python scripts/run_blind_backtest.py --input artifacts/2026-blind-input.json --output artifacts/2026-blind-report.json
 ```
 
-The output contains the immutable forecast ledger, weekly scorecards, and cumulative scorecards for QB, RB, WR, TE, K, and DEF. FLEX and matchup win-probability testing require exact league scoring, roster rules, and opponent/eligible-player snapshots; they are not inferred from individual player scorecards.
+The GitHub Actions workflow runs the same commands and uploads the input, immutable ledgers, and report. Do not commit downloaded data or generated artifacts to the repository.
 
-## Scoring and learning policy
+## Interpretation rule
 
-- Only final outcomes are scored.
-- Only earlier-week outcomes finalized by the next week's `issued_at` may enter rolling history.
-- No current-week outcome enters its own forecast.
-- A locked forecast is immutable.
-- Every position is reported separately with sample size and missing-data coverage.
-- Never tune on the chronological holdout and report it as untouched.
-- Preserve the frozen baseline when adding a D.N.A. challenger.
-
-## Still required before a full D.N.A. accuracy claim
-
-1. Obtain the archived preseason player pool and preseason priors with provenance.
-2. Build weekly eligible-player and kickoff snapshots for the 2026 schedule.
-3. Connect the real D.N.A. scenario/projection output to the pregame ledger without hindsight features.
-4. Retrieve and reconcile final NFLverse player-week results using the repository's existing results adapter.
-5. Add timestamped historical availability, injury, weather, market, depth-chart and waiver snapshots where available.
-6. Run the full chronological replay; report each position's sample size, MAE/RMSE/bias, ranking hit rate, regret, baseline comparison, and missing-data coverage.
-7. Train only on prior adjudicated weeks; reserve later weeks as a chronological holdout.
-
-A green unit-test/CI run validates code contracts, not predictive accuracy. A baseline report is not a D.N.A. performance claim.
+A lower MAE/RMSE and higher top-12 hit rate than the preseason-only baseline indicate improvement for that position on the tested weeks. A green test suite validates code contracts, not predictive accuracy. The report must retain the source hashes, sample sizes, coverage gaps, and estimated-finality caveat. No accuracy claim is permitted until the workflow has completed successfully and its artifact has been inspected.

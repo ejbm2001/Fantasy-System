@@ -156,6 +156,32 @@ class CalibrationTests(unittest.TestCase):
         self.assertEqual(report["by_category"]["start_sit"]["binary_count"], 3)
         self.assertEqual(sum(x["count"] for x in report["calibration_bins"]), 3)
 
+    def test_binary_calibration_is_blocked_by_default_small_sample_gate(self):
+        report = build_calibration_report(
+            (binary("f1", 0.8),),
+            (outcome("o1", "f1", True),),
+            as_of=AS_OF,
+        )
+        self.assertEqual(report["calibration_readiness"]["status"], "insufficient_sample")
+        self.assertFalse(report["calibration_readiness"]["may_adjust_model_probabilities"])
+
+    def test_binary_calibration_reports_wilson_intervals_and_requires_temporal_validation(self):
+        report = build_calibration_report(
+            (binary("f1", 0.8),),
+            (outcome("o1", "f1", True),),
+            as_of=AS_OF,
+            minimum_binary_sample=30,
+        )
+        self.assertEqual(report["calibration_readiness"]["status"], "insufficient_sample")
+        interval = report["calibration_bins"][0]["observed_frequency_wilson_95_ci"]
+        self.assertEqual(len(interval), 2)
+        self.assertLessEqual(interval[0], interval[1])
+        self.assertTrue(report["calibration_bins"][0]["descriptive_only"])
+
+    def test_minimum_binary_sample_cannot_be_set_below_30(self):
+        with self.assertRaisesRegex(ValueError, "at least 30"):
+            build_calibration_report((), (), as_of=AS_OF, minimum_binary_sample=10)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -23,7 +23,8 @@ The entry point:
 10. Returns `execution=not_performed` and `decision_authority=human_review_required`; no roster write is possible through this function.
 
 The full matchup entry point additionally:
-- Requires a provider-verified exact owner/league/team profile and matching configuration hash.
+- Requires the authenticated owner ID, a provider-verified exact owner/league/team profile and matching configuration hash.
+- Requires both team rosters to exist as fresh append-only Yahoo snapshots created by the OAuth-bound authenticated roster ingestion service; the League Truth roster IDs and opponent eligibility must match those persisted snapshots exactly.
 - Verifies both teams, complete roster identity, the opponent team ID, provider-derived lineup eligibility, scoring slots, kickoff lock and event cutoff.
 - Requires exact player coverage across both lineups and exact player coverage in every joint scenario.
 - Requires fresh provenance for every joint scenario and one consistent joint-distribution model version.

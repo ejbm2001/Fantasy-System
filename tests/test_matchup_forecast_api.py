@@ -74,9 +74,46 @@ def test_matchup_forecast_route_requires_authentication(client):
 
 
 def test_matchup_forecast_route_requires_connected_yahoo_account(client):
+    now = datetime.now(UTC)
+    body = {
+        "season": 2026,
+        "week": 16,
+        "season_type": "REG",
+        "forecast_key": "league-123-week-16",
+        "event_definition_version": "matchup-win-v1",
+        "event_description": "User team wins the matchup",
+        "generation_request": {
+            "league_id": "123",
+            "league_configuration_hash": "a" * 64,
+            "scoring_format": "standard",
+            "slot_counts": {"QB": 1},
+            "user_lineup": {
+                "QB": [{"player_id": "p1", "eligible_slots": ["QB"], "eligibility_verified": True}]
+            },
+            "opponent_lineup": {
+                "QB": [{"player_id": "p2", "eligible_slots": ["QB"], "eligibility_verified": True}]
+            },
+            "issued_at": (now - timedelta(minutes=1)).isoformat(),
+            "lock_at": (now + timedelta(hours=1)).isoformat(),
+            "event_cutoff_at": (now + timedelta(hours=3)).isoformat(),
+            "environments": [{
+                "label": "neutral",
+                "probability": 1.0,
+                "player_outcomes": {"p1": [10.0, 15.0], "p2": [9.0, 14.0]},
+                "source": "model",
+                "source_record_id": "claim-1",
+                "model_version": "v1",
+                "retrieved_at": (now - timedelta(minutes=1)).isoformat(),
+                "confidence": 0.8,
+            }],
+            "samples_per_environment": 10,
+            "random_seed": 1,
+        },
+    }
     response = client.post(
         "/v1/dna/leagues/yahoo/123/matchups/forecast",
-        json={},
+        json=body,
         headers={"Authorization": f"Bearer {make_token()}"},
     )
-    assert response.status_code == 422
+    assert response.status_code == 409
+    assert "Yahoo account" in response.json()["detail"]

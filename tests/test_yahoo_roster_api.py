@@ -64,7 +64,7 @@ def make_token(subject: str) -> str:
 
 
 def seed_yahoo_profile(session: Session, owner: str = "alice") -> None:
-    session.add(
+    session.add_all([
         NFLPlayerRow(
             canonical_player_id="nfl:player:1",
             full_name="Canonical Receiver",
@@ -74,8 +74,18 @@ def seed_yahoo_profile(session: Session, owner: str = "alice") -> None:
             source_provider="nflverse",
             source_record_id="nflverse:player:1",
             retrieved_at=NOW,
-        )
-    )
+        ),
+        NFLPlayerRow(
+            canonical_player_id="nfl:player:2",
+            full_name="Canonical Opponent Receiver",
+            position="WR",
+            current_team="BUF",
+            roster_status="active",
+            source_provider="nflverse",
+            source_record_id="nflverse:player:2",
+            retrieved_at=NOW,
+        ),
+    ])
     from app.services.player_identity import register_player_crosswalk
 
     register_player_crosswalk(
@@ -83,6 +93,12 @@ def seed_yahoo_profile(session: Session, owner: str = "alice") -> None:
         provider="yahoo",
         provider_player_id="yahoo-123",
         canonical_player_id="nfl:player:1",
+    )
+    register_player_crosswalk(
+        session,
+        provider="yahoo",
+        provider_player_id="yahoo-456",
+        canonical_player_id="nfl:player:2",
     )
     store_authenticated_yahoo_league_profile(
         session,
@@ -361,6 +377,8 @@ def test_yahoo_roster_api_rejects_expired_token_returned_by_refresh(
 
 
 def _team_roster_payload(team_id: str) -> dict:
+    provider_player_id = "yahoo-123" if team_id == "8" else "yahoo-456"
+    player_name = "Yahoo Player" if team_id == "8" else "Opponent Player"
     return {
         "team": {
             "team_key": f"470.l.131831.t.{team_id}",
@@ -368,8 +386,8 @@ def _team_roster_payload(team_id: str) -> dict:
                 "players": {
                     "player": [
                         {
-                            "player_id": "yahoo-123",
-                            "name": {"full": "Yahoo Player"},
+                            "player_id": provider_player_id,
+                            "name": {"full": player_name},
                             "display_position": "WR",
                             "eligible_positions": [{"position": "WR"}],
                         }
@@ -380,7 +398,7 @@ def _team_roster_payload(team_id: str) -> dict:
     }
 
 
-def test_authenticated_team_roster_sync_persists_every_team_as_unverified_snapshots(
+def test_authenticated_team_roster_sync_persists_every_team_as_verified_snapshots(
     client, database_session, monkeypatch
 ):
     from app import main
@@ -426,14 +444,14 @@ def test_authenticated_team_roster_sync_persists_every_team_as_unverified_snapsh
     ]
     body = response.json()
     assert body["team_count"] == 2
-    assert body["snapshot_state"] == "provider_response_parsed_unverified"
+    assert body["snapshot_state"] == "authenticated_verified"
     assert body["lineup_state"] == "not_verified"
     snapshots = database_session.query(YahooTeamRosterSnapshotRow).all()
     assert {row.provider_team_id for row in snapshots} == {"8", "9"}
-    assert all(row.completeness_state == "provider_response_parsed" for row in snapshots)
+    assert all(row.completeness_state == "authenticated_verified" for row in snapshots)
     player_rows = database_session.query(YahooTeamRosterPlayerRow).all()
     assert len(player_rows) == 2
-    assert {row.canonical_player_id for row in player_rows} == {"nfl:player:1"}
+    assert {row.canonical_player_id for row in player_rows} == {"nfl:player:1", "nfl:player:2"}
 
 
 def test_authenticated_team_roster_sync_rolls_back_all_snapshots_on_team_identity_mismatch(

@@ -200,3 +200,15 @@ def test_flex_pool_scores_rb_wr_te_together():
     assert report["weeks_scored"] == 1
     assert report["mae"] == pytest.approx(40.0 / 3.0)
     assert report["top_12_actual_top_12_hit_rate"] == 0.0
+
+
+
+def test_negative_fantasy_projections_keep_valid_uncertainty_intervals():
+    players = [{"player_id": "dst1", "position": "DEF", "name": "Defense",
+                "preseason_prior": -4.0}]
+    rows = generate_adaptive_recommendations(
+        players, week=3, issued_at="2026-09-24T12:00:00Z",
+        model_version="dna-adaptive-v1",
+    )
+    assert rows[0].projected_points == -4.0
+    assert rows[0].lower_points < rows[0].projected_points < rows[0].upper_points

@@ -38,7 +38,8 @@ def main() -> int:
         "player_import": player_counts,
         "provider_identity_candidate_preview": bridge_counts,
         "identity_join_policy": "exact_gsis_candidates_only_explicit_approval_required",
-        "name_based_matching": False,\n        "automatic_crosswalk_promotion": False,
+        "name_based_matching": False,
+        "automatic_crosswalk_promotion": False,
         "sportsdataio_playerid_inferred_from_fantasy_data_id": False,
     }, indent=2, sort_keys=True))
     return 0

@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from dna.models import EvidenceStatus
 from dna.rookie_opportunity import (
@@ -8,7 +8,7 @@ from dna.rookie_opportunity import (
 )
 from dna.team_standings_feed import NFLTeamStanding
 
-NOW = datetime(2026, 12, 19, 12, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 19, 12, tzinfo=UTC)
 
 
 def standing(team="CAR", eliminated=True, clinched=False):

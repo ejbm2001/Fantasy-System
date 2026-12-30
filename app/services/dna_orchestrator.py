@@ -63,6 +63,7 @@ def orchestrate_matchup_decision(
     request: DecisionRequest,
     scenario: ScenarioDecisionInput | Mapping[str, Any],
     *,
+    authenticated_owner_id: str,
     now: datetime | None = None,
     intelligence_signals: Sequence[IntelligenceSignal] = (),
     required_lineup_player_ids: frozenset[str] = frozenset(),
@@ -75,6 +76,8 @@ def orchestrate_matchup_decision(
     by the provider-verified league snapshot and the supplied lineup coverage set.
     """
     checked_at = _aware_utc(now or datetime.now(UTC), "now")
+    if not authenticated_owner_id.strip() or authenticated_owner_id != request.scope.owner_id:
+        raise PermissionError("decision scope does not match the authenticated owner")
     if request.kind is not DecisionKind.START_SIT:
         raise ValueError("orchestrate_matchup_decision only accepts start/sit requests")
     if request.scope.league_id != snapshot.scope.league_id:
@@ -189,6 +192,7 @@ def orchestrate_matchup_win_forecast(
     request: DecisionRequest,
     matchup: MatchupScenarioInput | Mapping[str, Any],
     *,
+    authenticated_owner_id: str,
     opponent_team_id: str,
     week: int,
     season_type: str,
@@ -207,6 +211,8 @@ def orchestrate_matchup_win_forecast(
     forecast. This function never writes to a fantasy roster.
     """
     checked_at = _aware_utc(now or datetime.now(UTC), "now")
+    if not authenticated_owner_id.strip() or authenticated_owner_id != request.scope.owner_id:
+        raise PermissionError("matchup scope does not match the authenticated owner")
     if request.kind is not DecisionKind.MATCHUP:
         raise ValueError("matchup win forecasts require a MATCHUP truth-gate request")
     if _aware_utc(request.evaluated_at, "request evaluated_at") != checked_at:

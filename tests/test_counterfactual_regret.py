@@ -122,11 +122,15 @@ def test_regret_is_zero_when_selected_player_was_best_actual():
 
 
 def test_unverified_feasibility_is_rejected():
+    payload = decision()
+    scope, projections, actuals = verified_claims(payload)
     with pytest.raises(PermissionError, match="not verified feasible"):
         evaluate_counterfactual_regret(
-            decision(),
+            payload,
             verified_feasible_player_ids=frozenset({"player-a"}),
-            verified_actual_record_ids=frozenset({"result-a", "result-b"}),
+            verified_feasibility_scope=scope,
+            verified_projection_claims=projections,
+            verified_actual_claims=actuals,
             now=NOW,
         )
 

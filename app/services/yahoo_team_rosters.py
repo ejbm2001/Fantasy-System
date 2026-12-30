@@ -11,7 +11,8 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
-from app.db.models import YahooTeamRosterPlayerRow, YahooTeamRosterSnapshotRow
+from app.db.models import LeagueProfileRow, YahooTeamRosterPlayerRow, YahooTeamRosterSnapshotRow
+from app.services.roster_eligibility import persist_authenticated_yahoo_roster
 from app.services.yahoo_roster import YahooRosterPlayer
 
 
@@ -260,4 +261,163 @@ def ingest_yahoo_league_team_rosters(
                 retrieved_at=timestamp,
             )
         )
+    return snapshots
+
+
+
+def ingest_authenticated_yahoo_team_rosters(
+    session: Session,
+    *,
+    profile: LeagueProfileRow,
+    authenticated_owner_id: str,
+    authenticated_provider_user_id: str,
+    league_key: str,
+    expected_team_count: int,
+    authenticated_team_id: str,
+    fetch_team_directory: Callable[[], dict[str, Any]],
+    fetch_team_roster: Callable[[YahooLeagueTeam], dict[str, Any]],
+    parse_roster_players: Callable[[dict[str, Any]], list[YahooRosterPlayer]],
+    retrieved_at: datetime,
+    week: int,
+) -> list[YahooTeamRosterSnapshotRow]:
+    """Persist a complete OAuth-bound league roster set with verified eligibility.
+
+    The fetch callbacks must be created inside the authenticated Yahoo OAuth service
+    using the exact tenant-bound token. This method binds their results to the
+    authenticated owner, Yahoo account, verified league profile and authenticated
+    team, fetches every team's roster before writing, and persists append-only
+    team snapshots. The user's own roster is also written to the authoritative
+    LeagueRosterPlayerRow table used by lineup safety checks.
+    """
+    if not all(value.strip() for value in (
+        authenticated_owner_id, authenticated_provider_user_id, league_key, authenticated_team_id
+    )):
+        raise ValueError("authenticated owner, Yahoo user, league and team identities are required")
+    if (
+        profile.owner_id != authenticated_owner_id
+        or profile.provider.strip().lower() != "yahoo"
+        or profile.provider_user_id != authenticated_provider_user_id
+        or profile.provider_team_id != authenticated_team_id
+        or profile.verification_state != "verified"
+    ):
+        raise PermissionError("Yahoo league profile does not match the authenticated tenant and team")
+    dna_metadata = profile.configuration.get("_dna", {}) if isinstance(profile.configuration, dict) else {}
+    if (
+        dna_metadata.get("verification_source") != "authenticated_yahoo_oauth_import"
+        or dna_metadata.get("provider_user_id") != authenticated_provider_user_id
+        or dna_metadata.get("league_key") != league_key
+        or dna_metadata.get("team_key") != f"{league_key}.t.{authenticated_team_id}"
+    ):
+        raise PermissionError("Yahoo league profile lacks matching authenticated OAuth provenance")
+    league_parts = league_key.strip().split(".")
+    if (
+        len(league_parts) != 3
+        or league_parts[1] != "l"
+        or league_parts[2] != profile.provider_league_id
+    ):
+        raise ValueError("Yahoo league key does not match the verified league profile")
+    if profile.season < 2000 or profile.season > 2100:
+        raise ValueError("verified Yahoo league profile season is invalid")
+    configured_team_count = profile.configuration.get("num_teams")
+    if (
+        isinstance(configured_team_count, bool)
+        or not isinstance(configured_team_count, int)
+        or configured_team_count != expected_team_count
+    ):
+        raise ValueError("team directory count does not match verified league settings")
+    if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
+        raise ValueError("authenticated roster retrieval timestamp must include a timezone")
+    timestamp = retrieved_at.astimezone(UTC)
+    now = datetime.now(UTC)
+    if timestamp > now or now - timestamp > timedelta(minutes=15):
+        raise ValueError("authenticated Yahoo roster snapshot is future-dated or stale")
+    profile_time = profile.retrieved_at
+    if profile_time.tzinfo is None or profile_time.utcoffset() is None:
+        profile_time = profile_time.replace(tzinfo=UTC)
+    profile_age = timestamp - profile_time.astimezone(UTC)
+    if profile_age < timedelta(0) or profile_age > timedelta(days=7):
+        raise ValueError("authenticated Yahoo league profile is stale or future-dated")
+    if isinstance(week, bool) or not isinstance(week, int) or not 1 <= week <= 18:
+        raise ValueError("Yahoo NFL roster week must be between 1 and 18")
+
+    directory = extract_yahoo_league_teams(
+        fetch_team_directory(),
+        league_key=league_key,
+        expected_team_count=expected_team_count,
+        authenticated_team_id=authenticated_team_id,
+    )
+    parsed: list[tuple[YahooLeagueTeam, list[YahooRosterPlayer]]] = []
+    all_canonical_ids: set[str] = set()
+    all_provider_ids: set[str] = set()
+    for team in directory:
+        response = fetch_team_roster(team)
+        if extract_yahoo_roster_team_key(response) != team.provider_team_key:
+            raise ValueError("Yahoo roster response team identity does not match requested team")
+        players = parse_roster_players(response)
+        if not players:
+            raise ValueError(f"Yahoo team {team.provider_team_id} roster is incomplete")
+        for player in players:
+            if not player.eligible_positions:
+                raise ValueError(f"Yahoo team {team.provider_team_id} has unverified eligibility for {player.canonical_player_id}")
+            if player.canonical_player_id in all_canonical_ids:
+                raise ValueError("a canonical NFL player appears on more than one Yahoo team roster")
+            if player.provider_player_id in all_provider_ids:
+                raise ValueError("a Yahoo provider player ID appears on more than one team roster")
+            all_canonical_ids.add(player.canonical_player_id)
+            all_provider_ids.add(player.provider_player_id)
+        verified_players = [
+            player.model_copy(update={"eligibility_state": "verified"})
+            for player in players
+        ]
+        parsed.append((team, verified_players))
+
+    own = next((players for team, players in parsed if team.provider_team_id == authenticated_team_id), None)
+    if own is None:
+        raise ValueError("authenticated Yahoo team is missing from the complete roster set")
+
+    # All provider reads and identity checks have completed; now persist within the
+    # caller-owned transaction. Any later failure must roll back the whole transaction.
+    persist_authenticated_yahoo_roster(
+        session,
+        owner_id=authenticated_owner_id,
+        profile=profile,
+        players=own,
+        retrieved_at=timestamp,
+    )
+    snapshots = []
+    for team, players in parsed:
+        source_record_id = f"yahoo:authenticated:{team.provider_team_key}:roster:{timestamp.isoformat()}"
+        snapshot = YahooTeamRosterSnapshotRow(
+            owner_id=authenticated_owner_id,
+            provider="yahoo",
+            provider_user_id=authenticated_provider_user_id,
+            provider_league_id=profile.provider_league_id,
+            season=profile.season,
+            week=week,
+            provider_team_id=team.provider_team_id,
+            provider_team_key=team.provider_team_key,
+            source_provider="yahoo",
+            source_record_id=source_record_id,
+            retrieved_at=timestamp,
+            completeness_state="authenticated_provider_verified",
+            player_count=len(players),
+        )
+        session.add(snapshot)
+        session.flush()
+        for player in players:
+            session.add(
+                YahooTeamRosterPlayerRow(
+                    snapshot_id=snapshot.id,
+                    provider_player_id=player.provider_player_id,
+                    canonical_player_id=player.canonical_player_id,
+                    position=player.position,
+                    eligible_positions=list(player.eligible_positions),
+                    eligibility_state="verified",
+                    selected_position=player.selected_position,
+                    lineup_slot_state=player.lineup_slot_state,
+                    lock_state=player.lock_state,
+                )
+            )
+        snapshots.append(snapshot)
+    session.flush()
     return snapshots

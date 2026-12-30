@@ -356,7 +356,9 @@ def orchestrate_matchup_win_forecast(
             retrieved_at = retrieved_at.astimezone(UTC)
         if (
             row.verification_state != "verified"
+            or row.provider_user_id != profile.provider_user_id
             or row.source_provider.strip().lower() != request.scope.provider.strip().lower()
+            or not row.source_record_id.strip()
             or checked_at - retrieved_at > timedelta(minutes=15)
             or checked_at < retrieved_at
         ):

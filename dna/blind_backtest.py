@@ -291,3 +291,63 @@ def generate_adaptive_recommendations(
             source_snapshot=str(player.get("source_snapshot", "nflverse-weekly-roster-snapshot")),
         ))
     return tuple(projections)
+
+
+
+def prior_projection_errors(
+    ledger: Sequence[Mapping], results: Sequence[ActualResult], *,
+    target_week: int, as_of: str | datetime,
+) -> dict[str, tuple[float, ...]]:
+    """Return prior forecast errors whose actual results were final by this cutoff."""
+    cutoff = _dt(as_of)
+    actuals = {(row.player_id, row.week): row for row in results if row.final}
+    grouped: dict[str, list[float]] = {}
+    for forecast in ledger:
+        if int(forecast["week"]) >= target_week:
+            continue
+        result = actuals.get((str(forecast["player_id"]), int(forecast["week"])))
+        if result is None or _dt(result.finalized_at) > cutoff:
+            continue
+        position = str(forecast["position"])
+        error = float(forecast["projected_points"]) - result.actual_points
+        grouped.setdefault(position, []).append(error)
+    return {position: tuple(errors) for position, errors in grouped.items()}
+
+
+def generate_calibrated_recommendations(
+    players: Sequence[Mapping], *, week: int, issued_at: str, model_version: str,
+    scoring_format: str = "Return of the Masters",
+    prior_points: Mapping[str, Sequence[float]] | None = None,
+    prior_errors_by_position: Mapping[str, Sequence[float]] | None = None,
+    shrinkage: float = 0.25,
+    min_bias_samples: int = 20,
+) -> tuple[PregameProjection, ...]:
+    """Rolling-mean projections corrected by position bias learned from prior weeks."""
+    base = generate_simple_recommendations(
+        players, week=week, issued_at=issued_at,
+        model_version=f"{model_version}-base", scoring_format=scoring_format,
+        prior_points=prior_points,
+    )
+    prior_errors_by_position = prior_errors_by_position or {}
+    adjusted = []
+    for row in base:
+        correction = rolling_bias_update(
+            prior_errors_by_position.get(row.position, ()),
+            shrinkage=shrinkage,
+            min_samples=min_bias_samples,
+        )
+        delta = -correction
+        adjusted.append(PregameProjection(
+            player_id=row.player_id,
+            position=row.position,
+            name=row.name,
+            week=row.week,
+            projected_points=row.projected_points + delta,
+            lower_points=row.lower_points + delta,
+            upper_points=row.upper_points + delta,
+            issued_at=row.issued_at,
+            model_version=model_version,
+            scoring_format=row.scoring_format,
+            source_snapshot=row.source_snapshot,
+        ))
+    return tuple(adjusted)

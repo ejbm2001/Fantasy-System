@@ -2,7 +2,7 @@ import unittest
 from datetime import UTC, datetime
 
 from dna.fantasy_scoring import score_player_game
-from dna.models import EvidenceRecord
+from dna.models import EvidenceRecord, EvidenceStatus
 from dna.player_stats_feed import PlayerUsageRecord
 from dna.yahoo_truth import YahooLeagueTruth, YahooStatCategory
 

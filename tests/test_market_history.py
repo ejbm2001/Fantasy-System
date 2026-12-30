@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 from dna.market_feed import NFLMarketLine
 from dna.market_history import SQLiteMarketLineHistoryStore
-from dna.models import EvidenceRecord
+from dna.models import EvidenceRecord, EvidenceStatus
 
 T0 = datetime(2026, 12, 19, 12, tzinfo=UTC)
 

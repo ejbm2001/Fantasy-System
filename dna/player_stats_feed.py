@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from hashlib import sha256
 from io import BytesIO
 import math
@@ -35,8 +35,10 @@ OPTIONAL_COLUMNS = {
     "fantasy_points", "fantasy_points_ppr",
 }
 
+
 class PlayerStatsFeedError(RuntimeError):
     """Raised when weekly player stats cannot be normalized safely."""
+
 
 def _https_get(url: str, timeout: float) -> bytes:
     from urllib.request import Request, urlopen
@@ -49,6 +51,7 @@ def _https_get(url: str, timeout: float) -> bytes:
         if response.status != 200:
             raise PlayerStatsFeedError(f"nflverse returned HTTP {response.status}")
         return response.read()
+
 
 @dataclass(frozen=True)
 class PlayerUsageRecord:
@@ -90,6 +93,7 @@ class PlayerUsageRecord:
     fantasy_points_ppr: float | None = None
     data_quality_flags: tuple[str, ...] = ()
 
+
 @dataclass(frozen=True)
 class PlayerStatsResult:
     season: int
@@ -108,6 +112,7 @@ class PlayerStatsResult:
     @property
     def quality_flag_count(self) -> int:
         return sum(len(item.data_quality_flags) for item in self.records)
+
 
 class NflversePlayerStatsAdapter:
     def __init__(

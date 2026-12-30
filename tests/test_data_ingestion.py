@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from dna.data_ingestion import (
     RawNFLUpdate, ingest_from_adapters, normalize_updates,
 )
-from dna.models import EventKind
+from dna.models import EventKind, EvidenceStatus
 
 
 class FakeAdapter:

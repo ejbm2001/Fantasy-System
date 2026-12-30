@@ -4,7 +4,7 @@ import unittest
 from datetime import UTC, datetime
 
 from dna.models import (
-    EventKind, EvidenceRecord, ImpactLink, NFLSignal,
+    EventKind, EvidenceRecord, EvidenceStatus, ImpactLink, NFLSignal,
 )
 from dna.opportunities import detect_opportunities
 

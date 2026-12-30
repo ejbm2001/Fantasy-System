@@ -10,13 +10,14 @@ import csv
 import io
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from urllib.request import Request, urlopen
 
 from .data_ingestion import NFLDataAdapter, RawNFLUpdate
 from .models import EventKind, EvidenceStatus
 
 Transport = Callable[[str, float], bytes]
+
 
 def _https_get_csv(url: str, timeout: float) -> bytes:
     request = Request(url, headers={
@@ -27,6 +28,7 @@ def _https_get_csv(url: str, timeout: float) -> bytes:
         if response.status != 200:
             raise ValueError(f"nflverse returned HTTP {response.status}")
         return response.read()
+
 
 @dataclass(frozen=True)
 class NflverseInjuryFeedConfig:
@@ -46,6 +48,7 @@ class NflverseInjuryFeedConfig:
             f"injuries_{self.season}.csv"
         )
 
+
 @dataclass(frozen=True)
 class NflverseInjurySnapshot:
     season: int
@@ -57,6 +60,7 @@ class NflverseInjurySnapshot:
     @property
     def complete(self) -> bool:
         return bool(self.updates) and not self.rejected_rows
+
 
 class NflverseInjuryReportAdapter(NFLDataAdapter):
     """Fetch and normalize one season of public nflverse injury-report rows."""

@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from hashlib import sha256
 import math
 import sqlite3
 
+
 class LedgerConflictError(RuntimeError):
     """Raised when an immutable prediction/outcome would be overwritten."""
+
 
 @dataclass(frozen=True)
 class PredictionRecord:
@@ -25,6 +27,7 @@ class PredictionRecord:
     confidence: float
     created_at: datetime
 
+
 @dataclass(frozen=True)
 class OutcomeRecord:
     prediction_id: str
@@ -35,6 +38,7 @@ class OutcomeRecord:
     recorded_at: datetime
     correction_note: str | None
 
+
 @dataclass(frozen=True)
 class CalibrationSummary:
     sample_size: int
@@ -42,16 +46,19 @@ class CalibrationSummary:
     brier_score: float | None
     win_accuracy: float | None
 
+
 def _utc(value: datetime, label: str) -> str:
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError(f"{label} must be timezone-aware")
     return value.astimezone(UTC).isoformat()
+
 
 def _finite(value: float, label: str) -> float:
     result = float(value)
     if not math.isfinite(result):
         raise ValueError(f"{label} must be finite")
     return result
+
 
 def prediction_identity(
     league_key: str, team_key: str, opponent_team_key: str,
@@ -62,6 +69,7 @@ def prediction_identity(
         model_version, input_hash,
     )).encode("utf-8")
     return "dna-pred-" + sha256(raw).hexdigest()
+
 
 class SQLitePredictionLedger:
     """Predictions are immutable; outcome corrections are append-only revisions."""

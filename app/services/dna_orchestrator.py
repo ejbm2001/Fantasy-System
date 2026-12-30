@@ -253,6 +253,14 @@ def orchestrate_matchup_win_forecast(
     )
     if profile is None or profile.verification_state != "verified":
         raise ValueError("provider-verified league profile for this exact team is required")
+    profile_retrieved_at = profile.retrieved_at
+    if profile_retrieved_at.tzinfo is None or profile_retrieved_at.utcoffset() is None:
+        profile_retrieved_at = profile_retrieved_at.replace(tzinfo=UTC)
+    else:
+        profile_retrieved_at = profile_retrieved_at.astimezone(UTC)
+    profile_age = checked_at - profile_retrieved_at
+    if profile_age < timedelta(0) or profile_age > timedelta(hours=24):
+        raise ValueError("persisted league profile is stale or future-dated")
     if profile.configuration_hash.lower() != str(raw.get("league_configuration_hash", "")).lower():
         raise ValueError("matchup scoring configuration hash does not match the persisted league profile")
     declared_scoring = profile.configuration.get("scoring_format")
@@ -285,10 +293,12 @@ def orchestrate_matchup_win_forecast(
     configured_slots = profile.configuration.get("roster") if isinstance(profile.configuration, dict) else None
     if not isinstance(configured_slots, dict):
         raise ValueError("persisted league profile lacks a verified roster-slot configuration")
+    if any(isinstance(count, bool) or not isinstance(count, int) or count < 0 for count in configured_slots.values()):
+        raise ValueError("persisted league roster slot counts are invalid")
     normalized_configured_slots = {
-        str(slot).strip().upper(): int(count)
+        str(slot).strip().upper(): count
         for slot, count in configured_slots.items()
-        if isinstance(count, int) and not isinstance(count, bool) and count > 0
+        if count > 0
     }
     supplied_slots = {
         str(slot).strip().upper(): count

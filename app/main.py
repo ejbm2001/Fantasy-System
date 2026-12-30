@@ -2211,10 +2211,14 @@ def create_authenticated_matchup_forecast(
 ) -> dict:
     """Build full-lineup matchup odds from authenticated rosters and registered claims."""
     checked_at = datetime.now(UTC)
-    token_rows = list(session.scalars(select(OAuthTokenRow).where(
-        OAuthTokenRow.owner_id == user.user_id,
-        OAuthTokenRow.provider == "yahoo",
-    )).all())
+    token_rows = list(
+        session.scalars(
+            select(OAuthTokenRow).where(
+                OAuthTokenRow.owner_id == user.user_id,
+                OAuthTokenRow.provider == "yahoo",
+            )
+        ).all()
+    )
     if len(token_rows) != 1:
         raise HTTPException(
             status_code=409,

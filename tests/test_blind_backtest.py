@@ -135,3 +135,17 @@ def test_naive_timestamps_are_rejected():
     with pytest.raises(ValueError, match="timezone-aware"):
         FeatureRecord("p1", "QB", "Player", 10, "2026-09-01T10:00:00",
                       2026, 0, "preseason", "source")
+
+
+
+def test_non_finite_forecast_and_actual_values_are_rejected():
+    for value in (float("nan"), float("inf"), float("-inf")):
+        with pytest.raises(ValueError, match="finite"):
+            projection("p1", "QB", value)
+        with pytest.raises(ValueError, match="finite"):
+            ActualResult("p1", "QB", 1, value, KICKOFF, "final-source")
+
+
+def test_actual_result_requires_source():
+    with pytest.raises(ValueError, match="source"):
+        ActualResult("p1", "QB", 1, 10, KICKOFF, "")

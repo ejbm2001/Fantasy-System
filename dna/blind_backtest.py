@@ -1,0 +1,223 @@
+"""Leakage-safe point-in-time fantasy backtesting primitives.
+
+The engine deliberately consumes pregame projection snapshots rather than
+reconstructing unavailable historical news/odds from hindsight. It keeps
+predictions immutable and only admits prior-week outcomes to later-week
+learning. All fantasy-point values are supplied by a versioned scoring layer.
+"""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from math import sqrt
+from statistics import mean
+from typing import Iterable, Mapping, Sequence
+
+POSITIONS = ("QB", "RB", "WR", "TE", "K", "DEF")
+
+
+def _dt(value: str | datetime) -> datetime:
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00")) if isinstance(value, str) else value
+    if parsed.tzinfo is None:
+        raise ValueError("timestamps must be timezone-aware")
+    return parsed.astimezone(timezone.utc)
+
+
+@dataclass(frozen=True)
+class FeatureRecord:
+    player_id: str
+    position: str
+    name: str
+    value: float
+    observed_at: str
+    season: int
+    week: int
+    feature: str
+    source: str
+
+    def __post_init__(self) -> None:
+        if self.position not in POSITIONS:
+            raise ValueError(f"unsupported fantasy position: {self.position}")
+        if not self.player_id or not self.source or not self.feature:
+            raise ValueError("player_id, source and feature are required")
+        _dt(self.observed_at)
+
+
+@dataclass(frozen=True)
+class PregameProjection:
+    player_id: str
+    position: str
+    name: str
+    week: int
+    projected_points: float
+    lower_points: float
+    upper_points: float
+    issued_at: str
+    model_version: str
+    scoring_format: str
+    source_snapshot: str
+
+    def __post_init__(self) -> None:
+        if self.position not in POSITIONS:
+            raise ValueError(f"unsupported fantasy position: {self.position}")
+        _dt(self.issued_at)
+        if self.lower_points > self.projected_points or self.projected_points > self.upper_points:
+            raise ValueError("projection interval must contain projected_points")
+        if not self.model_version or not self.source_snapshot:
+            raise ValueError("model_version and source_snapshot are required")
+
+
+@dataclass(frozen=True)
+class ActualResult:
+    player_id: str
+    position: str
+    week: int
+    actual_points: float
+    finalized_at: str
+    source: str
+    final: bool = True
+
+    def __post_init__(self) -> None:
+        _dt(self.finalized_at)
+        if self.position not in POSITIONS:
+            raise ValueError(f"unsupported fantasy position: {self.position}")
+
+
+def eligible_features(
+    records: Iterable[FeatureRecord], *, season: int, target_week: int, cutoff: str | datetime
+) -> list[FeatureRecord]:
+    """Return only information actually observable by cutoff.
+
+    For the target season, Week N can see performance features only through
+    Week N-1. Week 1 therefore sees no current-season performance statistics.
+    """
+    cutoff_dt = _dt(cutoff)
+    accepted: list[FeatureRecord] = []
+    for record in records:
+        if _dt(record.observed_at) > cutoff_dt:
+            continue
+        if record.season == season and record.week >= target_week:
+            continue
+        accepted.append(record)
+    return accepted
+
+
+def validate_pregame_snapshot(
+    projections: Sequence[PregameProjection], *, week: int, kickoff_by_player: Mapping[str, str]
+) -> None:
+    seen: set[str] = set()
+    for row in projections:
+        if row.week != week:
+            raise ValueError("projection week does not match evaluation week")
+        if row.player_id in seen:
+            raise ValueError(f"duplicate projection for player {row.player_id}")
+        seen.add(row.player_id)
+        if row.player_id not in kickoff_by_player:
+            raise ValueError(f"missing kickoff timestamp for {row.player_id}")
+        if _dt(row.issued_at) >= _dt(kickoff_by_player[row.player_id]):
+            raise ValueError(f"late projection for {row.player_id}")
+
+
+def lock_recommendations(
+    projections: Sequence[PregameProjection],
+    *,
+    week: int,
+    kickoff_by_player: Mapping[str, str],
+) -> tuple[dict, ...]:
+    """Freeze a deterministic ranked recommendation ledger before outcomes."""
+    validate_pregame_snapshot(projections, week=week, kickoff_by_player=kickoff_by_player)
+    locked = []
+    for position in POSITIONS:
+        cohort = sorted(
+            (p for p in projections if p.position == position),
+            key=lambda p: (-p.projected_points, p.player_id),
+        )
+        for rank, row in enumerate(cohort, start=1):
+            locked.append({
+                **asdict(row),
+                "rank": rank,
+                "prediction_key": f"{week}:{position}:{row.player_id}:{row.model_version}",
+                "locked": True,
+            })
+    return tuple(locked)
+
+
+def score_locked_recommendations(
+    ledger: Sequence[Mapping], results: Sequence[ActualResult]
+) -> dict[str, dict]:
+    """Score only final results; no forecast row is modified."""
+    actuals = {(r.player_id, r.week): r for r in results if r.final}
+    grouped: dict[str, list[tuple[float, float, int]]] = {p: [] for p in POSITIONS}
+    for forecast in ledger:
+        result = actuals.get((forecast["player_id"], forecast["week"]))
+        if result is None:
+            continue
+        if result.position != forecast["position"]:
+            continue
+        grouped[result.position].append((
+            float(forecast["projected_points"]), result.actual_points, int(forecast["rank"])
+        ))
+    report: dict[str, dict] = {}
+    for position, rows in grouped.items():
+        errors = [pred - actual for pred, actual, _ in rows]
+        absolute = [abs(x) for x in errors]
+        report[position] = {
+            "n": len(rows),
+            "mae": mean(absolute) if rows else None,
+            "rmse": sqrt(mean(x * x for x in errors)) if rows else None,
+            "bias": mean(errors) if rows else None,
+            "top_12_actual_top_12_hit_rate": _top_k_hit_rate(rows, 12),
+        }
+    return report
+
+
+def _top_k_hit_rate(rows: Sequence[tuple[float, float, int]], k: int) -> float | None:
+    if not rows:
+        return None
+    # Ranking hit rate: fraction of the model's top-k that is also in actual top-k.
+    predicted = sorted(range(len(rows)), key=lambda i: rows[i][2])[: min(k, len(rows))]
+    actual = sorted(range(len(rows)), key=lambda i: (-rows[i][1], rows[i][2]))[: min(k, len(rows))]
+    return len(set(predicted) & set(actual)) / len(predicted)
+
+
+def rolling_bias_update(
+    prior_errors: Sequence[float], *, shrinkage: float = 0.25, min_samples: int = 4
+) -> float:
+    """Conservative bias correction learned only from already-scored weeks."""
+    if not 0 < shrinkage <= 1:
+        raise ValueError("shrinkage must be in (0, 1]")
+    if len(prior_errors) < min_samples:
+        return 0.0
+    return mean(prior_errors) * shrinkage
+
+
+def generate_simple_recommendations(
+    players: Sequence[Mapping], *, week: int, issued_at: str, model_version: str,
+    scoring_format: str = "PPR", prior_points: Mapping[str, Sequence[float]] | None = None,
+) -> tuple[PregameProjection, ...]:
+    """Transparent baseline for weeks lacking a production D.N.A. forecast archive.
+
+    Week 1 uses only supplied preseason priors. Later weeks use prior completed
+    weeks plus the preseason prior, never the target week's actual result.
+    """
+    prior_points = prior_points or {}
+    projections = []
+    for player in players:
+        history = list(prior_points.get(player["player_id"], ()))
+        preseason = float(player.get("preseason_prior", 0.0))
+        estimate = mean([preseason, *history]) if history else preseason
+        spread = max(2.0, abs(estimate) * 0.35)
+        projections.append(PregameProjection(
+            player_id=str(player["player_id"]),
+            position=str(player["position"]),
+            name=str(player["name"]),
+            week=week,
+            projected_points=estimate,
+            lower_points=max(0.0, estimate - spread),
+            upper_points=estimate + spread,
+            issued_at=issued_at,
+            model_version=model_version,
+            scoring_format=scoring_format,
+            source_snapshot=str(player.get("source_snapshot", "explicit-baseline-input")),
+        ))
+    return tuple(projections)

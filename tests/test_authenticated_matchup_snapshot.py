@@ -183,6 +183,46 @@ def test_builder_fails_closed_when_lineup_player_status_is_missing(session):
         )
 
 
+def test_builder_rejects_profile_without_authenticated_oauth_provenance(session):
+    setup_matchup(session)
+    profile = session.query(LeagueProfileRow).filter_by(
+        owner_id="owner-1", provider_league_id="123"
+    ).one()
+    profile.configuration["_dna"]["verification_source"] = "manual_import"
+    session.flush()
+    with pytest.raises(PermissionError, match="authenticated Yahoo OAuth provenance"):
+        build_authenticated_yahoo_matchup_snapshot(
+            session,
+            owner_id="owner-1",
+            provider_user_id="yahoo-user-1",
+            league_id="123",
+            season=2026,
+            week=16,
+            relevant_player_ids=frozenset({"p1", "o1"}),
+            now=NOW,
+        )
+
+
+def test_builder_rejects_mismatched_yahoo_account_provenance(session):
+    setup_matchup(session)
+    profile = session.query(LeagueProfileRow).filter_by(
+        owner_id="owner-1", provider_league_id="123"
+    ).one()
+    profile.configuration["_dna"]["provider_user_id"] = "different-yahoo-user"
+    session.flush()
+    with pytest.raises(PermissionError, match="authenticated Yahoo OAuth provenance"):
+        build_authenticated_yahoo_matchup_snapshot(
+            session,
+            owner_id="owner-1",
+            provider_user_id="yahoo-user-1",
+            league_id="123",
+            season=2026,
+            week=16,
+            relevant_player_ids=frozenset({"p1", "o1"}),
+            now=NOW,
+        )
+
+
 def test_builder_rejects_cross_tenant_profile(session):
     setup_matchup(session)
     with pytest.raises(ValueError, match="profile is required"):

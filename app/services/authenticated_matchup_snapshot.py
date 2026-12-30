@@ -102,8 +102,11 @@ def build_authenticated_yahoo_matchup_snapshot(
     dna = profile.configuration.get("_dna", {}) if isinstance(profile.configuration, dict) else {}
     league_key = str(dna.get("league_key", "")).strip()
     if (
-        dna.get("team_key") != f"{league_key}.t.{profile.provider_team_id}"
+        dna.get("verification_source") != "authenticated_yahoo_oauth_import"
+        or dna.get("provider_user_id") != provider_user_id
+        or dna.get("team_key") != f"{league_key}.t.{profile.provider_team_id}"
         or not league_key
+        or league_key.split(".")[-1] != league_id
     ):
         raise PermissionError("league profile lacks exact authenticated Yahoo OAuth provenance")
 

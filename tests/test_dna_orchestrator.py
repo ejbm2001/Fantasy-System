@@ -359,6 +359,8 @@ def run_matchup_forecast(session, *, snapshot=None, request_value=None, matchup=
         "scenario_provenance": matchup_provenance(),
         "now": NOW,
     }
+    if provenance is not None:
+        args["scenario_provenance"] = provenance
     args.update(overrides)
     return orchestrate_matchup_win_forecast(
         session,

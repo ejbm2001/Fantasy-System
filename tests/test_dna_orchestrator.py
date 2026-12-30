@@ -5,7 +5,12 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
-from app.db.models import LeagueProfileRow, LeagueRosterPlayerRow
+from app.db.models import (
+    LeagueProfileRow,
+    LeagueRosterPlayerRow,
+    YahooTeamRosterPlayerRow,
+    YahooTeamRosterSnapshotRow,
+)
 from app.db.predictions import ProbabilityForecastRow
 from app.services.dna_orchestrator import (
     IntelligenceSignal,
@@ -347,6 +352,42 @@ def matchup_session():
                 retrieved_at=NOW - timedelta(minutes=5),
             )
         )
+        session.add_all([
+            YahooTeamRosterSnapshotRow(
+                owner_id="owner-1", provider="yahoo", provider_user_id="yahoo-user-1",
+                provider_league_id="league-1", season=2026, week=16,
+                provider_team_id="team-8", provider_team_key="league-1.t.team-8",
+                source_provider="yahoo",
+                source_record_id="yahoo:authenticated:team-8:week-16",
+                retrieved_at=NOW - timedelta(minutes=2),
+                completeness_state="authenticated_verified", player_count=1,
+            ),
+            YahooTeamRosterSnapshotRow(
+                owner_id="owner-1", provider="yahoo", provider_user_id="yahoo-user-1",
+                provider_league_id="league-1", season=2026, week=16,
+                provider_team_id="team-9", provider_team_key="league-1.t.team-9",
+                source_provider="yahoo",
+                source_record_id="yahoo:authenticated:team-9:week-16",
+                retrieved_at=NOW - timedelta(minutes=2),
+                completeness_state="authenticated_verified", player_count=1,
+            ),
+        ])
+        session.flush()
+        team_snapshots = list(session.scalars(select(YahooTeamRosterSnapshotRow)).all())
+        for team_snapshot, player_id in zip(team_snapshots, ("u-qb", "o-qb"), strict=True):
+            session.add(
+                YahooTeamRosterPlayerRow(
+                    snapshot_id=team_snapshot.id,
+                    provider_player_id=f"provider-{player_id}",
+                    canonical_player_id=player_id,
+                    position="QB",
+                    eligible_positions=["QB"],
+                    eligibility_state="verified",
+                    selected_position="QB",
+                    lineup_slot_state="assigned_non_bench_slot",
+                    lock_state="unknown",
+                )
+            )
         session.flush()
         yield session
     engine.dispose()

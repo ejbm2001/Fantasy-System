@@ -478,9 +478,9 @@ def test_top_five_waiver_ranker_covers_complete_pool_and_groups_by_position(sess
     assert result["status"] == "evaluated"
     assert result["pool_candidate_count"] == 2
     assert set(result["rankings"]) == {"RB", "WR"}
-    assert result["rankings"]["RB"][0]["player_id"] == "player-add"
-    assert result["rankings"]["WR"][0]["player_id"] == "player-other"
-    assert result["rankings"]["RB"][0]["probability_calibrated"] is False
+    assert result["rankings"]["RB"]["temporary"][0]["player_id"] == "player-add"
+    assert result["rankings"]["WR"]["permanent"][0]["player_id"] == "player-other"
+    assert result["rankings"]["RB"]["temporary"][0]["probability_calibrated"] is False
 
 
 def test_top_five_waiver_ranker_blocks_incomplete_candidate_coverage(session):

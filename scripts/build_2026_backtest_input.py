@@ -195,10 +195,13 @@ def player_points(row: dict, long_tds: dict, week: int) -> tuple[str, float]:
             + number(row, "rushing_2pt_conversions")
             + number(row, "receiving_2pt_conversions")
         )
-        - 2 * (
-            number(row, "sack_fumbles_lost")
-            + number(row, "rushing_fumbles_lost")
-            + number(row, "receiving_fumbles_lost")
+        - 2 * number(
+            row, "fumbles_lost_total",
+            default=(
+                number(row, "sack_fumbles_lost")
+                + number(row, "rushing_fumbles_lost")
+                + number(row, "receiving_fumbles_lost")
+            ),
         )
         + 6 * number(row, "fumble_recovery_tds")
     )
@@ -326,7 +329,7 @@ def build() -> dict:
         "pat_made", "pat_missed", "sack_fumbles_lost", "rushing_fumbles_lost",
         "receiving_fumbles_lost", "passing_2pt_conversions",
         "rushing_2pt_conversions", "receiving_2pt_conversions",
-        "fumble_recovery_tds",
+        "fumble_recovery_tds", "fumbles_lost_total",
     }
     for label, headers in (("2025", player_headers_2025), ("2026", player_headers_2026)):
         missing = required_player_fields - set(headers)

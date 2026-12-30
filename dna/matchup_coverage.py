@@ -1,7 +1,7 @@
 """Fail-closed validation for fantasy league matchup coverage."""
 
-from collections.abc import Iterable, Mapping
 from __future__ import annotations
+from collections.abc import Iterable, Mapping
 
 from dataclasses import dataclass
 from typing import Any

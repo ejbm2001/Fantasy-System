@@ -1,7 +1,7 @@
 """Yahoo team-level schedule fallback parser (no credentials or network policy)."""
 
-from collections.abc import Iterable, Mapping
 from __future__ import annotations
+from collections.abc import Iterable, Mapping
 
 from dataclasses import dataclass
 

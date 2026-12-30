@@ -4,8 +4,8 @@ This module does not generate lineup advice or win probabilities. It decides
 whether the required league truth and configured NFL evidence snapshots are
 complete and fresh enough for a downstream shadow orchestrator to run.
 """
-from collections.abc import Iterable
 from __future__ import annotations
+from collections.abc import Iterable
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta

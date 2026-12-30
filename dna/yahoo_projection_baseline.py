@@ -3,8 +3,8 @@
 These are descriptive historical baselines, not calibrated projections or
 start/sit recommendations. Missing player-week points remain missing.
 """
-from collections.abc import Iterable
 from __future__ import annotations
+from collections.abc import Iterable
 
 from collections import defaultdict
 from dataclasses import dataclass

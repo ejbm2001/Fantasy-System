@@ -4,8 +4,8 @@ The first stored observation is not claimed to be the bookmaker's true opening
 line. Movement is computed only between timestamped observations captured by
 D.N.A.; handle and ticket percentages remain separate nullable fields.
 """
-from collections.abc import Iterable
 from __future__ import annotations
+from collections.abc import Iterable
 
 from dataclasses import dataclass
 from datetime import UTC, datetime

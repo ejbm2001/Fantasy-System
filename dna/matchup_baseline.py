@@ -1,6 +1,6 @@
 """Current-lineup rolling-score baselines for read-only matchup shadow reports."""
-from collections.abc import Iterable
 from __future__ import annotations
+from collections.abc import Iterable
 
 from dataclasses import dataclass
 

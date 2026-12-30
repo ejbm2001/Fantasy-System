@@ -5,8 +5,8 @@ links a transaction when exactly one rostered Yahoo player full name appears
 as an exact normalized substring in the source description. Ambiguous/unmatched
 transactions are held and never guessed.
 """
-from collections.abc import Iterable
 from __future__ import annotations
+from collections.abc import Iterable
 
 from dataclasses import dataclass
 import re

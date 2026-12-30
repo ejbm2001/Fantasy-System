@@ -5,7 +5,7 @@ import hashlib
 import json
 from collections import defaultdict
 from datetime import UTC, datetime
-from typing import Iterable
+from collections.abc import Iterable
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session

@@ -130,18 +130,12 @@ def test_ffverse_bridge_imports_yahoo_and_sportsradar_ids_by_exact_gsis(session)
             "fantasy_data_id": "fantasydata-1",
         }],
     )
-    assert counts == {
-        "crosswalks_created": 3,
-        "unmatched_gsis_rows": 0,
-        "provider_ids_seen": 3,
-        "ambiguous_provider_ids_skipped": 0,
-    }
-    assert resolve_canonical_player_id(
-        session, provider="yahoo", provider_player_id="yahoo-1"
-    ) == "gsis:gsis-1"
-    assert resolve_canonical_player_id(
-        session, provider="sportradar", provider_player_id="uuid-1"
-    ) == "gsis:gsis-1"
+    assert counts["safe_candidate_count"] == 3
+    assert counts["crosswalks_created"] == 0
+    with pytest.raises(LookupError):
+        resolve_canonical_player_id(session, provider="yahoo", provider_player_id="yahoo-1")
+    with pytest.raises(LookupError):
+        resolve_canonical_player_id(session, provider="sportradar", provider_player_id="uuid-1")
     # FantasyData's numeric ID is not assumed to equal SportsDataIO's PlayerID.
     with pytest.raises(LookupError):
         resolve_canonical_player_id(
@@ -202,15 +196,57 @@ def test_bridge_quarantines_provider_ids_reused_across_gsis_rows(session):
             {"gsis_id": "gsis-2", "yahoo_id": "shared", "sleeper_id": "s-2"},
         ],
     )
-    assert counts == {
-        "crosswalks_created": 2,
-        "unmatched_gsis_rows": 0,
-        "provider_ids_seen": 4,
-        "ambiguous_provider_ids_skipped": 1,
-    }
+    assert counts["crosswalks_created"] == 0
+    assert counts["review_required_count"] == 1
+    assert counts["safe_candidate_count"] == 2
     assert session.query(PlayerCrosswalkRow).filter_by(provider="yahoo").count() == 0
-    assert session.query(PlayerCrosswalkRow).filter_by(provider="sleeper").count() == 2
+    assert session.query(PlayerCrosswalkRow).filter_by(provider="sleeper").count() == 0
     with pytest.raises(LookupError):
         resolve_canonical_player_id(
             session, provider="yahoo", provider_player_id="shared"
         )
+
+
+
+def test_candidate_approval_is_explicit_and_audited(session):
+    from app.db.models import PlayerIdentityCandidateRow, PlayerIdentityCandidateApprovalRow
+    from app.services.player_identity_candidates import approve_identity_candidate
+    import_nflverse_player_directory(session, [{
+        "gsis_id": "gsis-1", "full_name": "Test Receiver", "position": "WR",
+    }], retrieved_at=NOW)
+    result = import_ffverse_player_id_bridge(session, [{
+        "gsis_id": "gsis-1", "yahoo_id": "yahoo-candidate",
+    }], retrieved_at=NOW, source_revision="test-revision")
+    assert result["safe_candidate_count"] == 1
+    assert result["crosswalks_created"] == 0
+    with pytest.raises(LookupError):
+        resolve_canonical_player_id(session, provider="yahoo", provider_player_id="yahoo-candidate")
+    candidate = session.query(PlayerIdentityCandidateRow).one()
+    approve_identity_candidate(
+        session, candidate_id=candidate.id, approved_by="reviewer",
+        approved_at=NOW, note="Exact GSIS identity reviewed",
+    )
+    assert resolve_canonical_player_id(
+        session, provider="yahoo", provider_player_id="yahoo-candidate"
+    ) == "gsis:gsis-1"
+    assert session.query(PlayerIdentityCandidateApprovalRow).count() == 1
+
+
+def test_candidate_batch_replay_and_ambiguous_provider_id_are_safe(session):
+    from app.db.models import PlayerIdentityCandidateRow
+    import_nflverse_player_directory(session, [
+        {"gsis_id": "gsis-1", "full_name": "Player One", "position": "WR"},
+        {"gsis_id": "gsis-2", "full_name": "Player Two", "position": "RB"},
+    ], retrieved_at=NOW)
+    rows = [
+        {"gsis_id": "gsis-1", "yahoo_id": "shared"},
+        {"gsis_id": "gsis-2", "yahoo_id": "shared"},
+        {"gsis_id": "missing", "sleeper_id": "orphan"},
+    ]
+    first = import_ffverse_player_id_bridge(session, rows, retrieved_at=NOW)
+    second = import_ffverse_player_id_bridge(session, rows, retrieved_at=NOW)
+    assert first["review_required_count"] == 1
+    assert first["rejected_count"] == 1
+    assert second["batch_reused"] == 1
+    assert session.query(PlayerIdentityCandidateRow).count() == 2
+    assert session.query(PlayerCrosswalkRow).filter_by(provider="yahoo").count() == 0

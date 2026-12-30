@@ -12,12 +12,10 @@ from math import isfinite
 from typing import Any, Literal, Mapping, Sequence
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy.orm import Session
 
 from app.services.waiver_availability import WaiverPoolSnapshot
-from app.services.waiver_optimizer import (
-    WaiverOptimizationInput,
-    optimize_waiver_move,
-)
+from app.services.waiver_optimizer import WaiverOptimizationInput, optimize_waiver_move
 
 GAME_STATE_MAX_AGE = timedelta(hours=6)
 
@@ -25,7 +23,7 @@ GAME_STATE_MAX_AGE = timedelta(hours=6)
 class WaiverRankingCandidate(BaseModel):
     """One candidate and its provider-attributed pregame availability evidence."""
 
-    model_config = ConfigDict(extra="forbid", arbitrary_types_allowed=True)
+    model_config = ConfigDict(extra="forbid")
 
     decision: WaiverOptimizationInput
     game_state: Literal["not_started", "in_progress", "final", "unknown"]
@@ -49,20 +47,21 @@ def _candidate(value: WaiverRankingCandidate | Mapping[str, Any]) -> WaiverRanki
 
 
 def rank_waiver_candidates(
+    session: Session,
     candidates: Sequence[WaiverRankingCandidate | Mapping[str, Any]],
     *,
-    pool: WaiverPoolSnapshot | None,
+    pool: WaiverPoolSnapshot,
     top_n: int = 5,
     positions: Sequence[str] = ("QB", "RB", "WR", "TE", "K", "DEF"),
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Rank eligible waiver candidates independently by position.
 
-    Candidate decisions are pairwise add/drop comparisons. The supplied pool must
-    be a complete, fresh provider snapshot; the underlying optimizer enforces
-    tenant, league, roster membership, candidate availability and evidence gates.
-    A candidate is excluded if its game has started, its state is unknown, its
-    game-state evidence is not verified/fresh, or the player is on bye that week.
+    Each candidate is a pairwise add/drop comparison. A complete, fresh provider
+    pool is mandatory; the underlying optimizer enforces tenant/league scope,
+    roster membership, candidate availability and category-specific evidence.
+    Candidates are excluded if their game has started, game state is unknown,
+    game-state evidence is not verified/fresh, or the player is on bye.
     """
     checked_at = now or datetime.now(UTC)
     if checked_at.tzinfo is None or checked_at.utcoffset() is None:
@@ -73,6 +72,8 @@ def rank_waiver_candidates(
     normalized_positions = tuple(dict.fromkeys(str(p).strip().upper() for p in positions))
     if not normalized_positions or any(not p for p in normalized_positions):
         raise ValueError("at least one valid position is required")
+    if pool is None or not pool.complete:
+        raise ValueError("a complete provider-verified waiver pool is required")
 
     parsed = [_candidate(value) for value in candidates]
     if not parsed:
@@ -80,16 +81,26 @@ def rank_waiver_candidates(
 
     first = parsed[0].decision
     scope = (
-        first.owner_id,
-        first.provider.strip().lower(),
-        first.league_id,
-        first.season,
-        first.week,
-        first.league_configuration_hash.lower(),
+        first.owner_id, first.provider.strip().lower(), first.league_id,
+        first.season, first.week, first.league_configuration_hash.lower(),
     )
     seen_ids: set[str] = set()
     ranked: dict[str, list[dict[str, Any]]] = {position: [] for position in normalized_positions}
     excluded: list[dict[str, str]] = []
+
+    pool_age = checked_at - pool.retrieved_at
+    if pool_age < timedelta(0) or pool_age > timedelta(minutes=30):
+        raise ValueError("provider waiver pool is stale or future-dated")
+    if (
+        pool.owner_id != first.owner_id
+        or pool.provider.strip().lower() != first.provider.strip().lower()
+        or pool.provider_league_id != first.league_id
+        or pool.season != first.season
+        or pool.verification_state != "verified"
+        or pool.source_provider.strip().lower() != first.provider.strip().lower()
+        or not pool.source_record_id.strip()
+    ):
+        raise ValueError("waiver pool does not match the exact verified decision scope")
 
     for candidate in parsed:
         decision = candidate.decision
@@ -100,12 +111,8 @@ def rank_waiver_candidates(
         seen_ids.add(candidate_id)
 
         candidate_scope = (
-            decision.owner_id,
-            decision.provider.strip().lower(),
-            decision.league_id,
-            decision.season,
-            decision.week,
-            decision.league_configuration_hash.lower(),
+            decision.owner_id, decision.provider.strip().lower(), decision.league_id,
+            decision.season, decision.week, decision.league_configuration_hash.lower(),
         )
         if candidate_scope != scope:
             raise ValueError("all waiver candidates must share one exact owner/league/week/scoring scope")
@@ -128,13 +135,9 @@ def rank_waiver_candidates(
 
         try:
             evaluation = optimize_waiver_move(
-                session=_NoSessionProxy(),  # replaced below by the session-aware entry point
-                decision=decision,
-                pool=pool,
-                now=checked_at,
+                session=session, decision=decision, pool=pool, now=checked_at,
             )
-        except Exception as exc:
-            # Availability/evidence failures are exclusions, not low-ranked advice.
+        except ValueError as exc:
             excluded.append({"player_id": candidate_id, "reason": str(exc)[:300]})
             continue
 
@@ -168,6 +171,13 @@ def rank_waiver_candidates(
             "drop_player_id": decision.drop_player.player_id,
             "evidence_confidence_floor": evaluation["evidence_confidence_floor"],
             "evidence_provenance": evaluation["evidence_provenance"],
+            "game_state_provenance": {
+                "state": candidate.game_state,
+                "verification": candidate.game_state_verification,
+                "source": candidate.game_state_source,
+                "source_record_id": candidate.game_state_record_id,
+                "retrieved_at": candidate.game_state_retrieved_at.isoformat(),
+            },
             "scenario_probability_calibrated": False,
             "evaluation": evaluation,
         })
@@ -175,10 +185,8 @@ def rank_waiver_candidates(
     for position, entries in ranked.items():
         entries.sort(
             key=lambda item: (
-                item["ranking_value_points"],
-                item["short_term_value_points"],
-                item["evidence_confidence_floor"],
-                item["player_id"],
+                item["ranking_value_points"], item["short_term_value_points"],
+                item["evidence_confidence_floor"], item["player_id"],
             ),
             reverse=True,
         )
@@ -199,10 +207,10 @@ def rank_waiver_candidates(
             "league_configuration_hash": first.league_configuration_hash.lower(),
         },
         "pool": {
-            "complete": bool(pool and pool.complete),
-            "retrieved_at": pool.retrieved_at.isoformat() if pool else None,
-            "source": pool.source_provider if pool else None,
-            "source_record_id": pool.source_record_id if pool else None,
+            "complete": pool.complete,
+            "retrieved_at": pool.retrieved_at.isoformat(),
+            "source": pool.source_provider,
+            "source_record_id": pool.source_record_id,
         },
         "top_n_per_position": top_n,
         "rankings": ranked,

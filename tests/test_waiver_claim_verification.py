@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
@@ -106,7 +106,7 @@ def test_unregistered_source_claim_is_rejected(session):
 
 def test_disabled_source_is_rejected(session):
     candidate = make_candidate(session)
-    registry = session.get(SourceRegistryRow, "trusted-feed")
+    registry = session.scalar(select(SourceRegistryRow).where(\n        SourceRegistryRow.provider_key == "trusted-feed"\n    ))
     registry.enabled = False
     with pytest.raises(PermissionError, match="not enabled"):
         verify_waiver_candidate_claims(session, candidate, now=NOW)

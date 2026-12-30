@@ -32,6 +32,8 @@ from app.services.league_truth_gate import (
     evaluate_league_truth,
 )
 from app.services.scenario_engine import ScenarioDecisionInput, analyze_scenarios
+from app.services.waiver_availability import WaiverPoolSnapshot
+from app.services.waiver_ranking import WaiverRankingCandidate, rank_waiver_candidates
 
 
 ORCHESTRATOR_VERSION = "dna-central-orchestrator-v1"
@@ -195,6 +197,51 @@ def orchestrate_matchup_decision(
         "intelligence_signals": signals,
         "execution": "not_performed",
     }
+
+
+
+
+def orchestrate_waiver_ranking(
+    session: Session,
+    candidates: Sequence[WaiverRankingCandidate | Mapping[str, Any]],
+    *,
+    pool: WaiverPoolSnapshot,
+    authenticated_owner_id: str,
+    top_n: int = 5,
+    positions: Sequence[str] = ("QB", "RB", "WR", "TE", "K", "DEF"),
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Run evidence-gated waiver ranking inside the authenticated D.N.A. boundary.
+
+    The authenticated tenant is supplied by the API dependency, never by a request
+    field. Every candidate and the provider pool must belong to that tenant before
+    the ranking service is allowed to inspect or score the candidate set.
+    """
+    if not authenticated_owner_id or not authenticated_owner_id.strip():
+        raise PermissionError("authenticated owner identity is required")
+    parsed = [
+        item if isinstance(item, WaiverRankingCandidate)
+        else WaiverRankingCandidate.model_validate(item)
+        for item in candidates
+    ]
+    if not parsed:
+        raise ValueError("candidate list cannot be empty")
+    if any(item.decision.owner_id != authenticated_owner_id for item in parsed):
+        raise PermissionError("waiver candidate scope does not match the authenticated owner")
+    if pool.owner_id != authenticated_owner_id:
+        raise PermissionError("waiver pool does not match the authenticated owner")
+    result = rank_waiver_candidates(
+        session,
+        parsed,
+        pool=pool,
+        top_n=top_n,
+        positions=positions,
+        now=now,
+    )
+    result["orchestrator_version"] = ORCHESTRATOR_VERSION
+    result["decision_authority"] = "human_review_required"
+    result["execution"] = "not_performed"
+    return result
 
 
 

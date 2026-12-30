@@ -33,7 +33,9 @@ def _verify_claim(
         or claim.evidence_class != "verified_fact"
     ):
         raise PermissionError("waiver evidence does not resolve to a verified source claim for this player")
-    registry = session.scalar(select(SourceRegistryRow).where(\n        SourceRegistryRow.provider_key == claim.source_key\n    ))
+    registry = session.scalar(select(SourceRegistryRow).where(
+        SourceRegistryRow.provider_key == claim.source_key
+    ))
     if registry is None or not registry.enabled or category not in registry.supported_categories:
         raise PermissionError("waiver evidence source is not enabled for this category")
     captured_at = _utc(claim.captured_at)

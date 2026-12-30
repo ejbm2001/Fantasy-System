@@ -14,6 +14,14 @@ from .contract_monitoring import (
     compare_contract_usage,
     detect_contract_change,
 )
+from .coaching_usage import (
+    CoachingAssessment,
+    CoachingSignal,
+    UsageObservation,
+    UsageTrend,
+    analyze_usage_change,
+    assess_coaching_signals,
+)
 from .competitive_urgency import (
     CompetitiveContext,
     CompetitiveUrgencyAssessment,
@@ -48,6 +56,12 @@ from .rookie_opportunity import (
     RookieUsageObservation,
     assess_eliminated_team_rookies,
 )
+from .snap_counts_feed import (
+    NflverseSnapCountsAdapter,
+    SnapCountRecord,
+    SnapCountsResult,
+)
+from .snap_usage import SnapUsageTrend, build_snap_usage_trends
 from .stadium_registry import (
     NflStadiumRegistryAdapter,
     StadiumRegistryRecord,
@@ -59,6 +73,7 @@ from .weather_orchestrator import (
     WeatherBatchResult,
     fetch_week_weather,
 )
+from .usage_feed import UsageFeedContract, UsageFeedResult, normalize_usage_payload
 from .weather_feed import (
     KickoffWeather,
     OpenMeteoStadiumWeatherAdapter,
@@ -68,6 +83,16 @@ from .weather_feed import (
 from .team_standings_feed import ESPNStandingsAdapter, NFLTeamStanding, TeamStandingsResult
 
 __all__ = [
+    "CoachingAssessment",
+    "CoachingSignal",
+    "UsageObservation",
+    "UsageTrend",
+    "UsageFeedContract",
+    "UsageFeedResult",
+    "SnapCountRecord",
+    "SnapCountsResult",
+    "NflverseSnapCountsAdapter",
+    "SnapUsageTrend",
     "ContractAssessment",
     "ContractChange",
     "ContractChangeClass",
@@ -113,6 +138,10 @@ __all__ = [
     "WeatherFeedError",
     "TeamStandingsResult",
     "WorkloadReadiness",
+    "analyze_usage_change",
+    "assess_coaching_signals",
+    "normalize_usage_payload",
+    "build_snap_usage_trends",
     "assess_contract_event",
     "assess_competitive_urgency",
     "compare_contract_usage",

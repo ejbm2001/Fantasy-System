@@ -495,8 +495,19 @@ def test_matchup_orchestrator_rejects_configuration_hash_mismatch(matchup_sessio
 
 
 def test_matchup_orchestrator_rejects_opponent_slot_without_provider_eligibility(matchup_session):
+    opponent_row = matchup_session.scalar(
+        select(YahooTeamRosterPlayerRow).where(YahooTeamRosterPlayerRow.canonical_player_id == "o-qb")
+    )
+    opponent_row.eligible_positions = ["RB"]
     snapshot = matchup_truth_snapshot(opponent_eligible_positions={"o-qb": ("RB",)})
     with pytest.raises(ValueError, match="not provider-eligible"):
+        run_matchup_forecast(matchup_session, snapshot=snapshot)
+    assert matchup_session.query(ProbabilityForecastRow).count() == 0
+
+
+def test_matchup_orchestrator_rejects_forged_opponent_eligibility_snapshot(matchup_session):
+    snapshot = matchup_truth_snapshot(opponent_eligible_positions={"o-qb": ("RB",)})
+    with pytest.raises(ValueError, match="does not match authenticated Yahoo"):
         run_matchup_forecast(matchup_session, snapshot=snapshot)
     assert matchup_session.query(ProbabilityForecastRow).count() == 0
 

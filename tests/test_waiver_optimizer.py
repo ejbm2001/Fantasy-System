@@ -470,6 +470,7 @@ def test_top_five_waiver_ranker_covers_complete_pool_and_groups_by_position(sess
     }
     result = rank_waiver_candidates(
         session,
+        authenticated_owner_id="tenant-a",
         [decision(), second],
         pool=pool,
         eligibility=eligibility,
@@ -498,7 +499,7 @@ def test_top_five_waiver_ranker_blocks_incomplete_candidate_coverage(session):
         for player_id in pool.available_player_ids
     }
     result = rank_waiver_candidates(
-        session, [decision()], pool=pool, eligibility=eligibility, now=NOW
+        session, [decision()], authenticated_owner_id="tenant-a", pool=pool, eligibility=eligibility, now=NOW
     )
     assert result["status"] == "blocked"
     assert any("missing evaluation: player-other" in item for item in result["blockers"])
@@ -525,8 +526,22 @@ def test_top_five_waiver_ranker_excludes_played_out_and_bye_players(session):
         ),
     }
     result = rank_waiver_candidates(
-        session, [decision(), second], pool=pool, eligibility=eligibility, now=NOW
+        session, [decision(), second], authenticated_owner_id="tenant-a", pool=pool, eligibility=eligibility, now=NOW
     )
     assert result["status"] == "evaluated"
     assert result["ranked_candidate_count"] == 0
     assert {item["reason"] for item in result["excluded_candidates"]} == {"played", "bye"}
+
+
+
+def test_top_five_waiver_ranker_rejects_cross_tenant_pool(session):
+    pool = make_pool()
+    with pytest.raises(PermissionError, match="authenticated owner"):
+        rank_waiver_candidates(
+            session,
+            [decision()],
+            authenticated_owner_id="another-tenant",
+            pool=pool,
+            eligibility={},
+            now=NOW,
+        )

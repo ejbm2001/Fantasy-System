@@ -338,6 +338,10 @@ def build_calibration_report(
         item["chronological_validation"]["status"]
         for item in by_model_version.values()
     }
+    all_versions_meet_minimum = bool(by_model_version) and all(
+        item["binary_count"] >= minimum_binary_sample
+        for item in by_model_version.values()
+    )
     all_versions_temporally_evaluated = bool(by_model_version) and temporal_statuses == {
         "evaluated_descriptive_only"
     }
@@ -406,12 +410,16 @@ def build_calibration_report(
                 "insufficient_sample"
                 if count < minimum_binary_sample
                 else (
-                    "sample_threshold_met_temporal_validation_required"
-                    if not all_versions_temporally_evaluated
+                    "insufficient_per_model_version_sample"
+                    if not all_versions_meet_minimum
                     else (
-                        "temporal_holdout_evaluated_descriptive_only"
-                        if len(by_model_version) == 1
-                        else "all_model_versions_temporal_holdout_evaluated_descriptive_only"
+                        "sample_threshold_met_temporal_validation_required"
+                        if not all_versions_temporally_evaluated
+                        else (
+                            "temporal_holdout_evaluated_descriptive_only"
+                            if len(by_model_version) == 1
+                            else "all_model_versions_temporal_holdout_evaluated_descriptive_only"
+                        )
                     )
                 )
             ),
@@ -420,17 +428,21 @@ def build_calibration_report(
             "may_adjust_model_probabilities": False,
             "chronological_validation_status": chronological_status,
             "model_version_count": len(by_model_version),
+            "binary_sample_count_by_model": {
+                version: item["binary_count"] for version, item in by_model_version.items()
+            },
             "reason": (
                 "Minimum resolved binary sample has not been reached."
                 if count < minimum_binary_sample
                 else (
-                    "Each model version needs at least 30 training and 30 chronological holdout forecasts; versions are never pooled."
-                    if not all_versions_temporally_evaluated
+                    "Each model version needs the minimum resolved sample and at least 30 training plus 30 chronological holdout forecasts; versions are never pooled."
+                    if not all_versions_meet_minimum or not all_versions_temporally_evaluated
                     else "Per-version temporal holdout metrics are descriptive; independent validation, slope/intercept analysis, representative samples, and model governance remain required."
                 )
             ),
         },
         "chronological_validation": chronological_report,
+        "by_model_version": by_model_version,
         "by_category": by_category,
         "scored_forecasts": scored,
         "guardrails": [

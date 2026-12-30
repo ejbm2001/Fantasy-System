@@ -183,5 +183,69 @@ class CalibrationTests(unittest.TestCase):
             build_calibration_report((), (), as_of=AS_OF, minimum_binary_sample=10)
 
 
+    def test_binary_calibration_uses_chronological_last_30_percent_holdout(self):
+        from datetime import UTC, datetime, timedelta
+
+        start = datetime(2026, 1, 1, 12, tzinfo=UTC)
+        forecasts = []
+        outcomes = []
+        for index in range(100):
+            issued = start + timedelta(days=index)
+            forecast_id = f"chron-{index:03d}"
+            forecasts.append(ForecastRecord(
+                forecast_id,
+                issued.isoformat(),
+                "matchup-1",
+                "Matchup One",
+                "matchup_win",
+                "binary",
+                "User team wins",
+                probability=0.6,
+                model_version="model-v1",
+            ))
+            outcomes.append(OutcomeObservation(
+                f"outcome-{index:03d}",
+                forecast_id,
+                (issued + timedelta(hours=4)).isoformat(),
+                "verified",
+                "official_result",
+                actual_binary=index % 2 == 0,
+            ))
+        report = build_calibration_report(
+            tuple(forecasts),
+            tuple(outcomes),
+            as_of=(start + timedelta(days=110)).isoformat(),
+        )
+        temporal = report["chronological_validation"]
+        self.assertEqual(temporal["status"], "evaluated_descriptive_only")
+        self.assertEqual(temporal["training_count"], 70)
+        self.assertEqual(temporal["holdout_count"], 30)
+        self.assertIsNotNone(temporal["brier_score"])
+        self.assertIsNotNone(temporal["log_loss"])
+        self.assertEqual(
+            report["calibration_readiness"]["status"],
+            "temporal_holdout_evaluated_descriptive_only",
+        )
+        self.assertFalse(report["calibration_readiness"]["may_adjust_model_probabilities"])
+
+    def test_chronological_holdout_remains_blocked_without_minimum_sample(self):
+        forecasts = tuple(binary(f"small-{i}", 0.6) for i in range(40))
+        outcomes = tuple(outcome(f"small-o-{i}", f"small-{i}", i % 2 == 0) for i in range(40))
+        report = build_calibration_report(
+            forecasts,
+            outcomes,
+            as_of=AS_OF,
+            minimum_binary_sample=100,
+        )
+        self.assertEqual(
+            report["chronological_validation"]["status"],
+            "insufficient_temporal_sample",
+        )
+        self.assertEqual(
+            report["calibration_readiness"]["status"],
+            "insufficient_sample",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

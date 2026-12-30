@@ -5,8 +5,8 @@ to rest players. It surfaces explicit standings markers for further review.
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Iterable
 
 from .models import EvidenceStatus
 from .team_standings_feed import NFLTeamStanding

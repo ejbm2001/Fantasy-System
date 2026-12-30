@@ -12,6 +12,7 @@ from app.services.decision_engine import (
 from app.services.decision_engine import evaluate_waiver_candidate
 from app.services.waiver_accuracy import record_waiver_outcome, waiver_accuracy_report
 from app.services.waiver_availability import WaiverPoolSnapshot
+from app.services.waiver_ranker import WaiverCandidateEligibility, rank_waiver_candidates
 from app.services.waiver_optimizer import (
     WaiverEvidence,
     WaiverOptimizationInput,
@@ -444,3 +445,88 @@ def test_optimizer_capture_flows_through_outcome_and_calibration_report(session)
     assert report["mean_predicted_add_win_probability"] == pytest.approx(0.6)
     assert report["observed_add_win_rate"] == 1.0
     assert report["brier_score"] == pytest.approx(0.16)
+
+
+
+def test_top_five_waiver_ranker_covers_complete_pool_and_groups_by_position(session):
+    pool = make_pool()
+    second = decision(
+        add_player=player("player-other", "WR"),
+        drop_player=player("player-drop", "RB"),
+        move_intent="permanent",
+        short_term_weeks=1,
+    )
+    eligibility = {
+        player_id: WaiverCandidateEligibility(
+            player_id=player_id,
+            status="active",
+            verified=True,
+            source="yahoo-inactives",
+            source_record_id=f"status-{player_id}",
+            retrieved_at=NOW - timedelta(minutes=10),
+            kickoff_at=NOW + timedelta(hours=3),
+        )
+        for player_id in pool.available_player_ids
+    }
+    result = rank_waiver_candidates(
+        session,
+        [decision(), second],
+        pool=pool,
+        eligibility=eligibility,
+        now=NOW,
+    )
+    assert result["status"] == "evaluated"
+    assert result["pool_candidate_count"] == 2
+    assert set(result["rankings"]) == {"RB", "WR"}
+    assert result["rankings"]["RB"][0]["player_id"] == "player-add"
+    assert result["rankings"]["WR"][0]["player_id"] == "player-other"
+    assert result["rankings"]["RB"][0]["probability_calibrated"] is False
+
+
+def test_top_five_waiver_ranker_blocks_incomplete_candidate_coverage(session):
+    pool = make_pool()
+    eligibility = {
+        player_id: WaiverCandidateEligibility(
+            player_id=player_id,
+            status="active",
+            verified=True,
+            source="yahoo-inactives",
+            source_record_id=f"status-{player_id}",
+            retrieved_at=NOW - timedelta(minutes=10),
+            kickoff_at=NOW + timedelta(hours=3),
+        )
+        for player_id in pool.available_player_ids
+    }
+    result = rank_waiver_candidates(
+        session, [decision()], pool=pool, eligibility=eligibility, now=NOW
+    )
+    assert result["status"] == "blocked"
+    assert any("missing evaluation: player-other" in item for item in result["blockers"])
+
+
+def test_top_five_waiver_ranker_excludes_played_out_and_bye_players(session):
+    pool = make_pool()
+    second = decision(
+        add_player=player("player-other", "WR"),
+        drop_player=player("player-drop", "RB"),
+    )
+    eligibility = {
+        "player-add": WaiverCandidateEligibility(
+            player_id="player-add", status="played", verified=True,
+            source="yahoo-inactives", source_record_id="status-player-add",
+            retrieved_at=NOW - timedelta(minutes=10),
+            kickoff_at=NOW - timedelta(minutes=1),
+        ),
+        "player-other": WaiverCandidateEligibility(
+            player_id="player-other", status="bye", verified=True,
+            source="yahoo-inactives", source_record_id="status-player-other",
+            retrieved_at=NOW - timedelta(minutes=10),
+            kickoff_at=NOW + timedelta(days=7),
+        ),
+    }
+    result = rank_waiver_candidates(
+        session, [decision(), second], pool=pool, eligibility=eligibility, now=NOW
+    )
+    assert result["status"] == "evaluated"
+    assert result["ranked_candidate_count"] == 0
+    assert {item["reason"] for item in result["excluded_candidates"]} == {"played", "bye"}

@@ -250,3 +250,30 @@ def test_candidate_batch_replay_and_ambiguous_provider_id_are_safe(session):
     assert second["batch_reused"] == 1
     assert session.query(PlayerIdentityCandidateRow).count() == 3
     assert session.query(PlayerCrosswalkRow).filter_by(provider="yahoo").count() == 0
+
+def test_candidate_batch_replay_is_revision_scoped_and_row_order_independent(session):
+    from app.db.models import PlayerIdentityCandidateBatchRow, PlayerIdentityCandidateRow
+
+    import_nflverse_player_directory(session, [
+        {"gsis_id": "gsis-1", "full_name": "Player One", "position": "WR"},
+        {"gsis_id": "gsis-2", "full_name": "Player Two", "position": "RB"},
+    ], retrieved_at=NOW)
+    rows = [
+        {"gsis_id": "gsis-1", "yahoo_id": "y-1"},
+        {"gsis_id": "gsis-2", "yahoo_id": "y-2"},
+    ]
+    first = import_ffverse_player_id_bridge(
+        session, rows, retrieved_at=NOW, source_revision="upstream-commit-a"
+    )
+    replay = import_ffverse_player_id_bridge(
+        session, list(reversed(rows)), retrieved_at=NOW, source_revision="upstream-commit-a"
+    )
+    revised = import_ffverse_player_id_bridge(
+        session, rows, retrieved_at=NOW, source_revision="upstream-commit-b"
+    )
+
+    assert first["batch_reused"] == 0
+    assert replay["batch_reused"] == 1
+    assert revised["batch_reused"] == 0
+    assert session.query(PlayerIdentityCandidateBatchRow).count() == 2
+    assert session.query(PlayerIdentityCandidateRow).count() == 4

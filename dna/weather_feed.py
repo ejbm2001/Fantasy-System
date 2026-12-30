@@ -140,8 +140,8 @@ class OpenMeteoStadiumWeatherAdapter:
         now = self.clock()
         if now.tzinfo is None or now.utcoffset() is None:
             raise ValueError("adapter clock must be timezone-aware")
-        now = now.astimezone(timezone.utc)
-        kickoff = kickoff_at.astimezone(timezone.utc)
+        now = now.astimezone(UTC)
+        kickoff = kickoff_at.astimezone(UTC)
         if kickoff < now - timedelta(hours=1):
             raise WeatherFeedError("past kickoff requires a historical weather source")
         if kickoff > now + timedelta(days=16):
@@ -183,8 +183,8 @@ class OpenMeteoStadiumWeatherAdapter:
             try:
                 parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
                 if parsed.tzinfo is None or parsed.utcoffset() is None:
-                    parsed = parsed.replace(tzinfo=timezone.utc)
-                parsed_times.append(parsed.astimezone(timezone.utc))
+                    parsed = parsed.replace(tzinfo=UTC)
+                parsed_times.append(parsed.astimezone(UTC))
             except ValueError as exc:
                 raise WeatherFeedError("forecast contains an invalid timestamp") from exc
         index = min(range(len(parsed_times)), key=lambda i: abs(parsed_times[i] - kickoff))

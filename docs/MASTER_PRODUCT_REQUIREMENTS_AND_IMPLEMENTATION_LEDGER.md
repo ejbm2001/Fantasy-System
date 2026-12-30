@@ -205,3 +205,42 @@ The following source-branch capabilities have been copied or reconciled into thi
 - Yahoo authenticated tests remain externally blocked without developer approval and a valid access token. No paid feed was enabled.
 
 No capability in this section is described as production-wired, provider-verified or calibrated unless a later exact-head ledger entry proves it.
+
+
+## 11. Selective anticipatory intelligence port (2026-12-29)
+
+Workspace branch: `integration/dna-impact-graph-port-2026-12-29`, child of `integration/dna-complete-reconciliation-2026-12-24` (draft PR #29). The source branch `dna/anticipatory-intelligence-engine` is highly divergent; no wholesale merge was performed.
+
+### Implemented and exact-head CI verified
+
+- Evidence-preserving bounded multi-hop player impact graph and opportunity candidate extraction.
+- Late-season rookie opportunity assessment, explicitly gated by standings, sourced rookie qualification, and usage evidence.
+- Team motivation watch signals for explicit clinch/elimination markers without inferring player rest.
+- Contract event assessment and contract-change monitoring, including future-dated evidence rejection, incentive/contract-year/shutdown hypotheses, and descriptive pre/post usage comparison.
+- Provider-neutral usage normalization, coaching/role trend assessment, nflverse snap-count ingestion, and snap-usage trends.
+- Public ESPN NFL transaction feed adapter.
+- Public ESPN market-line adapter; handle/ticket fields remain unknown unless explicitly supplied.
+- Open-Meteo hourly kickoff forecast adapter, community stadium registry, and venue-matched weather orchestration.
+- Package-level exports and regression tests for the added APIs.
+
+### Verification evidence
+
+- Exact branch head at verification: `6722a6393a950d77c995f02149c1fe61acb6126f`.
+- GitHub Actions run `52644978221` passed on Python 3.11 and 3.12: **1,170 passed, 9 skipped, 8 warnings, 19 subtests passed** on each.
+- API smoke passed with 35 documented OpenAPI paths and valid/missing/invalid bearer-token checks.
+- Ruff lint, formatting, dependency audit, PostgreSQL migrations, immutability tests, and PostgreSQL backup/restore all passed.
+- Backup/restore retained schema/version and persisted-record parity, including all 17 append-only triggers.
+
+### Status boundary
+
+These modules are **implemented and unit/CI verified on the named development branch**. They are not yet fully wired into the production decision request path, are not provider-verified on this exact branch head, and do not produce calibrated projection or win-probability adjustments. Public ESPN endpoints are undocumented; ESPN market/transaction, Open-Meteo, and community stadium data remain inferred evidence. No authenticated Yahoo test, Yahoo write, paid feed, production merge, or deployment is claimed.
+
+### Remaining integration work
+
+- Selectively reconcile remaining provider ingestion, historical market movement, and player/league identity modules from the divergent source branch.
+- Connect new evidence modules to the D.N.A. orchestrator and decision APIs with league-scope, timestamp, source-authority, and conflict gates.
+- Complete full-lineup matchup win probability, calibration, counterfactual evaluation, and immutable outcome adjudication.
+- Complete authenticated league-pool top-five waiver ranking and opponent-aware transaction optimization.
+- Finish human source-claim classification/adjudication and source scorecards.
+- Review the nine skipped tests and eight warnings; verify their reasons and disposition before production release.
+- Yahoo authenticated validation remains externally blocked pending developer approval and valid OAuth consent.

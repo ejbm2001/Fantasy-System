@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
+from app.services.dna_orchestrator import orchestrate_open_pool_lineup
 from app.services.open_pool_lineup_optimizer import (
     EvidenceRecord,
     LineupSlot,
@@ -170,3 +171,26 @@ def test_candidate_must_be_provider_confirmed_available():
     result = optimize_open_pool_lineup(request(available_players=(rostered,)))
     assert result["status"] == "blocked"
     assert any("provider-confirmed available" in item for item in result["blockers"])
+
+
+
+def test_central_orchestrator_enforces_authenticated_owner_and_review_only():
+    payload = request()
+    result = orchestrate_open_pool_lineup(
+        payload,
+        authenticated_owner_id="owner-1",
+    )
+    assert result["status"] == "evaluated"
+    assert result["orchestrator_version"] == "dna-central-orchestrator-v1"
+    assert result["decision_authority"] == "human_review_required"
+    assert result["execution"] == "not_performed"
+
+
+def test_central_orchestrator_rejects_cross_tenant_lineup_request():
+    payload = request(owner_id="other-owner")
+    try:
+        orchestrate_open_pool_lineup(payload, authenticated_owner_id="owner-1")
+    except PermissionError as exc:
+        assert "authenticated owner" in str(exc)
+    else:
+        raise AssertionError("cross-tenant lineup request was not rejected")

@@ -1,0 +1,138 @@
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from dna.blind_backtest import (
+    ActualResult,
+    FeatureRecord,
+    PregameProjection,
+    eligible_features,
+    generate_simple_recommendations,
+    lock_recommendations,
+    prior_week_history,
+    rolling_bias_update,
+    score_locked_recommendations,
+)
+
+CUTOFF = "2026-09-10T12:00:00Z"
+KICKOFF = "2026-09-10T20:00:00Z"
+
+
+def projection(player_id, position, points, week=1):
+    return PregameProjection(
+        player_id, position, player_id, week, points, max(0, points - 3),
+        points + 3, CUTOFF, "baseline-v1", "PPR", "snapshot-sha256",
+    )
+
+
+def test_week_one_starts_with_zero_current_season_performance():
+    rows = [
+        FeatureRecord("p1", "RB", "Player", 100, "2026-09-01T10:00:00Z", 2025, 17,
+                      "fantasy_points", "nflverse"),
+        FeatureRecord("p1", "RB", "Player", 12, "2026-09-01T10:00:00Z", 2026, 1,
+                      "fantasy_points", "nflverse"),
+    ]
+    eligible = eligible_features(rows, season=2026, target_week=1, cutoff=CUTOFF)
+    assert [(r.season, r.week) for r in eligible] == [(2025, 17)]
+
+
+def test_week_n_only_sees_prior_week_results_and_cutoff_known_features():
+    rows = [
+        FeatureRecord("p1", "WR", "Player", 8, "2026-09-15T10:00:00Z", 2026, 1,
+                      "fantasy_points", "nflverse"),
+        FeatureRecord("p1", "WR", "Player", 20, "2026-09-22T10:00:00Z", 2026, 2,
+                      "fantasy_points", "nflverse"),
+        FeatureRecord("p1", "WR", "Player", 5, "2026-09-18T10:00:00Z", 2026, 1,
+                      "injury_news", "timestamped-source"),
+    ]
+    eligible = eligible_features(
+        rows, season=2026, target_week=2, cutoff="2026-09-20T12:00:00Z"
+    )
+    assert [r.feature for r in eligible] == ["fantasy_points", "injury_news"]
+
+
+def test_late_arriving_data_is_excluded_even_if_its_week_is_prior():
+    row = FeatureRecord("p1", "QB", "Player", 22, "2026-09-12T00:00:00Z", 2026, 1,
+                        "fantasy_points", "late-feed")
+    assert eligible_features([row], season=2026, target_week=2,
+                              cutoff="2026-09-11T23:59:00Z") == []
+
+
+def test_projection_must_be_locked_before_player_kickoff():
+    rows = [projection("p1", "QB", 20)]
+    with pytest.raises(ValueError, match="late projection"):
+        lock_recommendations(
+            rows, week=1, kickoff_by_player={"p1": "2026-09-10T12:00:00Z"}
+        )
+
+
+def test_duplicate_projection_is_rejected():
+    with pytest.raises(ValueError, match="duplicate"):
+        lock_recommendations(
+            [projection("p1", "RB", 10), projection("p1", "RB", 11)],
+            week=1, kickoff_by_player={"p1": KICKOFF},
+        )
+
+
+def test_locked_forecast_is_immutable_and_scored_only_after_final_result():
+    locked = lock_recommendations(
+        [projection("p1", "RB", 15)], week=1, kickoff_by_player={"p1": KICKOFF}
+    )
+    with pytest.raises(TypeError):
+        locked[0]["projected_points"] = 999
+    provisional = ActualResult("p1", "RB", 1, 28, "2026-09-11T01:00:00Z",
+                               "provisional-feed", final=False)
+    assert score_locked_recommendations(locked, [provisional])["RB"]["n"] == 0
+    final = ActualResult("p1", "RB", 1, 18, "2026-09-12T01:00:00Z",
+                         "final-results-source", final=True)
+    report = score_locked_recommendations(locked, [final])
+    assert report["RB"]["n"] == 1
+    assert report["RB"]["mae"] == 3
+    assert locked[0]["projected_points"] == 15
+
+
+def test_position_scorecards_always_cover_all_six_positions():
+    positions = ["QB", "RB", "WR", "TE", "K", "DEF"]
+    projections = [projection(f"p{i}", pos, 10 + i) for i, pos in enumerate(positions)]
+    kickoff = {p.player_id: KICKOFF for p in projections}
+    locked = lock_recommendations(projections, week=1, kickoff_by_player=kickoff)
+    actuals = [
+        ActualResult(p.player_id, p.position, 1, p.projected_points + 1,
+                     "2026-09-12T01:00:00Z", "final-source")
+        for p in projections
+    ]
+    report = score_locked_recommendations(locked, actuals)
+    assert set(report) == set(positions)
+    assert all(report[p]["n"] == 1 for p in positions)
+    assert all(report[p]["mae"] == 1 for p in positions)
+
+
+def test_baseline_week_one_uses_preseason_prior_not_current_season_results():
+    players = [{"player_id": "p1", "position": "RB", "name": "Player",
+                "preseason_prior": 14.0}]
+    rows = generate_simple_recommendations(
+        players, week=1, issued_at=CUTOFF, model_version="blind-baseline-v1"
+    )
+    assert rows[0].projected_points == 14.0
+
+
+def test_prior_week_history_excludes_target_week_and_unfinalized_rows():
+    results = [
+        ActualResult("p1", "WR", 1, 10, "2026-09-15T01:00:00Z", "final"),
+        ActualResult("p1", "WR", 2, 30, "2026-09-22T01:00:00Z", "final"),
+        ActualResult("p1", "WR", 3, 99, "2026-09-29T01:00:00Z", "provisional", False),
+    ]
+    assert prior_week_history(results, target_week=2) == {"p1": (10,)}
+
+
+def test_learning_uses_shrinkage_and_minimum_sample_gate():
+    assert rolling_bias_update([2, 4, 6]) == 0
+    assert rolling_bias_update([2, 4, 6, 8], shrinkage=0.25) == 1.25
+    with pytest.raises(ValueError):
+        rolling_bias_update([1], shrinkage=0)
+
+
+def test_naive_timestamps_are_rejected():
+    with pytest.raises(ValueError, match="timezone-aware"):
+        FeatureRecord("p1", "QB", "Player", 10, "2026-09-01T10:00:00",
+                      2026, 0, "preseason", "source")

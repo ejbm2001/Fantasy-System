@@ -24,7 +24,7 @@ The 40+ TD bonuses are derived from play-by-play, not inferred from long-play ya
 ## Walk-forward design
 
 1. Week 1 player priors are computed from 2025 statistics only. No 2026 performance is used to build the preseason prior.
-2. Each week's candidate pool comes from the corresponding 2026 weekly roster snapshot, excludes explicit inactive/reserve statuses and excludes OUT/IR injury reports only when their `date_modified` precedes that week's cutoff.
+2. Each week's candidate pool comes from the corresponding 2026 weekly roster snapshot and excludes explicit inactive/reserve statuses. The published 2026 injury release has no per-row modification timestamp, so its statuses are not treated as pregame evidence.
 3. The forecast cutoff is 24 hours before the earliest scheduled kickoff of that week. Each player/team forecast must also precede that player's/team's kickoff.
 4. Later weeks may use only earlier-week results whose estimated finality timestamp precedes the forecast cutoff.
 5. The models are compared on the same forecast/player cohorts:
@@ -37,7 +37,7 @@ The 40+ TD bonuses are derived from play-by-play, not inferred from long-play ya
 
 - nflverse publishes week-level roster snapshots but not exact per-row capture timestamps. They are an eligibility proxy, not proof of the exact player pool known at the forecast cutoff.
 - The current public nflverse player/team stat releases do not publish per-row result-finalization timestamps. The builder records kickoff + 6 hours as an explicit *estimated* finality time. This is not a verified data-feed publication timestamp and later scoring corrections cannot be reconstructed from the current file alone.
-- Injury rows are filtered using their `date_modified` value. If an injury row was not preserved in the public weekly file, that historical information cannot be recovered.
+- The public 2026 injury release does not expose a per-row modification timestamp in its published schema, so injury report statuses are excluded from this blind replay rather than risk using post-cutoff information.
 - Only complete regular-season weeks are included. Future or partially completed weeks are excluded.
 - The model is a reproducible adaptive baseline, not the full D.N.A. production ensemble. It does not yet include timestamped historical betting-market, weather, full depth-chart, waiver availability, or league-specific opponent roster snapshots.
 - Player-level scorecards do not prove lineup win probability, waiver value, trade value, or matchup decision value. Those require historical league roster/opponent snapshots and the production decision engine.

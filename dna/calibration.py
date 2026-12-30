@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from math import isfinite, log, sqrt
+from math import ceil, isfinite, log, sqrt
 from typing import Literal
 
 ForecastKind = Literal["binary", "numeric"]
@@ -147,6 +147,7 @@ def build_calibration_report(
 
     scored: list[dict] = []
     binary_rows: list[tuple[float, int, str, str]] = []
+    chronological_rows: list[tuple[datetime, float, int, str]] = []
     numeric_errors: list[tuple[float, str, str]] = []
     for forecast_id, outcome in resolved.items():
         forecast = forecast_map[forecast_id]
@@ -157,6 +158,9 @@ def build_calibration_report(
             clipped = min(max(probability, 1e-15), 1 - 1e-15)
             log_loss = -(actual * log(clipped) + (1 - actual) * log(1 - clipped))
             binary_rows.append((probability, actual, forecast.category, forecast_id))
+            chronological_rows.append((
+                _aware(forecast.issued_at, "issued_at"), probability, actual, forecast_id
+            ))
             scored.append({"forecast_id": forecast_id, "kind": "binary",
                            "actual": bool(actual), "brier_score": round(brier, 6),
                            "log_loss": round(log_loss, 6)})
@@ -206,6 +210,77 @@ def build_calibration_report(
         }
 
     count = len(binary_rows)
+    chronological_rows.sort(key=lambda row: (row[0], row[3]))
+    chronological_status = "insufficient_temporal_sample"
+    chronological_report = {
+        "status": chronological_status,
+        "method": "chronological_last_30_percent_holdout",
+        "training_count": 0,
+        "holdout_count": 0,
+        "holdout_started_at": None,
+        "brier_score": None,
+        "log_loss": None,
+        "calibration_bins": [],
+    }
+    if count >= minimum_binary_sample:
+        holdout_count = max(30, ceil(count * 0.30))
+        training_count = count - holdout_count
+        if training_count >= 30:
+            holdout = chronological_rows[training_count:]
+            holdout_n = len(holdout)
+            holdout_brier = sum((p - actual) ** 2 for _, p, actual, _ in holdout) / holdout_n
+            holdout_log_loss = sum(
+                -(
+                    actual * log(min(max(p, 1e-15), 1 - 1e-15))
+                    + (1 - actual) * log(1 - min(max(p, 1e-15), 1 - 1e-15))
+                )
+                for _, p, actual, _ in holdout
+            ) / holdout_n
+            holdout_bins = []
+            for index in range(bins):
+                low, high = index / bins, (index + 1) / bins
+                group = [
+                    row for row in holdout
+                    if low <= row[1] < high or (index == bins - 1 and row[1] == 1)
+                ]
+                if not group:
+                    continue
+                n = len(group)
+                observed = sum(row[2] for row in group) / n
+                z = 1.96
+                denominator = 1 + z * z / n
+                center = (observed + z * z / (2 * n)) / denominator
+                margin = z * sqrt(
+                    observed * (1 - observed) / n + z * z / (4 * n * n)
+                ) / denominator
+                holdout_bins.append({
+                    "lower_bound": round(low, 3),
+                    "upper_bound": round(high, 3),
+                    "count": n,
+                    "mean_predicted_probability": round(
+                        sum(row[1] for row in group) / n, 4
+                    ),
+                    "observed_frequency": round(observed, 4),
+                    "observed_frequency_wilson_95_ci": [
+                        round(max(0.0, center - margin), 4),
+                        round(min(1.0, center + margin), 4),
+                    ],
+                })
+            chronological_status = "evaluated_descriptive_only"
+            chronological_report = {
+                "status": chronological_status,
+                "method": "chronological_last_30_percent_holdout",
+                "training_count": training_count,
+                "holdout_count": holdout_n,
+                "holdout_started_at": holdout[0][0].isoformat(),
+                "brier_score": round(holdout_brier, 6),
+                "log_loss": round(holdout_log_loss, 6),
+                "calibration_bins": holdout_bins,
+                "note": (
+                    "Holdout rows were ordered by forecast issue time and excluded from "
+                    "the earlier training period; this report does not train or adjust a model."
+                ),
+            }
     return {
         "as_of": as_of,
         "forecast_count": len(forecasts),
@@ -231,17 +306,27 @@ def build_calibration_report(
             "status": (
                 "insufficient_sample"
                 if count < minimum_binary_sample
-                else "sample_threshold_met_temporal_validation_required"
+                else (
+                    "sample_threshold_met_temporal_validation_required"
+                    if chronological_status != "evaluated_descriptive_only"
+                    else "temporal_holdout_evaluated_descriptive_only"
+                )
             ),
             "binary_sample_count": count,
             "minimum_binary_sample": minimum_binary_sample,
             "may_adjust_model_probabilities": False,
+            "chronological_validation_status": chronological_status,
             "reason": (
                 "Minimum resolved binary sample has not been reached."
                 if count < minimum_binary_sample
-                else "Aggregate sample size does not replace chronological holdout, calibration-slope/intercept, and independent validation."
+                else (
+                    "Chronological holdout could not be formed with at least 30 training and 30 holdout forecasts."
+                    if chronological_status != "evaluated_descriptive_only"
+                    else "Temporal holdout metrics are descriptive; independent validation, slope/intercept analysis, representative samples, and model governance remain required."
+                )
             ),
         },
+        "chronological_validation": chronological_report,
         "by_category": by_category,
         "scored_forecasts": scored,
         "guardrails": [

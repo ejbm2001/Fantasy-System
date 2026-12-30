@@ -51,6 +51,7 @@ def rank_waiver_candidates(
     session: Session,
     decisions: Sequence[WaiverOptimizationInput | Mapping[str, Any]],
     *,
+    authenticated_owner_id: str,
     pool: WaiverPoolSnapshot | None,
     eligibility: Mapping[str, WaiverCandidateEligibility],
     top_n: int = 5,
@@ -62,6 +63,10 @@ def rank_waiver_candidates(
     the optimizer's expected point delta: short-term delta for temporary intent and
     full-horizon delta for permanent intent. No invented composite score or odds.
     """
+    if not authenticated_owner_id.strip():
+        raise PermissionError("authenticated owner identity is required")
+    if pool is not None and pool.owner_id != authenticated_owner_id:
+        raise PermissionError("waiver pool does not belong to the authenticated owner")
     checked_at = now or datetime.now(UTC)
     if checked_at.tzinfo is None or checked_at.utcoffset() is None:
         raise ValueError("now must include a timezone")

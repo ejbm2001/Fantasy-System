@@ -1,0 +1,404 @@
+"""Open-pool-first lineup optimization.
+
+The engine starts with the complete provider-verified free-agent pool, ranks the
+best available players by position, then compares those players against every
+eligible current starter. It never assumes the current roster is the best pool.
+All projections and role-scenario probabilities are explicit upstream inputs.
+"""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime, timedelta
+from math import isfinite
+from typing import Any
+
+EXCLUDED_GAME_STATES = {"out", "inactive", "bye", "played", "ir"}
+RANKABLE_GAME_STATES = {"active", "probable", "questionable"}
+REQUIRED_EVIDENCE = {"projection", "availability", "role", "injury", "game_status"}
+EVIDENCE_MAX_AGE = {
+    "projection": timedelta(hours=6),
+    "availability": timedelta(hours=1),
+    "role": timedelta(hours=12),
+    "injury": timedelta(hours=2),
+    "game_status": timedelta(hours=1),
+}
+POSITION_ORDER = ("QB", "RB", "WR", "TE", "K", "DEF")
+POSITION_ALIASES = {"W/R/T": {"RB", "WR", "TE"}, "FLEX": {"RB", "WR", "TE"}}
+
+
+def _utc(value: datetime, field_name: str) -> datetime:
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError(f"{field_name} must be timezone-aware")
+    return value.astimezone(UTC)
+
+
+def _expand_positions(values: tuple[str, ...] | list[str]) -> set[str]:
+    expanded: set[str] = set()
+    for raw in values:
+        value = raw.strip().upper()
+        expanded.update(POSITION_ALIASES.get(value, {value}))
+    return expanded
+
+
+@dataclass(frozen=True)
+class EvidenceRecord:
+    category: str
+    source: str
+    source_record_id: str
+    retrieved_at: datetime
+    state: str = "verified"
+
+
+@dataclass(frozen=True)
+class RoleScenario:
+    name: str
+    probability: float
+    projected_points: float
+    condition: str
+    source: str
+    source_record_id: str
+    retrieved_at: datetime
+
+
+@dataclass(frozen=True)
+class PlayerOption:
+    player_id: str
+    name: str
+    position: str
+    eligible_positions: tuple[str, ...]
+    availability: str
+    game_status: str
+    projected_points: float
+    retrieved_at: datetime
+    source: str
+    source_record_id: str
+    evidence: tuple[EvidenceRecord, ...]
+    role_scenarios: tuple[RoleScenario, ...] = ()
+    droppable: bool = True
+    roster_priority_cost: float = 0.0
+
+
+@dataclass(frozen=True)
+class LineupSlot:
+    slot_id: str
+    eligible_positions: tuple[str, ...]
+    starter_player_id: str
+
+
+@dataclass(frozen=True)
+class OpenPoolLineupRequest:
+    owner_id: str
+    league_id: str
+    season: int
+    week: int
+    checked_at: datetime
+    roster_snapshot_complete: bool
+    free_agent_pool_complete: bool
+    league_settings_verified: bool
+    roster: tuple[PlayerOption, ...]
+    available_players: tuple[PlayerOption, ...]
+    lineup_slots: tuple[LineupSlot, ...]
+    top_n_per_position: int = 2
+    minimum_start_upgrade: float = 0.5
+
+
+def _validate_player(player: PlayerOption, now: datetime) -> list[str]:
+    issues: list[str] = []
+    if not all(value.strip() for value in (
+        player.player_id, player.name, player.position, player.source, player.source_record_id
+    )):
+        issues.append("player identity and source provenance are required")
+    if player.availability not in {"rostered", "available"}:
+        issues.append(f"{player.player_id}: availability is not verified")
+    if not player.eligible_positions:
+        issues.append(f"{player.player_id}: league eligibility is missing")
+    if not isfinite(player.projected_points) or player.projected_points < 0:
+        issues.append(f"{player.player_id}: projection is invalid")
+    try:
+        retrieved = _utc(player.retrieved_at, "player retrieved_at")
+    except ValueError as exc:
+        issues.append(f"{player.player_id}: {exc}")
+        retrieved = now
+    age = now - retrieved
+    if age < timedelta(0) or age > timedelta(hours=6):
+        issues.append(f"{player.player_id}: player snapshot is stale or future-dated")
+
+    records = {record.category.strip().lower(): record for record in player.evidence}
+    missing = REQUIRED_EVIDENCE - set(records)
+    issues.extend(f"{player.player_id}: missing {category} evidence" for category in sorted(missing))
+    for category, record in records.items():
+        if record.state != "verified":
+            issues.append(f"{player.player_id}: {category} evidence is not verified")
+        try:
+            evidence_time = _utc(record.retrieved_at, f"{category} evidence timestamp")
+        except ValueError as exc:
+            issues.append(f"{player.player_id}: {exc}")
+            continue
+        max_age = EVIDENCE_MAX_AGE.get(category, timedelta(hours=6))
+        evidence_age = now - evidence_time
+        if evidence_age < timedelta(0) or evidence_age > max_age:
+            issues.append(f"{player.player_id}: {category} evidence is stale or future-dated")
+
+    if player.role_scenarios:
+        total_probability = 0.0
+        for scenario in player.role_scenarios:
+            if not all(value.strip() for value in (
+                scenario.name, scenario.condition, scenario.source, scenario.source_record_id
+            )):
+                issues.append(f"{player.player_id}: role scenario provenance is incomplete")
+            if not isfinite(scenario.probability) or not 0 < scenario.probability <= 1:
+                issues.append(f"{player.player_id}: role scenario probability is invalid")
+            if not isfinite(scenario.projected_points) or scenario.projected_points < 0:
+                issues.append(f"{player.player_id}: role scenario projection is invalid")
+            try:
+                scenario_time = _utc(scenario.retrieved_at, "role scenario timestamp")
+            except ValueError as exc:
+                issues.append(f"{player.player_id}: {exc}")
+                continue
+            scenario_age = now - scenario_time
+            if scenario_age < timedelta(0) or scenario_age > timedelta(hours=6):
+                issues.append(f"{player.player_id}: role scenario is stale or future-dated")
+            total_probability += scenario.probability
+        if abs(total_probability - 1.0) > 1e-6:
+            issues.append(f"{player.player_id}: role scenario probabilities must sum to 1")
+    return issues
+
+
+def _expected_points(player: PlayerOption) -> float:
+    if not player.role_scenarios:
+        return float(player.projected_points)
+    return sum(
+        scenario.probability * scenario.projected_points
+        for scenario in player.role_scenarios
+    )
+
+
+def _candidate_status(player: PlayerOption) -> str:
+    return player.game_status.strip().lower()
+
+
+def _slot_eligible(player: PlayerOption, slot: LineupSlot) -> bool:
+    player_positions = _expand_positions(player.eligible_positions)
+    slot_positions = _expand_positions(slot.eligible_positions)
+    return player.position.strip().upper() in slot_positions and bool(player_positions & slot_positions)
+
+
+def optimize_open_pool_lineup(
+    request: OpenPoolLineupRequest | dict[str, Any],
+) -> dict[str, Any]:
+    """Rank the available pool first, then compare its top options to the roster.
+
+    A recommendation is review-only. The function never submits a lineup change,
+    waiver claim, add, or drop.
+    """
+    item = request if isinstance(request, OpenPoolLineupRequest) else OpenPoolLineupRequest(**request)
+    now = _utc(item.checked_at, "checked_at")
+    if not item.owner_id.strip() or not item.league_id.strip():
+        raise ValueError("authenticated owner and exact league identity are required")
+    if not 2000 <= item.season <= 2100 or not 1 <= item.week <= 22:
+        raise ValueError("season or week is outside the supported range")
+    if not 1 <= item.top_n_per_position <= 10:
+        raise ValueError("top_n_per_position must be between 1 and 10")
+    if item.minimum_start_upgrade < 0 or not isfinite(item.minimum_start_upgrade):
+        raise ValueError("minimum_start_upgrade must be finite and non-negative")
+
+    blockers = []
+    if not item.roster_snapshot_complete:
+        blockers.append("complete provider-verified roster snapshot is required")
+    if not item.free_agent_pool_complete:
+        blockers.append("complete provider-verified free-agent pool is required")
+    if not item.league_settings_verified:
+        blockers.append("verified league settings and lineup eligibility are required")
+    if not item.roster or not item.available_players or not item.lineup_slots:
+        blockers.append("roster, available pool, and lineup slots must all be supplied")
+    if blockers:
+        return {
+            "status": "blocked",
+            "recommendations": [],
+            "best_two_available_by_position": {},
+            "blockers": blockers,
+            "execution": "not_performed",
+        }
+
+    roster_ids = [player.player_id for player in item.roster]
+    available_ids = [player.player_id for player in item.available_players]
+    if len(roster_ids) != len(set(roster_ids)) or len(available_ids) != len(set(available_ids)):
+        raise ValueError("player IDs must be unique within each provider snapshot")
+    if set(roster_ids) & set(available_ids):
+        raise ValueError("a player cannot be both rostered and available in the same snapshot")
+    if any(player.availability != "rostered" for player in item.roster):
+        raise ValueError("every current-roster player must have rostered availability")
+    if any(player.availability != "available" for player in item.available_players):
+        raise ValueError("every pool member must be provider-confirmed available")
+    if len({slot.slot_id for slot in item.lineup_slots}) != len(item.lineup_slots):
+        raise ValueError("lineup slot IDs must be unique")
+
+    player_issues = []
+    for player in (*item.roster, *item.available_players):
+        player_issues.extend(_validate_player(player, now))
+    if player_issues:
+        return {
+            "status": "blocked",
+            "recommendations": [],
+            "best_two_available_by_position": {},
+            "blockers": player_issues,
+            "execution": "not_performed",
+        }
+
+    roster_by_id = {player.player_id: player for player in item.roster}
+    for slot in item.lineup_slots:
+        if slot.starter_player_id not in roster_by_id:
+            raise ValueError(f"starter {slot.starter_player_id} is not in the verified roster")
+        if not _slot_eligible(roster_by_id[slot.starter_player_id], slot):
+            raise ValueError(f"starter {slot.starter_player_id} is not eligible for {slot.slot_id}")
+
+    excluded = []
+    rankable = []
+    unknown = []
+    for player in item.available_players:
+        state = _candidate_status(player)
+        if state in EXCLUDED_GAME_STATES:
+            excluded.append({"player_id": player.player_id, "reason": state})
+        elif state in RANKABLE_GAME_STATES:
+            rankable.append(player)
+        else:
+            unknown.append(player.player_id)
+
+    if unknown:
+        return {
+            "status": "partial",
+            "recommendations": [],
+            "best_two_available_by_position": {},
+            "excluded_candidates": excluded,
+            "blockers": [
+                f"{player_id}: game status is unknown; full-pool ranking withheld"
+                for player_id in unknown
+            ],
+            "execution": "not_performed",
+        }
+
+    by_position: dict[str, list[PlayerOption]] = {}
+    for position in POSITION_ORDER:
+        candidates = [p for p in rankable if p.position.strip().upper() == position]
+        candidates.sort(key=lambda p: (-_expected_points(p), p.player_id))
+        by_position[position] = candidates[: item.top_n_per_position]
+
+    best_two = {
+        position: [
+            {
+                "player_id": player.player_id,
+                "name": player.name,
+                "position": position,
+                "expected_weekly_points": round(_expected_points(player), 3),
+                "game_status": _candidate_status(player),
+                "role_scenarios": [
+                    {
+                        "name": scenario.name,
+                        "condition": scenario.condition,
+                        "probability": scenario.probability,
+                        "projected_points": scenario.projected_points,
+                        "source": scenario.source,
+                        "source_record_id": scenario.source_record_id,
+                    }
+                    for scenario in player.role_scenarios
+                ],
+            }
+            for player in candidates
+        ]
+        for position, candidates in by_position.items()
+        if candidates
+    }
+
+    comparisons = []
+    recommendations = []
+    for position, candidates in by_position.items():
+        for candidate in candidates:
+            eligible_starters = [
+                (slot, roster_by_id[slot.starter_player_id])
+                for slot in item.lineup_slots
+                if _slot_eligible(candidate, slot)
+            ]
+            if not eligible_starters:
+                comparisons.append({
+                    "available_player_id": candidate.player_id,
+                    "available_player_name": candidate.name,
+                    "position": position,
+                    "comparison_status": "no_eligible_starting_slot",
+                })
+                continue
+            slot, weakest_starter = min(
+                eligible_starters,
+                key=lambda pair: (_expected_points(pair[1]), pair[0].slot_id),
+            )
+            delta = _expected_points(candidate) - _expected_points(weakest_starter)
+            comparison = {
+                "available_player_id": candidate.player_id,
+                "available_player_name": candidate.name,
+                "position": position,
+                "compared_against_player_id": weakest_starter.player_id,
+                "compared_against_player_name": weakest_starter.name,
+                "lineup_slot": slot.slot_id,
+                "available_expected_points": round(_expected_points(candidate), 3),
+                "current_starter_expected_points": round(_expected_points(weakest_starter), 3),
+                "expected_point_advantage": round(delta, 3),
+                "comparison_status": (
+                    "potential_lineup_upgrade"
+                    if delta > item.minimum_start_upgrade
+                    else "no_lineup_upgrade"
+                ),
+            }
+            comparisons.append(comparison)
+            if delta > item.minimum_start_upgrade:
+                bench = [
+                    player for player in item.roster
+                    if player.player_id not in {s.starter_player_id for s in item.lineup_slots}
+                    and player.droppable
+                ]
+                drop = min(
+                    bench,
+                    key=lambda player: (
+                        _expected_points(player) + player.roster_priority_cost,
+                        player.player_id,
+                    ),
+                    default=None,
+                )
+                recommendations.append({
+                    **comparison,
+                    "suggested_action": "consider_add_and_start",
+                    "drop_candidate": (
+                        {
+                            "player_id": drop.player_id,
+                            "name": drop.name,
+                            "expected_weekly_points": round(_expected_points(drop), 3),
+                            "roster_priority_cost": drop.roster_priority_cost,
+                        }
+                        if drop else None
+                    ),
+                    "requires_human_review": True,
+                })
+
+    recommendations.sort(
+        key=lambda row: (-row["expected_point_advantage"], row["available_player_id"])
+    )
+    return {
+        "status": "evaluated",
+        "owner_id": item.owner_id,
+        "league_id": item.league_id,
+        "season": item.season,
+        "week": item.week,
+        "checked_at": now.isoformat(),
+        "ranking_method": "provider_available_pool_expected_weekly_points",
+        "best_two_available_by_position": best_two,
+        "comparisons_to_current_starters": comparisons,
+        "recommendations": recommendations,
+        "excluded_candidates": excluded,
+        "ranking_completeness": "complete",
+        "decision_authority": "human_review_required",
+        "execution": "not_performed",
+        "limitations": [
+            "The provider must supply a complete, fresh roster and available-player pool.",
+            "All projections and role-scenario probabilities are upstream inputs.",
+            "Conditional teammate-return scenarios are displayed and weighted only when supplied.",
+            "No transaction or lineup change is executed by this optimizer.",
+        ],
+    }

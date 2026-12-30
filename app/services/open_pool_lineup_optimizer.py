@@ -69,6 +69,7 @@ class PlayerOption:
     game_status: str
     projected_points: float
     retrieved_at: datetime
+    kickoff_at: datetime
     source: str
     source_record_id: str
     evidence: tuple[EvidenceRecord, ...]
@@ -157,6 +158,10 @@ def _validate_player(player: PlayerOption, now: datetime) -> list[str]:
     age = now - retrieved
     if age < timedelta(0) or age > timedelta(hours=6):
         issues.append(f"{player.player_id}: player snapshot is stale or future-dated")
+    try:
+        _utc(player.kickoff_at, "player kickoff_at")
+    except ValueError as exc:
+        issues.append(f"{player.player_id}: {exc}")
 
     records = {record.category.strip().lower(): record for record in player.evidence}
     if len(records) != len(player.evidence):
@@ -214,6 +219,12 @@ def _expected_points(player: PlayerOption) -> float:
 
 def _candidate_status(player: PlayerOption) -> str:
     return player.game_status.strip().lower()
+
+
+def _is_locked(player: PlayerOption, now: datetime) -> bool:
+    return _candidate_status(player) == "played" or _utc(
+        player.kickoff_at, "player kickoff_at"
+    ) <= now
 
 
 def _slot_eligible(player: PlayerOption, slot: LineupSlot) -> bool:
@@ -332,6 +343,8 @@ def optimize_open_pool_lineup(
         state = _candidate_status(player)
         if state in EXCLUDED_GAME_STATES:
             excluded.append({"player_id": player.player_id, "reason": state})
+        elif _is_locked(player, now):
+            excluded.append({"player_id": player.player_id, "reason": "already_started_or_locked"})
         elif state in RANKABLE_GAME_STATES:
             rankable.append(player)
         else:
@@ -364,6 +377,7 @@ def optimize_open_pool_lineup(
                 "position": position,
                 "expected_weekly_points": round(_expected_points(player), 3),
                 "game_status": _candidate_status(player),
+                "kickoff_at": _utc(player.kickoff_at, "player kickoff_at").isoformat(),
                 "role_scenarios": [
                     {
                         "name": scenario.name,
@@ -414,6 +428,14 @@ def optimize_open_pool_lineup(
                     "current_expected_points": round(_expected_points(roster_player), 3),
                     "expected_point_advantage": round(delta, 3),
                     "candidate_outscores_current_player": delta > 0,
+                    "current_slot_locked": _is_locked(roster_player, now),
+                    "candidate_kickoff_at": _utc(candidate.kickoff_at, "candidate kickoff_at").isoformat(),
+                    "current_player_kickoff_at": _utc(roster_player.kickoff_at, "roster player kickoff_at").isoformat(),
+                    "late_swap_eligible": (
+                        not _is_locked(roster_player, now)
+                        and _utc(candidate.kickoff_at, "candidate kickoff_at")
+                        > _utc(roster_player.kickoff_at, "roster player kickoff_at")
+                    ),
                 }
                 shared_roster.append((roster_player, comparison))
                 roster_comparisons.append(comparison)
@@ -422,8 +444,15 @@ def optimize_open_pool_lineup(
                 (slot, roster_by_id[slot.starter_player_id])
                 for slot in item.lineup_slots
                 if _slot_eligible(candidate, slot)
+                and not _is_locked(roster_by_id[slot.starter_player_id], now)
             ]
             if not eligible_starters:
+                starter_comparisons.append({
+                    "available_player_id": candidate.player_id,
+                    "available_player_name": candidate.name,
+                    "position": position,
+                    "comparison_status": "all_eligible_starters_locked",
+                })
                 continue
             slot, weakest_starter = min(
                 eligible_starters,
@@ -440,6 +469,12 @@ def optimize_open_pool_lineup(
                 "available_expected_points": round(_expected_points(candidate), 3),
                 "current_starter_expected_points": round(_expected_points(weakest_starter), 3),
                 "expected_point_advantage": round(delta, 3),
+                "candidate_kickoff_at": _utc(candidate.kickoff_at, "candidate kickoff_at").isoformat(),
+                "current_starter_kickoff_at": _utc(weakest_starter.kickoff_at, "starter kickoff_at").isoformat(),
+                "late_swap_eligible": (
+                    _utc(candidate.kickoff_at, "candidate kickoff_at")
+                    > _utc(weakest_starter.kickoff_at, "starter kickoff_at")
+                ),
                 "comparison_status": (
                     "potential_lineup_upgrade"
                     if delta > item.minimum_start_upgrade
@@ -500,6 +535,7 @@ def optimize_open_pool_lineup(
             "All projections and role-scenario probabilities are upstream inputs.",
             "Conditional teammate-return scenarios are displayed and weighted only when supplied.",
             "A candidate is compared with every rostered player eligible for the same lineup slot.",
+            "Kickoff times identify locked players and whether a later-starting candidate preserves a late-swap window.",
             "No transaction or lineup change is executed by this optimizer.",
         ],
     }

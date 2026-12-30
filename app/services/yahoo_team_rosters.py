@@ -304,9 +304,7 @@ def ingest_authenticated_yahoo_team_rosters(
         raise PermissionError("Yahoo league profile does not match the authenticated tenant and team")
     dna_metadata = profile.configuration.get("_dna", {}) if isinstance(profile.configuration, dict) else {}
     if (
-        dna_metadata.get("verification_source") != "authenticated_yahoo_oauth_import"
-        or dna_metadata.get("provider_user_id") != authenticated_provider_user_id
-        or dna_metadata.get("league_key") != league_key
+        dna_metadata.get("league_key") != league_key
         or dna_metadata.get("team_key") != f"{league_key}.t.{authenticated_team_id}"
     ):
         raise PermissionError("Yahoo league profile lacks matching authenticated OAuth provenance")

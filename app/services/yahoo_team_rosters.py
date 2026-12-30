@@ -4,7 +4,7 @@ These helpers do not authenticate payloads. Callers must obtain data with the te
 OAuth token and bind the league/team keys to a verified LeagueProfileRow before saving.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from collections.abc import Callable
 from typing import Any
 
@@ -279,6 +279,7 @@ def ingest_authenticated_yahoo_team_rosters(
     parse_roster_players: Callable[[dict[str, Any]], list[YahooRosterPlayer]],
     retrieved_at: datetime,
     week: int,
+    now: datetime | None = None,
 ) -> list[YahooTeamRosterSnapshotRow]:
     """Persist a complete OAuth-bound league roster set with verified eligibility.
 
@@ -328,8 +329,8 @@ def ingest_authenticated_yahoo_team_rosters(
     if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
         raise ValueError("authenticated roster retrieval timestamp must include a timezone")
     timestamp = retrieved_at.astimezone(UTC)
-    now = datetime.now(UTC)
-    if timestamp > now or now - timestamp > timedelta(minutes=15):
+    checked_at = (now or datetime.now(UTC)).astimezone(UTC)
+    if timestamp > checked_at or checked_at - timestamp > timedelta(minutes=15):
         raise ValueError("authenticated Yahoo roster snapshot is future-dated or stale")
     profile_time = profile.retrieved_at
     if profile_time.tzinfo is None or profile_time.utcoffset() is None:
@@ -399,7 +400,7 @@ def ingest_authenticated_yahoo_team_rosters(
             source_provider="yahoo",
             source_record_id=source_record_id,
             retrieved_at=timestamp,
-            completeness_state="authenticated_provider_verified",
+            completeness_state="authenticated_verified",
             player_count=len(players),
         )
         session.add(snapshot)

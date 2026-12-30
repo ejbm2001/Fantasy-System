@@ -9,7 +9,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import re
-from collections.abc import Iterable
 
 from .market_feed import MarketFeedResult, NFLMarketLine
 from .stadium_registry import StadiumRegistryResult

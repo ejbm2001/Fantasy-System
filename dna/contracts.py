@@ -87,7 +87,7 @@ def assess_contract_event(
     now_utc = now.astimezone(UTC)
     latest = max(item.retrieved_at.astimezone(UTC) for item in event.evidence)
     stale = any(
-        (now_utc - item.retrieved_at.astimezone(timezone.utc)).total_seconds()
+        (now_utc - item.retrieved_at.astimezone(UTC)).total_seconds()
         > max_age_hours * 3600 for item in event.evidence
     )
     unknown = any(item.status is EvidenceStatus.UNKNOWN for item in event.evidence)

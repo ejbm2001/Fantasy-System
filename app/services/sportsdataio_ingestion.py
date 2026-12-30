@@ -28,6 +28,7 @@ from app.services.integrity_firewall import (
     hash_payload,
 )
 from app.services.nfl_ingestion import NFLClaim, ingest_nfl_claim
+from app.services.player_identity import register_player_crosswalk
 from app.services.sportsdataio_api import SportsDataIOClient
 
 SOURCE_KEY = "sportsdataio"
@@ -191,6 +192,45 @@ def ingest_sportsdataio_feeds(
         counts[claim.category.value] += 1
 
     with session.begin_nested():
+        # SportsDataIO exposes its own PlayerID plus a SportRadarPlayerID
+        # cross-reference in Player Details. Join that UUID to the exact
+        # Sportradar ID bridge first; never infer this mapping from names.
+        for detail in player_details:
+            raw_sportsdata_id = detail.get("PlayerID")
+            raw_sportradar_id = detail.get("SportRadarPlayerID")
+            if (
+                raw_sportsdata_id is None
+                or str(raw_sportsdata_id).strip() == ""
+                or raw_sportradar_id is None
+                or str(raw_sportradar_id).strip() == ""
+            ):
+                continue
+            sportsdata_id = str(raw_sportsdata_id).strip()
+            sportradar_id = str(raw_sportradar_id).strip()
+            bridge = session.scalar(
+                select(PlayerCrosswalkRow).where(
+                    PlayerCrosswalkRow.provider == "sportradar",
+                    PlayerCrosswalkRow.provider_player_id == sportradar_id,
+                )
+            )
+            if bridge is None:
+                continue
+            if session.get(NFLPlayerRow, bridge.canonical_player_id) is None:
+                raise SportsDataIOMappingError(
+                    "SportRadar crosswalk points to an unknown canonical player"
+                )
+            try:
+                register_player_crosswalk(
+                    session,
+                    provider=SOURCE_KEY,
+                    provider_player_id=sportsdata_id,
+                    canonical_player_id=bridge.canonical_player_id,
+                )
+            except (LookupError, ValueError) as exc:
+                raise SportsDataIOMappingError(
+                    "SportsDataIO PlayerID conflicts with its documented SportRadar cross-reference"
+                ) from exc
+
         for row in profiles:
             provider_id = _required_id(row, "PlayerID")
             first = str(row.get("FirstName") or "").strip()

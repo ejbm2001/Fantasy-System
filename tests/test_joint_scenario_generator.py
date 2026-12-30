@@ -1,0 +1,114 @@
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from pydantic import ValidationError
+
+from app.services.joint_scenario_generator import (
+    JointScenarioGenerationRequest,
+    generate_joint_matchup_scenarios,
+)
+
+NOW = datetime(2026, 12, 29, 18, tzinfo=UTC)
+
+
+def request(**overrides):
+    values = {
+        "league_id": "league-1",
+        "league_configuration_hash": "a" * 64,
+        "scoring_format": "standard",
+        "slot_counts": {"QB": 1, "WR": 1},
+        "user_lineup": {
+            "QB": [{"player_id": "qb-a", "eligible_slots": ["QB"], "eligibility_verified": True}],
+            "WR": [{"player_id": "wr-a", "eligible_slots": ["WR"], "eligibility_verified": True}],
+        },
+        "opponent_lineup": {
+            "QB": [{"player_id": "qb-b", "eligible_slots": ["QB"], "eligibility_verified": True}],
+            "WR": [{"player_id": "wr-b", "eligible_slots": ["WR"], "eligibility_verified": True}],
+        },
+        "issued_at": NOW - timedelta(minutes=10),
+        "lock_at": NOW + timedelta(hours=1),
+        "event_cutoff_at": NOW + timedelta(hours=3),
+        "environments": [
+            {
+                "label": "neutral",
+                "probability": 0.7,
+                "player_outcomes": {
+                    "qb-a": [15, 20], "wr-a": [8, 12],
+                    "qb-b": [14, 19], "wr-b": [9, 13],
+                },
+                "source": "verified-model",
+                "source_record_id": "env-neutral-1",
+                "model_version": "distribution-v1",
+                "retrieved_at": NOW - timedelta(minutes=5),
+                "confidence": 0.8,
+            },
+            {
+                "label": "high-scoring",
+                "probability": 0.3,
+                "player_outcomes": {
+                    "qb-a": [22, 28], "wr-a": [14, 20],
+                    "qb-b": [20, 26], "wr-b": [13, 19],
+                },
+                "source": "verified-model",
+                "source_record_id": "env-high-1",
+                "model_version": "distribution-v1",
+                "retrieved_at": NOW - timedelta(minutes=5),
+                "confidence": 0.8,
+            },
+        ],
+        "samples_per_environment": 20,
+        "random_seed": 42,
+    }
+    values.update(overrides)
+    return JointScenarioGenerationRequest(**values)
+
+
+def test_generator_builds_complete_weighted_joint_scenarios():
+    result = generate_joint_matchup_scenarios(request(), now=NOW)
+    matchup = result["matchup"]
+    assert len(matchup.scenarios) == 40
+    assert abs(sum(item.probability for item in matchup.scenarios) - 1.0) < 1e-9
+    expected_players = {"qb-a", "wr-a", "qb-b", "wr-b"}
+    assert all(set(item.player_points) == expected_players for item in matchup.scenarios)
+    assert len(result["scenario_provenance"]) == 40
+    assert result["generation"]["calibrated"] is False
+
+
+def test_generator_is_deterministic_for_a_fixed_seed():
+    first = generate_joint_matchup_scenarios(request(), now=NOW)
+    second = generate_joint_matchup_scenarios(request(), now=NOW)
+    assert [item.model_dump() for item in first["matchup"].scenarios] == [
+        item.model_dump() for item in second["matchup"].scenarios
+    ]
+
+
+def test_generator_rejects_missing_player_distribution():
+    payload = request()
+    environments = payload.environments.copy()
+    broken = environments[0].model_copy(
+        update={"player_outcomes": {"qb-a": [10, 11]}}
+    )
+    environments[0] = broken
+    invalid = payload.model_copy(update={"environments": environments})
+    with pytest.raises(ValueError, match="exactly every player"):
+        generate_joint_matchup_scenarios(invalid, now=NOW)
+
+
+def test_generator_rejects_environment_probabilities_not_summing_to_one():
+    with pytest.raises(ValidationError, match="probabilities must sum to 1"):
+        request(environments=[
+            request().environments[0].model_copy(update={"probability": 0.6}),
+            request().environments[1].model_copy(update={"probability": 0.3}),
+        ])
+
+
+def test_generator_rejects_stale_environment_data():
+    payload = request()
+    old_environment = payload.environments[0].model_copy(
+        update={"retrieved_at": NOW - timedelta(hours=7)}
+    )
+    invalid = payload.model_copy(
+        update={"environments": [old_environment, payload.environments[1]]}
+    )
+    with pytest.raises(ValueError, match="stale or future-dated"):
+        generate_joint_matchup_scenarios(invalid, now=NOW)

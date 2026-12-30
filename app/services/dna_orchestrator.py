@@ -8,6 +8,7 @@ silently alter projections or probabilities.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+import hashlib
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -254,6 +255,15 @@ def orchestrate_matchup_win_forecast(
         raise ValueError("provider-verified league profile for this exact team is required")
     if profile.configuration_hash.lower() != str(raw.get("league_configuration_hash", "")).lower():
         raise ValueError("matchup scoring configuration hash does not match the persisted league profile")
+    declared_scoring = profile.configuration.get("scoring_format")
+    if declared_scoring is None:
+        scoring_config = profile.configuration.get("scoring")
+        if isinstance(scoring_config, str):
+            declared_scoring = scoring_config
+        elif isinstance(scoring_config, dict):
+            declared_scoring = scoring_config.get("format") or scoring_config.get("name")
+    if not declared_scoring or str(raw.get("scoring_format", "")).strip().lower() != str(declared_scoring).strip().lower():
+        raise ValueError("matchup scoring format does not match the persisted league configuration")
     if raw.get("league_id") != request.scope.league_id:
         raise ValueError("matchup league ID does not match the requested league")
     if raw.get("issued_at") is None:
@@ -329,7 +339,11 @@ def orchestrate_matchup_win_forecast(
     for slot, assignment in user_assignments:
         player_id = str(assignment["player_id"]).strip()
         row = roster_by_id[player_id]
-        retrieved_at = _aware_utc(row.retrieved_at, f"roster eligibility for {player_id}")
+        retrieved_at = row.retrieved_at
+        if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
+            retrieved_at = retrieved_at.replace(tzinfo=UTC)
+        else:
+            retrieved_at = retrieved_at.astimezone(UTC)
         if (
             row.verification_state != "verified"
             or row.source_provider.strip().lower() != request.scope.provider.strip().lower()
@@ -362,15 +376,25 @@ def orchestrate_matchup_win_forecast(
     if set(scenario_provenance) != scenario_labels:
         raise ValueError("every joint scenario must have exactly one provenance record")
     provenance_rows = []
+    scenario_model_versions = set()
     for label in sorted(scenario_labels):
         evidence = scenario_provenance[label]
         source = str(evidence.get("source", "")).strip()
         record_id = str(evidence.get("source_record_id", "")).strip()
         model_version = str(evidence.get("model_version", "")).strip()
-        retrieved_at = _aware_utc(evidence.get("retrieved_at"), f"scenario provenance {label} retrieved_at")
+        raw_retrieved_at = evidence.get("retrieved_at")
+        if isinstance(raw_retrieved_at, str):
+            try:
+                raw_retrieved_at = datetime.fromisoformat(raw_retrieved_at.replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise ValueError(f"scenario {label} retrieved_at must be a timezone-aware timestamp") from exc
+        if not isinstance(raw_retrieved_at, datetime):
+            raise ValueError(f"scenario {label} retrieved_at is required")
+        retrieved_at = _aware_utc(raw_retrieved_at, f"scenario provenance {label} retrieved_at")
         confidence = evidence.get("confidence")
         if not source or not record_id or not model_version:
             raise ValueError(f"scenario {label} is missing source or model provenance")
+        scenario_model_versions.add(model_version)
         if retrieved_at > checked_at or checked_at - retrieved_at > timedelta(hours=6):
             raise ValueError(f"scenario {label} provenance is stale or future-dated")
         if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1:
@@ -384,11 +408,14 @@ def orchestrate_matchup_win_forecast(
             "confidence": float(confidence),
         })
 
+    if len(scenario_model_versions) != 1:
+        raise ValueError("all joint scenarios must come from the same distribution model version")
     analysis = analyze_matchup_scenarios(validated, now=checked_at)
-    subject_id = (
+    subject_identity = (
         f"{request.scope.league_id}:{request.scope.team_id}:{opponent_team_id}:"
         f"{request.scope.season}:w{week}"
     )
+    subject_id = "matchup:" + hashlib.sha256(subject_identity.encode("utf-8")).hexdigest()
     forecast = record_probability_forecast(
         session,
         owner_id=request.scope.owner_id,

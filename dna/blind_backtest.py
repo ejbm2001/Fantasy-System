@@ -7,11 +7,11 @@ point values are supplied by a versioned scoring layer.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from math import isfinite, sqrt
 from statistics import mean
 from types import MappingProxyType
-from typing import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 
 POSITIONS = ("QB", "RB", "WR", "TE", "K", "DEF")
 
@@ -20,7 +20,7 @@ def _dt(value: str | datetime) -> datetime:
     parsed = datetime.fromisoformat(value.replace("Z", "+00:00")) if isinstance(value, str) else value
     if parsed.tzinfo is None:
         raise ValueError("timestamps must be timezone-aware")
-    return parsed.astimezone(timezone.utc)
+    return parsed.astimezone(UTC)
 
 
 @dataclass(frozen=True)

@@ -145,10 +145,10 @@ def scenario_input(**overrides):
 
 def test_orchestrator_overrides_untrusted_gate_booleans_and_runs_analysis():
     result = orchestrate_matchup_decision(
-        authenticated_owner_id="owner-1",
         truth_snapshot(),
         request(),
         scenario_input(),
+        authenticated_owner_id="owner-1",
         now=NOW,
     )
     assert result["status"] == "ready_for_review"
@@ -161,7 +161,7 @@ def test_orchestrator_overrides_untrusted_gate_booleans_and_runs_analysis():
 
 def test_orchestrator_blocks_fixture_or_mismatched_league_truth():
     snapshot = truth_snapshot(verification_state="fixture_unverified")
-    result = orchestrate_matchup_decision(snapshot, request(), scenario_input(), now=NOW)
+    result = orchestrate_matchup_decision(snapshot, request(), scenario_input(), authenticated_owner_id="owner-1", now=NOW)
     assert result["status"] == "blocked"
     assert "SNAPSHOT_NOT_PROVIDER_VERIFIED" in result["truth_gate"]["reason_codes"]
     assert result["analysis"] is None
@@ -170,7 +170,7 @@ def test_orchestrator_blocks_fixture_or_mismatched_league_truth():
 def test_orchestrator_rejects_scenario_from_another_league():
     payload = scenario_input(league_id="other-league")
     with pytest.raises(ValueError, match="does not match"):
-        orchestrate_matchup_decision(truth_snapshot(), request(), payload, now=NOW)
+        orchestrate_matchup_decision(truth_snapshot(), request(), payload, authenticated_owner_id="owner-1", now=NOW)
 
 
 def test_orchestrator_rejects_player_not_in_league_decision_scope():
@@ -189,8 +189,8 @@ def test_supplemental_intelligence_is_provenance_only():
         retrieved_at=NOW - timedelta(minutes=3),
     )
     result = orchestrate_matchup_decision(
-        authenticated_owner_id="owner-1",
         truth_snapshot(), request(), scenario_input(),
+        authenticated_owner_id="owner-1",
         now=NOW, intelligence_signals=[signal],
     )
     assert result["analysis"]["intelligence_signals"][0]["effect_on_projection"] == "none"
@@ -208,8 +208,8 @@ def test_orchestrator_rejects_future_dated_intelligence_signal():
     )
     with pytest.raises(ValueError, match="future-dated"):
         orchestrate_matchup_decision(
-        authenticated_owner_id="owner-1",
             truth_snapshot(), request(), scenario_input(),
+            authenticated_owner_id="owner-1",
             now=NOW, intelligence_signals=[signal],
         )
 
@@ -220,8 +220,8 @@ def test_team_probability_requires_full_verified_roster_coverage():
         opponent_roster_complete=True,
     )
     result = orchestrate_matchup_decision(
-        authenticated_owner_id="owner-1",
         snapshot, request(), scenario_input(),
+        authenticated_owner_id="owner-1",
         now=NOW,
         required_lineup_player_ids=frozenset({"player-a", "player-b"}),
     )

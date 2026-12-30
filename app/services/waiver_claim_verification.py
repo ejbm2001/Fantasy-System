@@ -1,6 +1,7 @@
 """Verify waiver evidence references against the registered point-in-time claim ledger."""
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import SourceClaimRow, SourceRegistryRow
@@ -32,7 +33,7 @@ def _verify_claim(
         or claim.evidence_class != "verified_fact"
     ):
         raise PermissionError("waiver evidence does not resolve to a verified source claim for this player")
-    registry = session.get(SourceRegistryRow, claim.source_key)
+    registry = session.scalar(select(SourceRegistryRow).where(\n        SourceRegistryRow.provider_key == claim.source_key\n    ))
     if registry is None or not registry.enabled or category not in registry.supported_categories:
         raise PermissionError("waiver evidence source is not enabled for this category")
     captured_at = _utc(claim.captured_at)

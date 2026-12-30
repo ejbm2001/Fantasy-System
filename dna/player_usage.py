@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 from statistics import mean
-from typing import Iterable
+from collections.abc import Iterable
 
 from .models import EvidenceStatus
 from .player_stats_feed import PlayerUsageRecord

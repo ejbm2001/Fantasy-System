@@ -211,12 +211,14 @@ def generate_simple_recommendations(
 
 
 def prior_week_history(
-    results: Sequence[ActualResult], *, target_week: int, position: str | None = None
+    results: Sequence[ActualResult], *, target_week: int, as_of: str | datetime,
+    position: str | None = None,
 ) -> dict[str, tuple[float, ...]]:
-    """Build learning inputs from final earlier-week outcomes only."""
+    """Build learning inputs from prior-week outcomes finalized by the cutoff."""
+    cutoff = _dt(as_of)
     grouped: dict[str, list[tuple[int, float]]] = {}
     for row in results:
-        if not row.final or row.week >= target_week:
+        if not row.final or row.week >= target_week or _dt(row.finalized_at) > cutoff:
             continue
         if position is not None and row.position != position:
             continue

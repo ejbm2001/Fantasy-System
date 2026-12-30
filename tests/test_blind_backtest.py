@@ -5,6 +5,7 @@ from dna.blind_backtest import (
     FeatureRecord,
     PregameProjection,
     eligible_features,
+    generate_adaptive_recommendations,
     generate_simple_recommendations,
     lock_recommendations,
     prior_week_history,
@@ -149,3 +150,32 @@ def test_non_finite_forecast_and_actual_values_are_rejected():
 def test_actual_result_requires_source():
     with pytest.raises(ValueError, match="source"):
         ActualResult("p1", "QB", 1, 10, KICKOFF, "")
+
+
+
+def test_adaptive_model_starts_with_preseason_prior_and_learns_only_from_prior_weeks():
+    players = [{"player_id": "p1", "position": "WR", "name": "Player",
+                "preseason_prior": 10.0}]
+    week_one = generate_adaptive_recommendations(
+        players, week=1, issued_at=CUTOFF, model_version="dna-adaptive-v1"
+    )
+    assert week_one[0].projected_points == 10.0
+    week_two = generate_adaptive_recommendations(
+        players, week=2, issued_at="2026-09-17T12:00:00Z",
+        model_version="dna-adaptive-v1", prior_points={"p1": [20.0]},
+    )
+    # One prior game receives 25% weight; no target-week or future result is supplied.
+    assert week_two[0].projected_points == 12.5
+    assert week_two[0].week == 2
+
+
+def test_adaptive_model_uses_recent_form_with_preseason_shrinkage():
+    players = [{"player_id": "p1", "position": "RB", "name": "Player",
+                "preseason_prior": 10.0}]
+    row = generate_adaptive_recommendations(
+        players, week=5, issued_at="2026-10-01T12:00:00Z",
+        model_version="dna-adaptive-v1",
+        prior_points={"p1": [10.0, 20.0, 30.0, 40.0]},
+    )[0]
+    assert row.projected_points > 10.0
+    assert row.projected_points < 40.0

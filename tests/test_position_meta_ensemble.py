@@ -1,5 +1,10 @@
 from dna.blind_backtest import ActualResult
-from dna.position_meta_ensemble import BASE_MODELS, build_meta_ensemble_ledger, walk_forward_model_weights
+from dna.position_meta_ensemble import (
+    BASE_MODELS,
+    build_meta_ensemble_ledger,
+    build_position_champion_ledger,
+    walk_forward_model_weights,
+)
 
 
 def _row(model, week, player, points, rank=1):
@@ -84,3 +89,42 @@ def test_meta_ensemble_locks_predictions_for_every_position_and_week():
     assert all(row["locked"] for row in ledger)
     assert all(row["model_version"] == "dna-position-meta-ensemble-v1" for row in ledger)
     assert set(weights) == {f"1:{position}" for position in positions}
+
+
+def test_point_and_ranking_champions_are_selected_from_prior_weeks_only():
+    ledgers = {model: [] for model in BASE_MODELS}
+    actuals = []
+    for index in range(25):
+        player = f"rb-{index}"
+        actual_points = 30.0 - index
+        actuals.append(
+            ActualResult(player, "RB", 1, actual_points, "2026-09-12T01:00:00Z", "final")
+        )
+        # Adaptive is the only point-accurate model. All rank fields reproduce
+        # the actual order, so ties resolve to the lower-error adaptive model.
+        for model in BASE_MODELS:
+            error = 0.0 if model == "dna_adaptive" else 5.0
+            ledgers[model].append(
+                _row(model, 1, player, actual_points + error, rank=index + 1)
+            )
+            ledgers[model].append(
+                _row(model, 2, player, actual_points + error, rank=index + 1)
+            )
+    # Target-week actuals are deliberately present but must never enter selection.
+    actuals.extend(
+        ActualResult(f"rb-{i}", "RB", 2, 999.0, "2026-09-12T01:00:00Z", "future")
+        for i in range(25)
+    )
+    ledger, choices = build_position_champion_ledger(
+        ledgers, actuals,
+        [{"week": 1, "issued_at": "2026-09-11T00:00:00Z"},
+         {"week": 2, "issued_at": "2026-09-13T00:00:00Z"}],
+        min_point_samples=20, min_rank_weeks=1,
+    )
+    assert choices["2:RB"] == {
+        "point_model": "dna_adaptive",
+        "ranking_model": "dna_adaptive",
+    }
+    week_two = [row for row in ledger if row["week"] == 2]
+    assert len(week_two) == 25
+    assert all(row["model_version"] == "dna-position-champion-v1" for row in week_two)

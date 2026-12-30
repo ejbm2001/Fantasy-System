@@ -149,32 +149,46 @@ def score_locked_recommendations(
 ) -> dict[str, dict]:
     """Score only final results; locked forecast rows are never changed."""
     actuals = {(r.player_id, r.week): r for r in results if r.final}
-    grouped: dict[str, list[tuple[float, float, int]]] = {p: [] for p in POSITIONS}
+    grouped: dict[str, list[tuple[int, float, float, int]]] = {p: [] for p in POSITIONS}
     for forecast in ledger:
         result = actuals.get((forecast["player_id"], forecast["week"]))
         if result is None or result.position != forecast["position"]:
             continue
         grouped[result.position].append((
-            float(forecast["projected_points"]), result.actual_points, int(forecast["rank"])
+            result.week, float(forecast["projected_points"]),
+            result.actual_points, int(forecast["rank"])
         ))
     return {
         position: {
             "n": len(rows),
-            "mae": mean(abs(pred - actual) for pred, actual, _ in rows) if rows else None,
-            "rmse": sqrt(mean((pred - actual) ** 2 for pred, actual, _ in rows)) if rows else None,
-            "bias": mean(pred - actual for pred, actual, _ in rows) if rows else None,
+            "mae": mean(abs(pred - actual) for _, pred, actual, _ in rows) if rows else None,
+            "rmse": sqrt(mean((pred - actual) ** 2 for _, pred, actual, _ in rows)) if rows else None,
+            "bias": mean(pred - actual for _, pred, actual, _ in rows) if rows else None,
             "top_12_actual_top_12_hit_rate": _top_k_hit_rate(rows, 12),
         }
         for position, rows in grouped.items()
     }
 
 
-def _top_k_hit_rate(rows: Sequence[tuple[float, float, int]], k: int) -> float | None:
+def _top_k_hit_rate(
+    rows: Sequence[tuple[int, float, float, int]], k: int
+) -> float | None:
+    """Aggregate weekly top-k overlap; never rank a whole season as one slate."""
     if not rows:
         return None
-    predicted = sorted(range(len(rows)), key=lambda i: rows[i][2])[: min(k, len(rows))]
-    actual = sorted(range(len(rows)), key=lambda i: (-rows[i][1], rows[i][2]))[: min(k, len(rows))]
-    return len(set(predicted) & set(actual)) / len(predicted)
+    by_week: dict[int, list[tuple[float, float, int]]] = {}
+    for week, projected, actual, rank in rows:
+        by_week.setdefault(week, []).append((projected, actual, rank))
+    hits = selected = 0
+    for week_rows in by_week.values():
+        take = min(k, len(week_rows))
+        predicted = sorted(week_rows, key=lambda item: item[2])[:take]
+        actual = sorted(week_rows, key=lambda item: (-item[1], item[2]))[:take]
+        predicted_ids = {id(item) for item in predicted}
+        actual_ids = {id(item) for item in actual}
+        hits += len(predicted_ids & actual_ids)
+        selected += take
+    return hits / selected if selected else None
 
 
 def rolling_bias_update(

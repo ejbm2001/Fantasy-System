@@ -65,17 +65,9 @@ def make_token(subject="alice"):
     )
 
 
-def test_matchup_forecast_route_requires_authentication(client):
-    response = client.post(
-        "/v1/dna/leagues/yahoo/123/matchups/forecast",
-        json={},
-    )
-    assert response.status_code == 401
-
-
-def test_matchup_forecast_route_requires_connected_yahoo_account(client):
+def valid_payload():
     now = datetime.now(UTC)
-    body = {
+    return {
         "season": 2026,
         "week": 16,
         "season_type": "REG",
@@ -110,9 +102,20 @@ def test_matchup_forecast_route_requires_connected_yahoo_account(client):
             "random_seed": 1,
         },
     }
+
+
+def test_matchup_forecast_route_requires_authentication(client):
     response = client.post(
         "/v1/dna/leagues/yahoo/123/matchups/forecast",
-        json=body,
+        json=valid_payload(),
+    )
+    assert response.status_code == 401
+
+
+def test_matchup_forecast_route_requires_connected_yahoo_account(client):
+    response = client.post(
+        "/v1/dna/leagues/yahoo/123/matchups/forecast",
+        json=valid_payload(),
         headers={"Authorization": f"Bearer {make_token()}"},
     )
     assert response.status_code == 409

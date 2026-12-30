@@ -135,7 +135,7 @@ def evaluate_counterfactual_regret(
             raise PermissionError("projection source claim does not match decision scope or value")
         actual_claim = verified_actual_claims.get(item.actual_source_record_id)
         if actual_claim is None:
-            raise PermissionError("actual result does not resolve to a verified result claim")
+            raise PermissionError("actual result does not resolve to one of the verified result claims")
         expected_actual = {
             "league_id": payload.league_id,
             "season": payload.season,

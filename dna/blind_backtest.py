@@ -233,3 +233,47 @@ def prior_week_history(
         player_id: tuple(points for _, points in sorted(rows))
         for player_id, rows in grouped.items()
     }
+
+
+def generate_adaptive_recommendations(
+    players: Sequence[Mapping], *, week: int, issued_at: str, model_version: str,
+    scoring_format: str = "Return of the Masters", prior_points: Mapping[str, Sequence[float]] | None = None,
+) -> tuple[PregameProjection, ...]:
+    """Walk-forward projection with preseason shrinkage and recent-form weighting.
+
+    The target week is never read. Prior results must already have been filtered
+    by their finalization timestamp at the forecast cutoff.
+    """
+    prior_points = prior_points or {}
+    projections = []
+    for player in players:
+        history = [float(x) for x in prior_points.get(str(player["player_id"]), ())]
+        preseason = float(player.get("preseason_prior", 0.0))
+        if history:
+            season_average = mean(history)
+            recent_average = mean(history[-3:])
+            learned_average = 0.65 * season_average + 0.35 * recent_average
+            current_weight = min(0.80, len(history) / (len(history) + 3.0))
+            estimate = (1.0 - current_weight) * preseason + current_weight * learned_average
+            if len(history) >= 2:
+                variance = mean((value - season_average) ** 2 for value in history)
+                spread = max(2.0, sqrt(variance) * 1.28)
+            else:
+                spread = max(2.0, abs(estimate) * 0.35)
+        else:
+            estimate = preseason
+            spread = max(2.0, abs(estimate) * 0.35)
+        projections.append(PregameProjection(
+            player_id=str(player["player_id"]),
+            position=str(player["position"]),
+            name=str(player["name"]),
+            week=week,
+            projected_points=estimate,
+            lower_points=max(0.0, estimate - spread),
+            upper_points=estimate + spread,
+            issued_at=issued_at,
+            model_version=model_version,
+            scoring_format=scoring_format,
+            source_snapshot=str(player.get("source_snapshot", "nflverse-weekly-roster-snapshot")),
+        ))
+    return tuple(projections)

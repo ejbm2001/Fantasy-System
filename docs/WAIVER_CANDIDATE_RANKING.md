@@ -6,6 +6,7 @@ Implemented on `integration/dna-central-orchestrator-2026-12-29`; exact-head CI 
 ## Entry point
 `app.services.waiver_ranker.rank_waiver_candidates`
 
+- Requires the authenticated tenant ID to match the waiver pool owner.
 - Requires a fresh, complete, provider-verified waiver pool.
 - Requires exactly one evaluated add/drop comparison and a fresh, verified eligibility record for every player in that complete pool. Missing candidates block the ranking rather than silently disappearing.
 - Requires all candidate evaluations to match the same owner/provider/league/season/week/configuration scope.

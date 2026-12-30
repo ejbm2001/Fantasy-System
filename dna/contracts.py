@@ -8,12 +8,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 from .models import EvidenceRecord, EvidenceStatus
 
 
-class ContractEventKind(str, Enum):
+class ContractEventKind(StrEnum):
     EXTENSION = "extension"
     NEW_TEAM_CONTRACT = "new_team_contract"
     RAISE = "raise"

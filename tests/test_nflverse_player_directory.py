@@ -1,5 +1,6 @@
 from datetime import UTC, datetime
 
+import httpx
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -10,6 +11,7 @@ from app.integrations.nflverse_player_directory import (
     PlayerDirectoryError,
     import_ffverse_player_id_bridge,
     import_nflverse_player_directory,
+    fetch_ffverse_player_id_bridge_with_revision,
     parse_ffverse_player_id_bridge,
     parse_nflverse_player_directory,
 )
@@ -277,3 +279,28 @@ def test_candidate_batch_replay_is_revision_scoped_and_row_order_independent(ses
     assert revised["batch_reused"] == 0
     assert session.query(PlayerIdentityCandidateBatchRow).count() == 2
     assert session.query(PlayerIdentityCandidateRow).count() == 4
+
+
+def test_bridge_fetch_captures_upstream_revision_validator_and_content_fallback():
+    body = (
+        "gsis_id,sportradar_id,yahoo_id,espn_id,sleeper_id,fantasy_data_id,"
+        "pff_id,pfr_id,mfl_id\\n"
+        "gsis-1,sr-1,y-1,e-1,s-1,fd-1,pff-1,pfr-1,mfl-1\\n"
+    )
+
+    def with_etag(request):
+        return httpx.Response(200, text=body, headers={"ETag": '"upstream-v2"'})
+
+    client = httpx.Client(transport=httpx.MockTransport(with_etag))
+    rows, revision = fetch_ffverse_player_id_bridge_with_revision(client=client)
+    client.close()
+    assert rows[0]["yahoo_id"] == "y-1"
+    assert revision == 'etag:"upstream-v2"'
+
+    def without_validator(request):
+        return httpx.Response(200, text=body)
+
+    client = httpx.Client(transport=httpx.MockTransport(without_validator))
+    _, fallback_revision = fetch_ffverse_player_id_bridge_with_revision(client=client)
+    client.close()
+    assert fallback_revision.startswith("content-sha256:")

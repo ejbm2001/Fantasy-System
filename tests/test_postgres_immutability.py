@@ -104,6 +104,9 @@ def test_postgres_migrations_install_working_immutability_triggers():
             "dna_source_forecast_evaluations_immutable",
             "dna_forecast_adjudication_immutable",
             "dna_feed_fetch_audits_immutable",
+            "dna_player_identity_candidate_batches_immutable",
+            "dna_player_identity_candidates_immutable",
+            "dna_player_identity_candidate_approvals_immutable",
         }
 
         connection.execute(

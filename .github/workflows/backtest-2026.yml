@@ -27,21 +27,26 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
-      - name: Run blind backtest unit tests
-        run: pytest -q tests/test_blind_backtest.py
+      - name: Run blind backtest and meta-ensemble tests
+        run: pytest -q tests/test_blind_backtest.py tests/test_position_meta_ensemble.py
       - name: Acquire point-in-time source data and build 2026 test input
         run: |
           mkdir -p artifacts
           python scripts/build_2026_backtest_input.py --output artifacts/2026-blind-input.json
-      - name: Run chronological model comparison
+      - name: Run chronological base-model comparison
         run: |
           python scripts/run_blind_backtest.py \
             --input artifacts/2026-blind-input.json \
             --output artifacts/2026-blind-report.json
+      - name: Run position-specific walk-forward meta-ensemble challenger
+        run: |
+          python scripts/run_meta_ensemble_backtest.py \
+            --input artifacts/2026-blind-input.json \
+            --output artifacts/2026-meta-ensemble-report.json
       - name: Upload immutable input, model ledgers and scorecards
         uses: actions/upload-artifact@v4
         with:
-          name: dna-2026-blind-backtest
-          path: artifacts/2026-blind-*.json
+          name: dna-2026-blind-backtest-meta-ensemble
+          path: artifacts/2026-*-*.json
           if-no-files-found: error
           retention-days: 90

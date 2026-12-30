@@ -284,8 +284,8 @@ def test_candidate_batch_replay_is_revision_scoped_and_row_order_independent(ses
 def test_bridge_fetch_captures_upstream_revision_validator_and_content_fallback():
     body = (
         "gsis_id,sportradar_id,yahoo_id,espn_id,sleeper_id,fantasy_data_id,"
-        "pff_id,pfr_id,mfl_id\\n"
-        "gsis-1,sr-1,y-1,e-1,s-1,fd-1,pff-1,pfr-1,mfl-1\\n"
+        "pff_id,pfr_id,mfl_id\n"
+        "gsis-1,sr-1,y-1,e-1,s-1,fd-1,pff-1,pfr-1,mfl-1\n"
     )
 
     def with_etag(request):

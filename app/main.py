@@ -2230,18 +2230,18 @@ def create_authenticated_matchup_forecast(
         )
         if tokens is None:
             raise HTTPException(status_code=409, detail="Yahoo account is not connected")
-        generation = payload.generation_request.model_copy(
-            update={"issued_at": checked_at}
-        )
+        generation = payload.generation_request.model_copy(update={"issued_at": checked_at})
         if generation.league_id != league_id:
             raise ValueError("joint scenario league identity is invalid")
-        profile = session.scalar(select(LeagueProfileRow).where(
-            LeagueProfileRow.owner_id == user.user_id,
-            LeagueProfileRow.provider == "yahoo",
-            LeagueProfileRow.provider_user_id == provider_user_id,
-            LeagueProfileRow.provider_league_id == league_id,
-            LeagueProfileRow.season == payload.season,
-        ))
+        profile = session.scalar(
+            select(LeagueProfileRow).where(
+                LeagueProfileRow.owner_id == user.user_id,
+                LeagueProfileRow.provider == "yahoo",
+                LeagueProfileRow.provider_user_id == provider_user_id,
+                LeagueProfileRow.provider_league_id == league_id,
+                LeagueProfileRow.season == payload.season,
+            )
+        )
         if profile is None:
             raise ValueError("verified Yahoo league profile is required")
         if generation.league_configuration_hash.lower() != profile.configuration_hash.lower():
@@ -2254,7 +2254,10 @@ def create_authenticated_matchup_forecast(
                 configured_scoring = scoring.get("format") or scoring.get("name")
             elif isinstance(scoring, str):
                 configured_scoring = scoring
-        if not configured_scoring or generation.scoring_format.strip().lower() != str(configured_scoring).strip().lower():
+        if (
+            not configured_scoring
+            or generation.scoring_format.strip().lower() != str(configured_scoring).strip().lower()
+        ):
             raise ValueError("joint scenario scoring format does not match verified Yahoo settings")
         configured_slots = configuration.get("roster")
         if isinstance(configured_slots, dict):
@@ -2297,7 +2300,9 @@ def create_authenticated_matchup_forecast(
             if count > 0
         }
         if not expected_slots or supplied_slots != expected_slots:
-            raise ValueError("joint scenario lineup slots do not match verified Yahoo roster settings")
+            raise ValueError(
+                "joint scenario lineup slots do not match verified Yahoo roster settings"
+            )
         relevant_ids = frozenset(
             assignment.player_id
             for lineup in (generation.user_lineup, generation.opponent_lineup)
@@ -2357,7 +2362,9 @@ def create_authenticated_matchup_forecast(
         ) from exc
     except (YahooOAuthError, TokenVaultUnavailable) as exc:
         session.rollback()
-        raise HTTPException(status_code=502, detail="Yahoo account credentials are unavailable") from exc
+        raise HTTPException(
+            status_code=502, detail="Yahoo account credentials are unavailable"
+        ) from exc
     except ValueError as exc:
         session.rollback()
         raise HTTPException(status_code=409, detail=str(exc)) from exc

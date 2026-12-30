@@ -87,7 +87,15 @@ def kickoff_for(game: dict) -> datetime:
     time = str(game.get("gametime") or "").strip()
     if not date or not time:
         raise ValueError(f"schedule row lacks date/time for {game.get('game_id')}")
-    parsed = datetime.strptime(f"{date} {time}", "%Y-%m-%d %H:%M")
+    parsed = None
+    for pattern in ("%Y-%m-%d %H:%M", "%Y-%m-%d %I:%M %p"):
+        try:
+            parsed = datetime.strptime(f"{date} {time}", pattern)
+            break
+        except ValueError:
+            continue
+    if parsed is None:
+        raise ValueError(f"unrecognized schedule kickoff time: {date} {time}")
     return parsed.replace(tzinfo=EASTERN).astimezone(ZoneInfo("UTC"))
 
 
@@ -441,7 +449,7 @@ def build(args: argparse.Namespace) -> dict:
                 continue
             modified = datetime.fromisoformat(raw_date.replace("Z", "+00:00"))
             if modified.tzinfo is None:
-                continue
+                modified = modified.replace(tzinfo=ZoneInfo("UTC"))
             status = str(row.get("report_status") or "").strip().casefold()
             old = injury_by_week[week].get(player_id)
             if old is None or modified > old[0]:
@@ -535,6 +543,23 @@ def build(args: argparse.Namespace) -> dict:
         player_list = list(candidates.values())
         if not player_list:
             continue
+        # An active weekly-roster player with no official player-stat row is assigned
+        # zero for that completed game. Explicit game-day inactives were filtered above.
+        actual_ids = player_actuals_by_week[week]
+        for candidate in player_list:
+            player_id = candidate["player_id"]
+            if candidate["position"] == "DEF" or player_id in actual_ids:
+                continue
+            kickoff = datetime.fromisoformat(candidate["kickoff_at"])
+            actual_results.append({
+                "player_id": player_id,
+                "position": candidate["position"],
+                "week": week,
+                "actual_points": 0.0,
+                "finalized_at": (kickoff + timedelta(hours=6)).isoformat(),
+                "source": "nflverse:weekly_roster_no_player_stats_row;zero_inferred",
+                "final": True,
+            })
         weeks_input.append({
             "week": week,
             "issued_at": issued_at.isoformat(),
@@ -581,7 +606,13 @@ def build(args: argparse.Namespace) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", required=True, type=argparse.ArgumentParser()._option_string_actions.get("--output", None))
+    parser.add_argument("--output", required=True)
+    args = parser.parse_args()
+    payload = build(args)
+    with open(args.output, "w", encoding="utf-8") as handle:
+        json.dump(payload, handle, indent=2)
+    print(json.dumps(payload["coverage"], indent=2))
+    print(f"source manifest contains {len(payload['data_manifest'])} verified datasets")
     return 0
 
 

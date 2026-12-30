@@ -220,7 +220,7 @@ def generate_simple_recommendations(
             name=str(player["name"]),
             week=week,
             projected_points=estimate,
-            lower_points=max(0.0, estimate - spread),
+            lower_points=estimate - spread,
             upper_points=estimate + spread,
             issued_at=issued_at,
             model_version=model_version,

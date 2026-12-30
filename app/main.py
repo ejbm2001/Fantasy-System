@@ -2073,18 +2073,16 @@ def rank_authenticated_yahoo_waivers(
             detail="Exactly one connected Yahoo account is required for waiver ranking",
         )
     provider_user_id = token_rows[0].provider_user_id
-    profile = session.scalar(select(LeagueProfileRow).where(
-        LeagueProfileRow.owner_id == user.user_id,
-        LeagueProfileRow.provider == "yahoo",
-        LeagueProfileRow.provider_user_id == provider_user_id,
-        LeagueProfileRow.provider_league_id == league_id,
-        LeagueProfileRow.season == payload.season,
-    ))
-    if (
-        profile is None
-        or profile.verification_state != "verified"
-        or not profile.provider_team_id
-    ):
+    profile = session.scalar(
+        select(LeagueProfileRow).where(
+            LeagueProfileRow.owner_id == user.user_id,
+            LeagueProfileRow.provider == "yahoo",
+            LeagueProfileRow.provider_user_id == provider_user_id,
+            LeagueProfileRow.provider_league_id == league_id,
+            LeagueProfileRow.season == payload.season,
+        )
+    )
+    if profile is None or profile.verification_state != "verified" or not profile.provider_team_id:
         raise HTTPException(
             status_code=409,
             detail="A verified Yahoo league and exact team import is required",
@@ -2097,7 +2095,9 @@ def rank_authenticated_yahoo_waivers(
     profile_age = checked_at - profile_retrieved_at
     if profile_age < timedelta(0) or profile_age > timedelta(hours=24):
         raise HTTPException(status_code=409, detail="Yahoo league settings snapshot is stale")
-    dna_meta = profile.configuration.get("_dna", {}) if isinstance(profile.configuration, dict) else {}
+    dna_meta = (
+        profile.configuration.get("_dna", {}) if isinstance(profile.configuration, dict) else {}
+    )
     league_key = str(dna_meta.get("league_key", "")).strip()
     if (
         dna_meta.get("verification_source") != "authenticated_yahoo_oauth_import"
@@ -2117,7 +2117,9 @@ def rank_authenticated_yahoo_waivers(
             raise HTTPException(status_code=409, detail="Yahoo account is not connected")
         expires_at = tokens.get("expires_at")
         if expires_at is None:
-            raise HTTPException(status_code=409, detail="Yahoo token expiry is unavailable; reconnect")
+            raise HTTPException(
+                status_code=409, detail="Yahoo token expiry is unavailable; reconnect"
+            )
         if expires_at.tzinfo is None:
             expires_at = expires_at.replace(tzinfo=UTC)
         if expires_at <= checked_at:
@@ -2144,10 +2146,7 @@ def rank_authenticated_yahoo_waivers(
             access_token=tokens["access_token"],
             now=checked_at,
         )
-        candidates = [
-            WaiverRankingCandidate.model_validate(item)
-            for item in payload.candidates
-        ]
+        candidates = [WaiverRankingCandidate.model_validate(item) for item in payload.candidates]
         for candidate in candidates:
             decision = candidate.decision
             if (
@@ -2158,7 +2157,9 @@ def rank_authenticated_yahoo_waivers(
                 or decision.week != payload.week
                 or decision.league_configuration_hash != profile.configuration_hash
             ):
-                raise PermissionError("candidate league/team scope does not match authenticated Yahoo profile")
+                raise PermissionError(
+                    "candidate league/team scope does not match authenticated Yahoo profile"
+                )
             verify_waiver_candidate_claims(session, candidate, now=checked_at)
         result = orchestrate_waiver_ranking(
             session,

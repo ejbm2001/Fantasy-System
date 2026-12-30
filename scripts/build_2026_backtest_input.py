@@ -466,7 +466,7 @@ def build(args: argparse.Namespace) -> dict:
                 f"expected {expected_defenses}"
             )
 
-    injury_by_week: dict[int, dict[str, tuple[datetime, str]]] = defaultdict(dict)
+    injury_by_week: dict[int, dict[str, list[tuple[datetime, str]]]] = defaultdict(lambda: defaultdict(list))
     for row in injury_rows:
         try:
             if int(row.get("season") or 0) != 2026:
@@ -480,9 +480,7 @@ def build(args: argparse.Namespace) -> dict:
             if modified.tzinfo is None:
                 modified = modified.replace(tzinfo=ZoneInfo("UTC"))
             status = str(row.get("report_status") or "").strip().casefold()
-            old = injury_by_week[week].get(player_id)
-            if old is None or modified > old[0]:
-                injury_by_week[week][player_id] = (modified, status)
+            injury_by_week[week][player_id].append((modified, status))
         except (TypeError, ValueError):
             continue
 
@@ -533,8 +531,12 @@ def build(args: argparse.Namespace) -> dict:
             status = str(row.get("status_description_abbr") or row.get("status") or "").strip().upper()
             if status in {"INA", "INACTIVE", "RES", "IR", "PUP", "NFI", "SUS", "CUT"}:
                 continue
-            injury = injury_by_week[week].get(player_id)
-            if injury and injury[0].astimezone(ZoneInfo("UTC")) <= issued_at and injury[1] in {"out", "ir"}:
+            eligible_injury_rows = [
+                item for item in injury_by_week[week].get(player_id, ())
+                if item[0].astimezone(ZoneInfo("UTC")) <= issued_at
+            ]
+            injury = max(eligible_injury_rows, key=lambda item: item[0]) if eligible_injury_rows else None
+            if injury and injury[1] in {"out", "ir"}:
                 excluded_injury += 1
                 continue
             if player_id in candidates:

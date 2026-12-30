@@ -118,8 +118,8 @@ def normalize_usage_payload(
             raise ValueError(f"{name} must be timezone-aware")
     if max_age.total_seconds() < 0 or max_future_skew.total_seconds() < 0:
         raise ValueError("freshness windows cannot be negative")
-    now_utc = now.astimezone(timezone.utc)
-    retrieved_utc = retrieved_at.astimezone(timezone.utc)
+    now_utc = now.astimezone(UTC)
+    retrieved_utc = retrieved_at.astimezone(UTC)
     if retrieved_utc > now_utc + max_future_skew:
         raise ValueError("retrieved_at is implausibly in the future")
     try:

@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import create_engine, select
@@ -329,7 +329,7 @@ def authenticated_profile(session):
         },
         configuration_hash="a" * 64,
         verification_state="verified",
-        retrieved_at=NOW.replace(minute=55),
+        retrieved_at=NOW - timedelta(minutes=5),
     )
     session.add(profile)
     session.flush()
@@ -355,7 +355,7 @@ def authenticated_ingest(session, profile, *, owner="tenant-a", parse=None):
                 )
             ]
         ),
-        retrieved_at=NOW.replace(minute=59),
+        retrieved_at=NOW - timedelta(minutes=1),
         week=17,
         now=NOW,
     )

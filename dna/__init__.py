@@ -4,6 +4,16 @@ Pure analysis APIs are exposed here for integration into the application
 orchestrator. They do not perform roster writes or imply calibrated forecasts.
 """
 
+from .contracts import ContractAssessment, ContractEvent, ContractEventKind, assess_contract_event
+from .contract_monitoring import (
+    ContractChange,
+    ContractChangeClass,
+    ContractProductionReview,
+    ContractSnapshot,
+    UsageWindow,
+    compare_contract_usage,
+    detect_contract_change,
+)
 from .competitive_urgency import (
     CompetitiveContext,
     CompetitiveUrgencyAssessment,
@@ -41,6 +51,14 @@ from .team_motivation import TeamMotivationAssessment, assess_team_motivation
 from .team_standings_feed import ESPNStandingsAdapter, NFLTeamStanding, TeamStandingsResult
 
 __all__ = [
+    "ContractAssessment",
+    "ContractChange",
+    "ContractChangeClass",
+    "ContractEvent",
+    "ContractEventKind",
+    "ContractProductionReview",
+    "ContractSnapshot",
+    "UsageWindow",
     "CompetitiveContext",
     "CompetitiveUrgencyAssessment",
     "EvidenceRecord",
@@ -64,7 +82,10 @@ __all__ = [
     "TeamMotivationAssessment",
     "TeamStandingsResult",
     "WorkloadReadiness",
+    "assess_contract_event",
     "assess_competitive_urgency",
+    "compare_contract_usage",
+    "detect_contract_change",
     "assess_eliminated_team_rookies",
     "assess_injury_decision",
     "assess_team_motivation",

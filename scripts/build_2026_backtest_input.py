@@ -33,7 +33,6 @@ URLS = {
     "team_2025": f"{BASE}/stats_team/stats_team_week_2025.csv",
     "team_2026": f"{BASE}/stats_team/stats_team_week_2026.csv",
     "rosters_2026": f"{BASE}/weekly_rosters/roster_weekly_2026.csv",
-    "injuries_2026": f"{BASE}/injuries/injuries_2026.csv",
     "games": f"{BASE}/schedules/games.csv",
     "pbp_2025": f"{BASE}/pbp/play_by_play_2025.parquet",
     "pbp_2026": f"{BASE}/pbp/play_by_play_2026.parquet",
@@ -317,7 +316,6 @@ def build() -> dict:
     team_headers_2025, team_rows_2025 = csv_rows(downloaded["team_2025"], "2025 team stats")
     team_headers_2026, team_rows_2026 = csv_rows(downloaded["team_2026"], "2026 team stats")
     roster_headers, roster_rows = csv_rows(downloaded["rosters_2026"], "2026 weekly rosters")
-    injury_headers, injury_rows = csv_rows(downloaded["injuries_2026"], "2026 injuries")
     _players_headers, players_rows = csv_rows(downloaded["players"], "player directory")
 
     required_player_fields = {
@@ -342,13 +340,6 @@ def build() -> dict:
     missing_roster = required_roster_fields - set(roster_headers)
     if missing_roster:
         raise RuntimeError(f"weekly roster schema missing {sorted(missing_roster)}")
-    required_injury_fields = {
-        "season", "week", "gsis_id", "date_modified", "report_status",
-    }
-    missing_injury = required_injury_fields - set(injury_headers)
-    if missing_injury:
-        raise RuntimeError(f"injury report schema missing {sorted(missing_injury)}")
-
     required_team_fields = {
         "game_id", "season", "week", "season_type", "team", "def_sacks",
         "def_interceptions", "fumble_recovery_opp", "def_safeties", "def_punt_blocks",
@@ -469,24 +460,6 @@ def build() -> dict:
                 f"expected {expected_defenses}"
             )
 
-    injury_by_week: dict[int, dict[str, list[tuple[datetime, str]]]] = defaultdict(lambda: defaultdict(list))
-    for row in injury_rows:
-        try:
-            if int(row.get("season") or 0) != 2026:
-                continue
-            week = int(row.get("week") or 0)
-            player_id = str(row.get("gsis_id") or "").strip()
-            raw_date = str(row.get("date_modified") or "").strip()
-            if not player_id or not raw_date:
-                continue
-            modified = datetime.fromisoformat(raw_date.replace("Z", "+00:00"))
-            if modified.tzinfo is None:
-                modified = modified.replace(tzinfo=ZoneInfo("UTC"))
-            status = str(row.get("report_status") or "").strip().casefold()
-            injury_by_week[week][player_id].append((modified, status))
-        except (TypeError, ValueError):
-            continue
-
     actual_results = []
     for week in completed_weeks:
         for player_id, (position, points, finalized_at, source) in player_actuals_by_week[week].items():
@@ -516,7 +489,6 @@ def build() -> dict:
             team_game[str(game.get("away_team") or "").upper()] = kickoff
 
         candidates = {}
-        excluded_injury = 0
         for row in roster_rows:
             try:
                 if int(row.get("season") or 0) != 2026 or int(row.get("week") or 0) != week:
@@ -533,18 +505,6 @@ def build() -> dict:
                 continue
             status = str(row.get("status_description_abbr") or row.get("status") or "").strip().upper()
             if status in {"INA", "INACTIVE", "RES", "IR", "PUP", "NFI", "SUS", "CUT"}:
-                continue
-            eligible_injury_rows = [
-                item for item in injury_by_week[week].get(player_id, ())
-                if item[0].astimezone(ZoneInfo("UTC")) <= issued_at
-            ]
-            injury = max(eligible_injury_rows, key=lambda item: item[0]) if eligible_injury_rows else None
-            if injury and injury[1] in {"out", "ir"}:
-                excluded_injury += 1
-                continue
-            if player_id in candidates:
-                # Ambiguous multiple-team weekly roster identity is quarantined.
-                candidates.pop(player_id, None)
                 continue
             average = player_means.get(player_id)
             if average is not None:
@@ -599,11 +559,9 @@ def build() -> dict:
             "issued_at": issued_at.isoformat(),
             "players": player_list,
             "eligibility_source": "nflverse weekly roster snapshot; capture timestamp not published",
-            "excluded_out_injury_reports_as_of_cutoff": excluded_injury,
         })
         eligible_counts[str(week)] = {
             "players": len(player_list),
-            "excluded_out_injury_reports_as_of_cutoff": excluded_injury,
         }
 
     if not weeks_input:
@@ -622,13 +580,12 @@ def build() -> dict:
             "player_stat_rows_2026": len(player_rows_2026),
             "team_stat_rows_2026": len(team_rows_2026),
             "roster_rows_2026": len(roster_rows),
-            "injury_rows_2026": len(injury_rows),
         },
         "methodology_notes": [
             "Week 1 priors use 2025 stats only; no 2026 performance enters preseason priors.",
             "Later-week projections may use only earlier-week results finalized before that week's issued_at cutoff.",
             "Pregame recommendation pool uses week-specific NFL roster snapshots; exact source capture timestamps are not published.",
-            "Injury OUT/IR exclusions use date_modified only when it precedes the weekly cutoff.",
+            "The 2026 public injury release lacks a per-row modification timestamp, so it is not used as pregame evidence; roster inactive/reserve statuses are the only availability filter.",
             "40+ passing, rushing and receiving touchdown bonuses are derived from play-by-play.",
             "K and DEF scoring uses the Return of the Masters rules recovered from the league settings.",
             "nflverse does not publish per-row finalization timestamps; kickoff+6h is an explicit estimated finality time, not a verified feed publication timestamp.",

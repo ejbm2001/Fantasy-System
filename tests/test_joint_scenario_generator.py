@@ -4,7 +4,6 @@ import pytest
 from pydantic import ValidationError
 
 from app.services.joint_scenario_generator import (
-    GameEnvironmentDistribution,
     JointScenarioGenerationRequest,
     generate_joint_matchup_scenarios,
 )

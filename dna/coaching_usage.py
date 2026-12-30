@@ -132,11 +132,11 @@ def analyze_usage_change(
     if len(set(game_ids)) != len(game_ids):
         raise ValueError("duplicate game_id across usage windows")
     baseline_times = [row.occurred_at.astimezone(UTC) for row in baseline]
-    recent_times = [row.occurred_at.astimezone(timezone.utc) for row in recent]
+    recent_times = [row.occurred_at.astimezone(UTC) for row in recent]
     if max(baseline_times) >= min(recent_times):
         raise ValueError("baseline window must occur strictly before recent window")
-    now = now.astimezone(timezone.utc)
-    if any(row.occurred_at.astimezone(timezone.utc) > now for row in all_rows):
+    now = now.astimezone(UTC)
+    if any(row.occurred_at.astimezone(UTC) > now for row in all_rows):
         raise ValueError("usage observations cannot occur in the future")
     limits = dict(DEFAULT_THRESHOLDS)
     if thresholds:
@@ -153,7 +153,7 @@ def analyze_usage_change(
         after = fmean(row.metrics[metric] for row in recent)
         change = after - before
         evidence = tuple(row.evidence for row in all_rows)
-        retrieval_times = [item.retrieved_at.astimezone(timezone.utc) for item in evidence]
+        retrieval_times = [item.retrieved_at.astimezone(UTC) for item in evidence]
         stale = any(now - retrieved_at > max_evidence_age for retrieved_at in retrieval_times)
         future = any(retrieved_at > now for retrieved_at in retrieval_times)
         unknown = any(item.status is EvidenceStatus.UNKNOWN for item in evidence)
@@ -204,12 +204,12 @@ def assess_coaching_signals(
         raise ValueError("now must be timezone-aware")
     if max_evidence_age.total_seconds() < 0:
         raise ValueError("max_evidence_age cannot be negative")
-    now = now.astimezone(timezone.utc)
+    now = now.astimezone(UTC)
     conflicted = set(conflicted_evidence_ids)
     results = []
     for signal in signals:
-        latest = max(item.retrieved_at.astimezone(timezone.utc) for item in signal.evidence)
-        stale = any(now - item.retrieved_at.astimezone(timezone.utc) > max_evidence_age
+        latest = max(item.retrieved_at.astimezone(UTC) for item in signal.evidence)
+        stale = any(now - item.retrieved_at.astimezone(UTC) > max_evidence_age
                     for item in signal.evidence)
         conflict = any(item.evidence_id in conflicted for item in signal.evidence)
         unknown = any(item.status is EvidenceStatus.UNKNOWN for item in signal.evidence)

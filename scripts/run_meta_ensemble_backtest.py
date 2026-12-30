@@ -1,4 +1,4 @@
-"""Run the position-specific meta-ensemble challenger against the blind input."""
+"""Run position-specific ensemble and champion challengers against blind inputs."""
 from __future__ import annotations
 
 import argparse
@@ -6,7 +6,10 @@ import json
 from pathlib import Path
 
 from dna.blind_backtest import ActualResult, score_locked_recommendations
-from dna.position_meta_ensemble import build_meta_ensemble_ledger
+from dna.position_meta_ensemble import (
+    build_meta_ensemble_ledger,
+    build_position_champion_ledger,
+)
 from run_blind_backtest import run as run_base, score_flex_pool
 
 
@@ -32,31 +35,41 @@ def run(
         )
         for row in payload["actual_results"]
     ]
-    ledger, weights = build_meta_ensemble_ledger(
+    meta_ledger, weights = build_meta_ensemble_ledger(
         base["ledgers"], actuals, payload["weeks"],
         min_samples=min_samples, skill_share=skill_share,
     )
-    scorecards = score_locked_recommendations(ledger, actuals)
-    scorecards["FLEX"] = score_flex_pool(ledger, actuals)
+    meta_scores = score_locked_recommendations(meta_ledger, actuals)
+    meta_scores["FLEX"] = score_flex_pool(meta_ledger, actuals)
+
+    champion_ledger, champion_choices = build_position_champion_ledger(
+        base["ledgers"], actuals, payload["weeks"],
+        min_point_samples=min_samples, min_rank_weeks=4, top_k=12,
+    )
+    champion_scores = score_locked_recommendations(champion_ledger, actuals)
+    champion_scores["FLEX"] = score_flex_pool(champion_ledger, actuals)
     return {
-        "status": "completed_walk_forward_meta_ensemble",
+        "status": "completed_walk_forward_position_challengers",
         "season": int(payload["season"]),
         "week_count": len(payload["weeks"]),
         "actual_result_count": len(actuals),
-        "model": "dna_position_meta_ensemble_v1",
-        "min_prior_samples_per_model_position": min_samples,
-        "skill_weight_share": skill_share,
-        "model_scorecards": scorecards,
+        "meta_ensemble_model": "dna_position_meta_ensemble_v1",
+        "meta_ensemble_scorecards": meta_scores,
+        "meta_ensemble_weights_by_week_and_position": weights,
+        "position_champion_model": "dna_position_champion_v1",
+        "position_champion_scorecards": champion_scores,
+        "position_champion_choices_by_week_and_position": champion_choices,
         "base_model_scorecards": base["model_scorecards"],
-        "weights_by_week_and_position": weights,
-        "ledger": ledger,
+        "meta_ensemble_ledger": meta_ledger,
+        "position_champion_ledger": champion_ledger,
         "methodology": [
-            "Each position learns separate model weights from only earlier finalized forecast errors.",
-            "Weights shrink 50% toward equal weighting to limit small-sample overfit.",
-            "Minimum history gate defaults to 20 prior errors per model for that position.",
-            "Point accuracy is scored separately from ranking quality.",
-            "Ranking signal blends the adaptive and position-specialist rankings; it does not alter point projections.",
-            "This is an experimental challenger, not a production promotion.",
+            "Each position learns model reliability from only earlier finalized forecast errors.",
+            "The weighted meta-ensemble shrinks skill weights 50% toward equal weighting.",
+            "The point champion independently selects the lowest-prior-MAE model after 20 prior results.",
+            "The ranking champion independently selects the best prior weekly top-12 hit rate after four scored slates.",
+            "All point and ranking selection excludes target-week and later results.",
+            "Point accuracy and ranking accuracy are scored separately.",
+            "Both new models are experimental challengers, not production promotions.",
         ],
     }
 
@@ -85,7 +98,8 @@ def main() -> int:
         "status": result["status"],
         "week_count": result["week_count"],
         "actual_result_count": result["actual_result_count"],
-        "model_scorecards": result["model_scorecards"],
+        "meta_ensemble_scorecards": result["meta_ensemble_scorecards"],
+        "position_champion_scorecards": result["position_champion_scorecards"],
     }, indent=2))
     return 0
 

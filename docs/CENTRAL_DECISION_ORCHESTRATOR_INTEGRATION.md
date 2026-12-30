@@ -8,6 +8,8 @@ This is development-branch implementation pending exact-head CI verification. It
 - `app.services.dna_orchestrator.orchestrate_matchup_decision` — start/sit comparison.
 - `app.services.dna_orchestrator.orchestrate_matchup_win_forecast` — full lineup matchup win forecast and immutable probability capture.
 
+Both entry points require the authenticated owner ID from the API security context and reject a scope owned by another tenant.
+
 The entry point:
 1. Requires a start/sit request with an exact owner/provider/sport/league/season/team scope.
 2. Requires the caller's request clock to equal the orchestrator clock.

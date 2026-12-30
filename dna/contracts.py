@@ -86,10 +86,12 @@ def assess_contract_event(
         raise ValueError("max_age_hours cannot be negative")
     now_utc = now.astimezone(UTC)
     latest = max(item.retrieved_at.astimezone(UTC) for item in event.evidence)
-    stale = any(
+    evidence_ages = [
         (now_utc - item.retrieved_at.astimezone(UTC)).total_seconds()
-        > max_age_hours * 3600 for item in event.evidence
-    )
+        for item in event.evidence
+    ]
+    stale = any(age < 0 or age > max_age_hours * 3600 for age in evidence_ages)
+    future_event = event.occurred_at.astimezone(UTC) > now_utc
     unknown = any(item.status is EvidenceStatus.UNKNOWN for item in event.evidence)
     verified = any(item.status is EvidenceStatus.VERIFIED for item in event.evidence)
     reasons: list[str] = []

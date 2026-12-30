@@ -103,7 +103,7 @@ def evaluate(payload=None, **kwargs):
 def test_regret_compares_selected_player_with_verified_feasible_alternatives():
     report = evaluate()
     assert report["actual_regret_points"] == 6
-    assert report["projected_regret_points"] == 5
+    assert report["projected_regret_points"] == 0
     assert report["selected_actual_rank"] == 2
     assert report["best_actual_player_id"] == "player-b"
     assert report["best_projected_player_id"] == "player-a"

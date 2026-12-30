@@ -82,6 +82,34 @@ def run(payload: dict) -> dict:
         name: score_locked_recommendations(ledger, actual_results)
         for name, ledger in model_ledgers.items()
     }
+    comparison = {}
+    for position in ("QB", "RB", "WR", "TE", "K", "DEF"):
+        preseason = scorecards["preseason_only"][position]
+        adaptive = scorecards["dna_adaptive"][position]
+        rolling = scorecards["rolling_mean"][position]
+        comparison[position] = {
+            "sample_size_matches": (
+                preseason["n"] == adaptive["n"] == rolling["n"]
+            ),
+            "adaptive_mae_delta_vs_preseason": (
+                adaptive["mae"] - preseason["mae"]
+                if adaptive["mae"] is not None and preseason["mae"] is not None else None
+            ),
+            "adaptive_rmse_delta_vs_preseason": (
+                adaptive["rmse"] - preseason["rmse"]
+                if adaptive["rmse"] is not None and preseason["rmse"] is not None else None
+            ),
+            "adaptive_top12_hit_rate_delta_vs_preseason": (
+                adaptive["top_12_actual_top_12_hit_rate"]
+                - preseason["top_12_actual_top_12_hit_rate"]
+                if adaptive["top_12_actual_top_12_hit_rate"] is not None
+                and preseason["top_12_actual_top_12_hit_rate"] is not None else None
+            ),
+            "rolling_mae_delta_vs_preseason": (
+                rolling["mae"] - preseason["mae"]
+                if rolling["mae"] is not None and preseason["mae"] is not None else None
+            ),
+        }
     return {
         "status": "completed_walk_forward_replay",
         "season": season,
@@ -95,6 +123,7 @@ def run(payload: dict) -> dict:
             name: len(ledger) for name, ledger in model_ledgers.items()
         },
         "model_scorecards": scorecards,
+        "model_comparison_vs_preseason": comparison,
         "weekly_position_scorecards": weekly_reports,
         "ledgers": model_ledgers,
         "limitations": [
@@ -124,6 +153,7 @@ def main() -> int:
         "actual_result_count": result["actual_result_count"],
         "recommendation_count_per_model": result["recommendation_count_per_model"],
         "model_scorecards": result["model_scorecards"],
+        "model_comparison_vs_preseason": result["model_comparison_vs_preseason"],
     }, indent=2))
     return 0
 

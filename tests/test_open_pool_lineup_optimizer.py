@@ -57,13 +57,25 @@ def player(
 def request(**overrides):
     values = dict(
         owner_id="owner-1",
+        provider="yahoo",
         league_id="league-1",
         season=2026,
         week=17,
         checked_at=NOW,
+        league_configuration_hash="a" * 64,
         roster_snapshot_complete=True,
+        roster_snapshot_id="roster-snapshot-17",
+        roster_source="yahoo",
+        roster_retrieved_at=NOW - timedelta(minutes=5),
         free_agent_pool_complete=True,
+        free_agent_pool_snapshot_id="free-agent-pool-17",
+        free_agent_pool_source="yahoo",
+        free_agent_pool_retrieved_at=NOW - timedelta(minutes=5),
         league_settings_verified=True,
+        league_settings_source="yahoo",
+        league_settings_record_id="settings-17",
+        league_settings_retrieved_at=NOW - timedelta(minutes=5),
+        lineup_slots_complete=True,
         roster=(
             player("my-wr1", "Starter One", "WR", 18),
             player("my-wr2", "Starter Two", "WR", 13),
@@ -87,7 +99,7 @@ def request(**overrides):
     return OpenPoolLineupRequest(**values)
 
 
-def test_ranks_free_agent_pool_before_comparing_to_current_starters():
+def test_ranks_free_agent_pool_before_comparing_to_every_rostered_player():
     result = optimize_open_pool_lineup(request())
     assert result["status"] == "evaluated"
     assert [p["player_id"] for p in result["best_two_available_by_position"]["WR"]] == [

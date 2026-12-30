@@ -93,8 +93,12 @@ def test_ranks_free_agent_pool_before_comparing_to_current_starters():
     assert [p["player_id"] for p in result["best_two_available_by_position"]["WR"]] == [
         "fa-wr1", "fa-wr2",
     ]
-    assert result["comparisons_to_current_starters"][0]["compared_against_player_id"] in {
-        "my-wr1", "my-wr2",
+    wr_comparisons = [
+        row for row in result["comparisons_to_current_roster"]
+        if row["available_player_id"] == "fa-wr1"
+    ]
+    assert {row["current_player_id"] for row in wr_comparisons} == {
+        "my-wr1", "my-wr2", "bench-wr",
     }
     assert result["recommendations"][0]["available_player_id"] == "fa-wr1"
     assert result["recommendations"][0]["suggested_action"] == "consider_add_and_start"
@@ -168,9 +172,12 @@ def test_player_with_stale_injury_evidence_blocks_unsafe_ranking():
 
 def test_candidate_must_be_provider_confirmed_available():
     rostered = player("fa-wr1", "Not Actually Available", "WR", 30)
-    result = optimize_open_pool_lineup(request(available_players=(rostered,)))
-    assert result["status"] == "blocked"
-    assert any("provider-confirmed available" in item for item in result["blockers"])
+    try:
+        optimize_open_pool_lineup(request(available_players=(rostered,)))
+    except ValueError as exc:
+        assert "provider-confirmed available" in str(exc)
+    else:
+        raise AssertionError("rostered player was accepted as a free agent")
 
 
 
@@ -194,3 +201,23 @@ def test_central_orchestrator_rejects_cross_tenant_lineup_request():
         assert "authenticated owner" in str(exc)
     else:
         raise AssertionError("cross-tenant lineup request was not rejected")
+
+
+
+def test_candidate_that_only_beats_bench_is_not_recommended_as_a_starter():
+    available = player(
+        "fa-wr-low", "Low Projection WR", "WR", 9,
+        availability="available",
+    )
+    result = optimize_open_pool_lineup(request(available_players=(available,)))
+    assert result["status"] == "evaluated"
+    assert result["recommendations"] == []
+    comparisons = [
+        row for row in result["comparisons_to_current_roster"]
+        if row["available_player_id"] == "fa-wr-low"
+    ]
+    assert any(row["current_player_id"] == "bench-wr" for row in comparisons)
+    assert all(
+        row["current_roster_role"] == "bench"
+        for row in comparisons if row["current_player_id"] == "bench-wr"
+    )

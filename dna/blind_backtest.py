@@ -355,3 +355,66 @@ def generate_calibrated_recommendations(
             source_snapshot=row.source_snapshot,
         ))
     return tuple(adjusted)
+
+
+
+def generate_position_specialist_recommendations(
+    players: Sequence[Mapping], *, week: int, issued_at: str, model_version: str,
+    scoring_format: str = "Return of the Masters",
+    prior_points: Mapping[str, Sequence[float]] | None = None,
+    prior_errors_by_position: Mapping[str, Sequence[float]] | None = None,
+    shrinkage: float = 0.25,
+    min_bias_samples: int = 20,
+    defense_weight_cap: float = 0.30,
+    defense_prior_smoothing: float = 8.0,
+) -> tuple[PregameProjection, ...]:
+    """Calibrated skill positions plus a more conservative D/ST trend update.
+
+    D/ST results are more volatile than offensive player results in the initial
+    replay, so the defense estimate retains a larger share of its preseason
+    team prior. This is a challenger, not a proven production setting.
+    """
+    prior_points = prior_points or {}
+    calibrated = generate_calibrated_recommendations(
+        players, week=week, issued_at=issued_at, model_version=model_version,
+        scoring_format=scoring_format, prior_points=prior_points,
+        prior_errors_by_position=prior_errors_by_position,
+        shrinkage=shrinkage, min_bias_samples=min_bias_samples,
+    )
+    projections = []
+    for row, player in zip(calibrated, players, strict=True):
+        if row.position != "DEF":
+            projections.append(row)
+            continue
+        history = [float(value) for value in prior_points.get(row.player_id, ())]
+        preseason = float(player.get("preseason_prior", 0.0))
+        if history:
+            season_average = mean(history)
+            recent_average = mean(history[-3:])
+            learned_average = 0.80 * season_average + 0.20 * recent_average
+            current_weight = min(
+                defense_weight_cap,
+                len(history) / (len(history) + defense_prior_smoothing),
+            )
+            estimate = (1.0 - current_weight) * preseason + current_weight * learned_average
+            variance = mean((value - season_average) ** 2 for value in history)
+            spread = max(2.0, sqrt(variance) * 1.28) if len(history) >= 2 else max(
+                2.0, abs(estimate) * 0.35
+            )
+        else:
+            estimate = preseason
+            spread = max(2.0, abs(estimate) * 0.35)
+        projections.append(PregameProjection(
+            player_id=row.player_id,
+            position=row.position,
+            name=row.name,
+            week=row.week,
+            projected_points=estimate,
+            lower_points=estimate - spread,
+            upper_points=estimate + spread,
+            issued_at=row.issued_at,
+            model_version=model_version,
+            scoring_format=row.scoring_format,
+            source_snapshot=row.source_snapshot,
+        ))
+    return tuple(projections)

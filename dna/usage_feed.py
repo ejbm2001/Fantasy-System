@@ -157,7 +157,7 @@ def normalize_usage_payload(
                     raise ValueError(f"{metric} must be finite")
                 metrics[metric] = value
             evidence_id = "usage-" + sha256(
-                f"{contract.source_name}\x1f{record_id}".encode("utf-8")
+                f"{contract.source_name}\x1f{record_id}".encode()
             ).hexdigest()[:24]
             stale = now_utc - retrieved_utc > max_age
             evidence = EvidenceRecord(

@@ -42,6 +42,7 @@ jobs:
         run: |
           python scripts/run_meta_ensemble_backtest.py \
             --input artifacts/2026-blind-input.json \
+            --base-report artifacts/2026-blind-report.json \
             --output artifacts/2026-meta-ensemble-report.json
       - name: Upload immutable input, model ledgers and scorecards
         uses: actions/upload-artifact@v4

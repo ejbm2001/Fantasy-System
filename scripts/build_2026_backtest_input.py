@@ -296,7 +296,7 @@ def season_scores(
     return dict(player_week), dict(defense_week)
 
 
-def build(args: argparse.Namespace) -> dict:
+def build() -> dict:
     downloaded = {name: fetch(url) for name, url in URLS.items()}
     manifest = {
         name: {
@@ -307,15 +307,15 @@ def build(args: argparse.Namespace) -> dict:
         for name, payload in downloaded.items()
     }
 
-    games_headers, games_rows = csv_rows(downloaded["games"], "games")
-    games_by_id, team_kickoffs = index_games(games_rows)
+    _games_headers, games_rows = csv_rows(downloaded["games"], "games")
+    games_by_id, _team_kickoffs = index_games(games_rows)
     player_headers_2025, player_rows_2025 = csv_rows(downloaded["player_2025"], "2025 player stats")
     player_headers_2026, player_rows_2026 = csv_rows(downloaded["player_2026"], "2026 player stats")
     team_headers_2025, team_rows_2025 = csv_rows(downloaded["team_2025"], "2025 team stats")
     team_headers_2026, team_rows_2026 = csv_rows(downloaded["team_2026"], "2026 team stats")
     roster_headers, roster_rows = csv_rows(downloaded["rosters_2026"], "2026 weekly rosters")
     injury_headers, injury_rows = csv_rows(downloaded["injuries_2026"], "2026 injuries")
-    players_headers, players_rows = csv_rows(downloaded["players"], "player directory")
+    _players_headers, players_rows = csv_rows(downloaded["players"], "player directory")
 
     required_player_fields = {
         "player_id", "game_id", "season", "week", "season_type", "position",
@@ -639,7 +639,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
-    payload = build(args)
+    payload = build()
     with open(args.output, "w", encoding="utf-8") as handle:
         json.dump(payload, handle, indent=2)
     print(json.dumps(payload["coverage"], indent=2))

@@ -489,6 +489,7 @@ def build() -> dict:
             team_game[str(game.get("away_team") or "").upper()] = kickoff
 
         candidates = {}
+        ambiguous_player_ids = set()
         for row in roster_rows:
             try:
                 if int(row.get("season") or 0) != 2026 or int(row.get("week") or 0) != week:

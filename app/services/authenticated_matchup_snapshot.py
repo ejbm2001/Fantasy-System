@@ -128,11 +128,18 @@ def build_authenticated_yahoo_matchup_snapshot(
     if checked_at < schedule_time or checked_at - schedule_time > timedelta(hours=1):
         raise ValueError("matchup schedule claim is stale or future-dated")
     metadata = schedule_claim.metadata_json or {}
+    try:
+        schedule_season = int(metadata.get("season", -1))
+        schedule_week = int(metadata.get("week", -1))
+    except (TypeError, ValueError) as exc:
+        raise ValueError("matchup schedule claim has invalid season/week metadata") from exc
     if (
         str(metadata.get("league_id")) != league_id
         or str(metadata.get("team_id")) != profile.provider_team_id
-        or int(metadata.get("season", -1)) != season
-        or int(metadata.get("week", -1)) != week
+        or isinstance(metadata.get("season"), bool)
+        or isinstance(metadata.get("week"), bool)
+        or schedule_season != season
+        or schedule_week != week
     ):
         raise ValueError("matchup schedule claim does not match the exact league/team/week")
     opponent_team_id = str(metadata.get("opponent_team_id", "")).strip()

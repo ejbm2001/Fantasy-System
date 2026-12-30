@@ -2,7 +2,7 @@
 
 **Canonical product:** D.N.A. — Decision Network Advantage  
 **Repository:** `ejbm2001/Fantasy-System`  
-**Reconciliation branch:** `integration/dna-complete-reconciliation-2026-12-24`  
+**Reconciliation branch:** `integration/dna-counterfactual-regret-2026-12-30`  
 **Created:** 2026-12-24  
 **Purpose:** One traceable inventory of every product requirement, intelligence idea, safety rule, integration, and acceptance obligation discussed for D.N.A. This ledger prevents parallel branches and old design notes from silently dropping requirements.
 
@@ -244,3 +244,35 @@ These modules are **implemented and unit/CI verified on the named development br
 - Finish human source-claim classification/adjudication and source scorecards.
 - Review the nine skipped tests and eight warnings; verify their reasons and disposition before production release.
 - Yahoo authenticated validation remains externally blocked pending developer approval and valid OAuth consent.
+
+
+## 2026-12-30 integrated reconciliation update
+
+The previous reconciliation status above is historical. The integration branch now includes the previously separate provider/shadow-intelligence package and the parallel model-version calibration work.
+
+### Newly reconciled capability groups
+- Provider-neutral feed ingestion, typed feed contracts, allowlisted HTTPS transport, polling cursors, retries, source-health tracking, alert history, and feed-fetch audit support.
+- NFLverse public player-week statistics, snap/usage trends, historical contract backfill, and source-attributed market-history storage.
+- Yahoo read-only schedule parsing, league truth normalization, scoring validation, projection baselines, and exact transaction-to-roster identity resolution.
+- Read-only shadow readiness/preflight checks with explicit blockers for incomplete or stale evidence.
+- Model-version-specific chronological calibration safeguards and counterfactual regret auditing.
+
+### Exact-head verification
+- Commit: `c952745f96e79165435c11565f543c9c3cd470d0`.
+- [GitHub Actions run 52752756736](https://github.com/ejbm2001/Fantasy-System/actions/runs/52752756736) passed all four jobs.
+- Python 3.11 and 3.12 each: **1,451 passed, 9 skipped, 8 warnings, 37 subtests passed**.
+- API smoke: 37 OpenAPI paths and valid/missing/invalid bearer-token checks passed.
+- PostgreSQL: eight immutability tests passed; backup/restore preserved schema version, proof/snapshot record counts, and all 17 append-only triggers.
+- Dependency audit, Ruff lint, and Ruff formatting passed.
+
+### Remaining release gates
+- Review and disposition the nine skipped tests and eight warnings.
+- Obtain Yahoo developer approval and complete real OAuth/account acceptance; fixture-backed league truth is not provider-verified.
+- Complete canonical cross-provider identity coverage without name-based guessing.
+- Establish authoritative game/result finality and correction handling before scoring real outcomes.
+- Connect external provider polling to approved credentials and live operational scheduling; no paid feed or unapproved endpoint is enabled by default.
+- Keep contextual intelligence as provenance until each signal's impact is independently validated and calibrated.
+- Complete prospective prediction calibration with real, timestamped outcomes before claiming reliable win probabilities or predictive superiority.
+- Complete operator-run two-user tenant-isolation acceptance before production operation.
+
+No production deployment, real Yahoo league transaction, or live paid-provider test is claimed by this update.

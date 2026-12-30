@@ -4,10 +4,10 @@
 
 The canonical product backlog and acceptance inventory is [Master Product Requirements & Implementation Ledger](docs/MASTER_PRODUCT_REQUIREMENTS_AND_IMPLEMENTATION_LEDGER.md). It consolidates the product vision, all major intelligence ideas, safety requirements, acceptance scenarios, external blockers, and a branch-reconciliation plan.
 
-Active consolidation branch: `integration/dna-complete-reconciliation-2026-12-24`. This branch is an integration workspace, not a release branch. It is collecting and reconciling capabilities from several existing draft PR/feature branches. New source-intake, source/analyst reliability, preseason storyline, point-in-time evidence, league-truth gate, and injury/competitive-urgency modules have been brought into this workspace; their full end-to-end wiring and exact-head CI verification remain in progress. No merge to `main`, deployment, or Yahoo roster write is authorized.
+Active integration branch: `integration/dna-counterfactual-regret-2026-12-30`. This branch reconciles the main development spine, the parallel model-version calibration work, and the previously separate provider/shadow-intelligence package. The current code has passed exact-head CI on Python 3.11 and 3.12. It is not a production deployment: Yahoo approval/OAuth, licensed live provider access, manual account acceptance, final-results adjudication, and prospective calibration remain external or operational gates. No Yahoo roster transaction or production deployment has been performed.
 
 
-## Current integration status — 2026-12-18
+## Historical integration status — 2026-12-18
 
 The active development effort is tracked in [draft PR #9](https://github.com/ejbm2001/Fantasy-System/pull/9), based on the phase-0 acceptance foundation. The current integration readiness record identifies exact branch head `801fc812c2dd889a38b7ed37c4620510bd817383`; exact-head push CI run [50226925509](https://github.com/ejbm2001/Fantasy-System/actions/runs/50226925509) and PR CI run [50226930647](https://github.com/ejbm2001/Fantasy-System/actions/runs/50226930647) both completed successfully. Each run passed all four jobs: Python 3.11, Python 3.12, dependency audit, and PostgreSQL immutability/backup-restore. Both Python jobs reported **800 passed, 8 skipped, 5 warnings, and 15 subtests passed**; API smoke, Ruff lint/format, migrations, and PostgreSQL checks passed. The eight skips and five warnings remain disclosed; this is disposable CI/API evidence, not a manual local smoke test, live Yahoo/NFL provider test, or production-readiness claim.
 
@@ -102,3 +102,17 @@ alembic upgrade head
 ## NFL Storyline & Team Dominance Intelligence
 
 The point-in-time preseason storyline engine records all 32 teams against a common cutoff, including QB, coaching/scheme, offensive line, skill positions, defense, roster continuity, injuries, schedule/travel, performance trends and market expectations. It rejects evidence first known after the preseason cutoff and keeps verified facts separate from projections and assumptions. The assessment is integrated into the standard D.N.A. decision report. It currently reports evidence coverage only; a calibrated dominance ranking/probability model and live provider feeds are not yet implemented. See [NFL Storyline & Team Dominance Intelligence](docs/NFL_STORYLINE_TEAM_DOMINANCE_INTELLIGENCE.md).
+
+
+## Latest integrated verification — 2026-12-30
+
+- Integration branch: `integration/dna-counterfactual-regret-2026-12-30`.
+- Verified code commit: `c952745f96e79165435c11565f543c9c3cd470d0`.
+- Exact-head GitHub Actions run [52752756736](https://github.com/ejbm2001/Fantasy-System/actions/runs/52752756736) passed on Python 3.11 and 3.12: **1,451 passed, 9 skipped, 8 warnings, and 37 subtests passed** on each.
+- API smoke passed with 37 documented OpenAPI paths and valid/missing/invalid bearer-token checks. Ruff lint/format, dependency audit, PostgreSQL migrations, eight PostgreSQL immutability tests, and backup/restore passed. All 17 append-only triggers were retained.
+- Provider and shadow modules reconciled include provider-neutral ingestion, feed contracts, polling/retry/source health/alerts, NFLverse stats and historical contracts, usage trends, market history, Yahoo schedule/truth/scoring validation, transaction resolution, and read-only shadow readiness.
+- Model-version chronological calibration and counterfactual regret auditing are included. Calibration safeguards are implemented; prospective predictive accuracy is not yet established.
+- Supplemental intelligence remains provenance-only unless separately validated and calibrated. Missing/stale/conflicted league or player truth continues to block consequential decisions.
+- See [Offline Live-Test Plan](docs/OFFLINE_LIVE_TEST_PLAN.md) and [historical Offline Acceptance Results](docs/OFFLINE_ACCEPTANCE_RESULTS_2026-12-19.md).
+
+**Release boundary:** This is exact-commit CI evidence, not provider verification or production operation. Yahoo developer approval and real OAuth consent, paid-provider entitlements where required, canonical identity validation, authoritative result finality/correction handling, operator-run two-user acceptance, and prospective calibration remain open. No deployment or live roster write has occurred.

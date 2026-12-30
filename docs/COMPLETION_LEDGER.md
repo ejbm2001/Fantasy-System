@@ -1,7 +1,7 @@
 # D.N.A. Development Completion Ledger
 
-**Branch:** `dna/anticipatory-intelligence-engine`
-**Baseline:** The default branch is a minimal README. Development remains isolated on the feature branch.
+**Branch:** `integration/dna-counterfactual-regret-2026-12-30`
+**Baseline:** Integrated development branch reconciles the main product spine and previously separate intelligence/provider modules; production release remains gated.
 
 | Workstream | State | Evidence / next gate |
 |---|---|---|
@@ -113,3 +113,16 @@
 - ESPN standings smoke test returned all 32 teams, but zero explicit clinch markers and zero explicit elimination markers. The rookies-on-eliminated-teams workflow therefore cannot activate from this feed alone; it must fail closed until reliable playoff elimination evidence is integrated.
 - The current CI runner's Yahoo token is absent. No authenticated roster, scoring, standings, waiver pool, or team schedule data has been verified for either user's Yahoo league. The user must configure the protected `YAHOO_ACCESS_TOKEN` GitHub Actions secret via repository settings; never paste the token into chat or commit it.
 - No full D.N.A. fantasy projection, matchup win-probability, lineup optimizer, calibrated prediction ledger loop, rookie catalog discovery, automated coach-news discovery, production scheduler, or notification delivery has been demonstrated as live-ready. No merge or deployment performed.
+
+
+## 2026-12-30 integrated release-gate update
+
+The earlier branch/baseline description is historical. The active integration branch is now `integration/dna-counterfactual-regret-2026-12-30`.
+
+- The provider ingestion, market-history, NFLverse player stats/contracts, Yahoo schedule/truth/scoring, transaction-resolution, and read-only shadow-readiness modules have been reconciled into the integrated branch.
+- Model-version chronological calibration and counterfactual regret auditing are included.
+- Exact-head GitHub Actions run [52752756736](https://github.com/ejbm2001/Fantasy-System/actions/runs/52752756736) passed: **1,451 tests passed, 9 skipped, 8 warnings, 37 subtests passed** on each of Python 3.11 and 3.12.
+- API smoke, Ruff lint/format, dependency audit, PostgreSQL immutability, and backup/restore passed. All 17 append-only triggers were preserved.
+- This does not prove live Yahoo access, paid-provider entitlement, calibrated win probability, or production operation. The nine skipped tests and eight warnings require review. Real OAuth, provider identity validation, result-finality/correction policy, two-user manual acceptance, and prospective calibration remain release gates.
+
+The historical offline acceptance plan and results are preserved in `OFFLINE_LIVE_TEST_PLAN.md` and `OFFLINE_ACCEPTANCE_RESULTS_2026-12-19.md`.

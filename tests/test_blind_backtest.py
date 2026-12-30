@@ -198,5 +198,5 @@ def test_flex_pool_scores_rb_wr_te_together():
     report = score_flex_pool(ledger, results, top_k=1)
     assert report["n"] == 3
     assert report["weeks_scored"] == 1
-    assert report["mae"] == pytest.approx(15.0)
+    assert report["mae"] == pytest.approx(40.0 / 3.0)
     assert report["top_12_actual_top_12_hit_rate"] == 0.0

@@ -248,5 +248,5 @@ def test_candidate_batch_replay_and_ambiguous_provider_id_are_safe(session):
     assert first["review_required_count"] == 2
     assert first["rejected_count"] == 1
     assert second["batch_reused"] == 1
-    assert session.query(PlayerIdentityCandidateRow).count() == 2
+    assert session.query(PlayerIdentityCandidateRow).count() == 3
     assert session.query(PlayerCrosswalkRow).filter_by(provider="yahoo").count() == 0

@@ -31,8 +31,19 @@ def import_identity_candidates(
     if not source_url.startswith("https://") or not source_revision.strip():
         raise ValueError("candidate source URL and revision are required")
     rows = list(records)
+    # A source revision is part of provenance: identical rows published under
+    # a new upstream revision must create a new auditable batch, while replaying
+    # the same revision remains idempotent.
+    canonical_rows = sorted(
+        rows, key=lambda row: json.dumps(row, sort_keys=True, separators=(",", ":"))
+    )
+    dataset_identity = {
+        "source_url": source_url,
+        "source_revision": source_revision.strip(),
+        "records": canonical_rows,
+    }
     digest = hashlib.sha256(
-        json.dumps(rows, sort_keys=True, separators=(",", ":")).encode()
+        json.dumps(dataset_identity, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
     existing_batch = session.scalar(select(PlayerIdentityCandidateBatchRow).where(
         PlayerIdentityCandidateBatchRow.dataset_sha256 == digest

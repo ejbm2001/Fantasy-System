@@ -87,6 +87,10 @@ def run(payload: dict) -> dict:
         "season": season,
         "scoring_format": scoring_format,
         "week_count": len(weeks),
+        "actual_result_count": len(actual_results),
+        "coverage": payload.get("coverage", {}),
+        "source_manifest": payload.get("data_manifest", {}),
+        "methodology_notes": payload.get("methodology_notes", []),
         "recommendation_count_per_model": {
             name: len(ledger) for name, ledger in model_ledgers.items()
         },
@@ -101,3 +105,28 @@ def run(payload: dict) -> dict:
             "Only final actual results are scored; provisional rows remain unresolved.",
         ],
     }
+
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", required=True, type=Path)
+    parser.add_argument("--output", required=True, type=Path)
+    args = parser.parse_args()
+    payload = json.loads(args.input.read_text(encoding="utf-8"))
+    result = run(payload)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(result, indent=2), encoding="utf-8")
+    print(json.dumps({
+        "status": result["status"],
+        "season": result["season"],
+        "week_count": result["week_count"],
+        "actual_result_count": result["actual_result_count"],
+        "recommendation_count_per_model": result["recommendation_count_per_model"],
+        "model_scorecards": result["model_scorecards"],
+    }, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

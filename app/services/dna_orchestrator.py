@@ -73,6 +73,10 @@ def orchestrate_matchup_decision(
         # The canonical gate reports the full mismatch; do not short-circuit it.
         pass
 
+    request_time = _aware_utc(request.evaluated_at, "request evaluated_at")
+    if request_time != checked_at:
+        raise ValueError("request evaluated_at must match orchestrator now")
+
     gate = evaluate_league_truth(snapshot, request)
     if gate.status is not TruthGateStatus.ALLOW_FOR_REVIEW:
         return {
@@ -120,7 +124,7 @@ def orchestrate_matchup_decision(
         and snapshot.all_teams_complete
         and snapshot.opponent_roster_complete
         and required_lineup_player_ids
-        and required_lineup_player_ids == request.relevant_player_ids
+        and required_lineup_player_ids == snapshot.roster_player_ids
     )
     if not team_coverage_complete:
         analysis["team_win_probability"] = None

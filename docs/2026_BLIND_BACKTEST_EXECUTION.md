@@ -4,7 +4,7 @@
 
 - `dna/blind_backtest.py`: point-in-time feature filtering, immutable pregame locks, final-result scoring, six position scorecards, prior-week-only learning, and a preseason-shrunk adaptive model.
 - `scripts/build_2026_backtest_input.py`: downloads versioned public nflverse data, hashes every input, builds 2025-only preseason priors, derives 2026 actual scores, and constructs weekly pregame player pools.
-- `scripts/run_blind_backtest.py`: compares three chronological models: preseason-only, transparent rolling mean, and D.N.A. adaptive shrinkage.
+- `scripts/run_blind_backtest.py`: compares four chronological models: preseason-only, transparent rolling mean, D.N.A. adaptive shrinkage, and a position-bias-calibrated challenger that learns only from earlier forecast errors.
 - `tests/test_blind_backtest.py`: anti-leakage, immutability, finality-cutoff, six-position coverage, and adaptive-learning tests.
 - `.github/workflows/backtest-2026.yml`: runs the data acquisition and replay and uploads the immutable input, model ledgers, and scorecards as a workflow artifact.
 
@@ -31,6 +31,7 @@ The 40+ TD bonuses are derived from play-by-play, not inferred from long-play ya
    - `preseason_only`: frozen 2025-derived prior.
    - `rolling_mean`: preseason prior plus the mean of earlier 2026 results.
    - `dna_adaptive`: preseason shrinkage plus season and recent-form weighting.
+   - `dna_calibrated`: rolling mean plus a conservative, position-specific bias correction learned from the model's own earlier forecast errors, gated by a minimum sample count.
 6. The report compares MAE, RMSE, bias and weekly top-12 ranking hit rate for QB, RB, WR, TE, K and DEF, plus a pooled RB/WR/TE FLEX ranking scorecard. FLEX is a player-pool ranking, not a roster-constrained lineup optimizer.
 
 ## Important data limitations
@@ -55,4 +56,4 @@ The GitHub Actions workflow runs the same commands and uploads the input, immuta
 
 ## Interpretation rule
 
-A lower MAE/RMSE and higher top-12 hit rate than the preseason-only baseline indicate improvement for that position on the tested weeks. A green test suite validates code contracts, not predictive accuracy. The report must retain the source hashes, sample sizes, coverage gaps, and estimated-finality caveat. No accuracy claim is permitted until the workflow has completed successfully and its artifact has been inspected.
+A lower MAE/RMSE and higher top-12 hit rate than the preseason-only baseline indicate improvement for that position on the tested weeks. The calibrated challenger is evaluated only with earlier-week errors; later weeks remain the chronological check on whether calibration helps. A green test suite validates code contracts, not predictive accuracy. The report must retain the source hashes, sample sizes, coverage gaps, and estimated-finality caveat. No accuracy claim is permitted until the workflow has completed successfully and its artifact has been inspected.

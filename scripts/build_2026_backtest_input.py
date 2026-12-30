@@ -504,10 +504,20 @@ def build() -> dict:
             name = str(row.get("full_name") or "").strip()
             if not player_id or not name or position not in SKILL_POSITIONS or team not in team_game:
                 continue
+            if player_id in ambiguous_player_ids:
+                continue
+            if player_id in candidates:
+                # Ambiguous multiple-team weekly roster identity is quarantined permanently.
+                candidates.pop(player_id, None)
+                ambiguous_player_ids.add(player_id)
+                continue
             status = str(row.get("status_description_abbr") or row.get("status") or "").strip().upper()
             if status in {"INA", "INACTIVE", "RES", "IR", "PUP", "NFI", "SUS", "CUT"}:
                 continue
-            average = player_means.get(player_id)
+            average = (
+                player_means.get(player_id)
+                if player_position.get(player_id) == position else None
+            )
             if average is not None:
                 n = len(player_2025.get(player_id, ()))
                 pos_mean = position_prior.get(position, 0.0)

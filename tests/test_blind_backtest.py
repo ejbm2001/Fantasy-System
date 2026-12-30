@@ -7,6 +7,7 @@ from dna.blind_backtest import (
     eligible_features,
     generate_adaptive_recommendations,
     generate_calibrated_recommendations,
+    generate_position_specialist_recommendations,
     generate_simple_recommendations,
     lock_recommendations,
     prior_projection_errors,
@@ -252,3 +253,16 @@ def test_position_calibration_corrects_bias_only_after_minimum_prior_sample():
         prior_errors_by_position={"RB": [4.0] * 19},
     )[0]
     assert gated.projected_points == 10.0
+
+
+
+def test_position_specialist_keeps_more_preseason_weight_for_defense():
+    players = [{"player_id": "DST:KC", "position": "DEF", "name": "KC Defense",
+                "preseason_prior": 10.0}]
+    row = generate_position_specialist_recommendations(
+        players, week=12, issued_at="2026-12-01T12:00:00Z",
+        model_version="dna-position-specialist-v1",
+        prior_points={"DST:KC": [20.0] * 10},
+    )[0]
+    assert row.projected_points == pytest.approx(13.0)
+    assert row.model_version == "dna-position-specialist-v1"

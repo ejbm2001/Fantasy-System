@@ -115,7 +115,7 @@ def rank_waiver_candidates(
             decision.season, decision.week, decision.league_configuration_hash.lower(),
         )
         if candidate_scope != scope:
-            raise ValueError("all waiver candidates must share one exact owner/league/week/scoring scope")
+            raise ValueError("candidates must share the same exact owner/league/week/scoring scope")
         if position not in normalized_positions:
             excluded.append({"player_id": candidate_id, "reason": "position_not_requested"})
             continue

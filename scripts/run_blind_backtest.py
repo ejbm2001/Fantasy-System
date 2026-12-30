@@ -14,8 +14,10 @@ from pathlib import Path
 from dna.blind_backtest import (
     ActualResult,
     generate_adaptive_recommendations,
+    generate_calibrated_recommendations,
     generate_simple_recommendations,
     lock_recommendations,
+    prior_projection_errors,
     prior_week_history,
     score_locked_recommendations,
 )
@@ -75,6 +77,7 @@ def run(payload: dict) -> dict:
         "preseason_only": [],
         "rolling_mean": [],
         "dna_adaptive": [],
+        "dna_calibrated": [],
     }
     weekly_reports = {name: {} for name in model_ledgers}
     for week_entry in sorted(weeks, key=lambda row: int(row["week"])):
@@ -82,6 +85,10 @@ def run(payload: dict) -> dict:
         issued_at = str(week_entry["issued_at"])
         players = week_entry["players"]
         history = prior_week_history(actual_results, target_week=week, as_of=issued_at)
+        calibrated_errors = prior_projection_errors(
+            model_ledgers["dna_calibrated"], actual_results,
+            target_week=week, as_of=issued_at,
+        )
         model_projections = {
             "preseason_only": generate_simple_recommendations(
                 players, week=week, issued_at=issued_at,
@@ -97,6 +104,13 @@ def run(payload: dict) -> dict:
                 players, week=week, issued_at=issued_at,
                 model_version="dna-adaptive-shrinkage-v1", scoring_format=scoring_format,
                 prior_points=history,
+            ),
+            "dna_calibrated": generate_calibrated_recommendations(
+                players, week=week, issued_at=issued_at,
+                model_version="dna-position-calibrated-v1",
+                scoring_format=scoring_format, prior_points=history,
+                prior_errors_by_position=calibrated_errors,
+                shrinkage=0.25, min_bias_samples=20,
             ),
         }
         kickoff_by_player = {
@@ -125,10 +139,11 @@ def run(payload: dict) -> dict:
     for position in ("QB", "RB", "WR", "TE", "K", "DEF", "FLEX"):
         preseason = scorecards["preseason_only"][position]
         adaptive = scorecards["dna_adaptive"][position]
+        calibrated = scorecards["dna_calibrated"][position]
         rolling = scorecards["rolling_mean"][position]
         comparison[position] = {
             "sample_size_matches": (
-                preseason["n"] == adaptive["n"] == rolling["n"]
+                preseason["n"] == adaptive["n"] == rolling["n"] == calibrated["n"]
             ),
             "adaptive_mae_delta_vs_preseason": (
                 adaptive["mae"] - preseason["mae"]
@@ -148,6 +163,20 @@ def run(payload: dict) -> dict:
                 rolling["mae"] - preseason["mae"]
                 if rolling["mae"] is not None and preseason["mae"] is not None else None
             ),
+            "calibrated_mae_delta_vs_preseason": (
+                calibrated["mae"] - preseason["mae"]
+                if calibrated["mae"] is not None and preseason["mae"] is not None else None
+            ),
+            "calibrated_mae_delta_vs_rolling_mean": (
+                calibrated["mae"] - rolling["mae"]
+                if calibrated["mae"] is not None and rolling["mae"] is not None else None
+            ),
+            "calibrated_top12_hit_rate_delta_vs_rolling_mean": (
+                calibrated["top_12_actual_top_12_hit_rate"]
+                - rolling["top_12_actual_top_12_hit_rate"]
+                if calibrated["top_12_actual_top_12_hit_rate"] is not None
+                and rolling["top_12_actual_top_12_hit_rate"] is not None else None
+            ),
         }
     return {
         "status": "completed_walk_forward_replay",
@@ -166,7 +195,8 @@ def run(payload: dict) -> dict:
         "weekly_position_scorecards": weekly_reports,
         "ledgers": model_ledgers,
         "limitations": [
-            "D.N.A. adaptive is a transparent preseason-shrunk rolling model, not the full production intelligence ensemble.",
+            "D.N.A. adaptive and position-calibrated are transparent experimental models, not the full production intelligence ensemble.",
+            "Position calibration uses only prior forecast errors whose actual results were final by that week's cutoff.",
             "The preseason-only and rolling-mean models are frozen comparators.",
             "Historical player eligibility and pre-kickoff timestamps must be independently verified.",
             "Historical injury, odds, weather and depth-chart features are included only when timestamped snapshots are supplied.",

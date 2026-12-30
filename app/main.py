@@ -2274,6 +2274,14 @@ def create_authenticated_matchup_forecast(
                 if slot in raw_slot_counts:
                     raise ValueError("verified Yahoo roster-slot configuration has duplicate slots")
                 raw_slot_counts[slot] = count
+        if any(
+            not str(slot).strip()
+            or isinstance(count, bool)
+            or not isinstance(count, int)
+            or count < 0
+            for slot, count in raw_slot_counts.items()
+        ):
+            raise ValueError("verified Yahoo roster-slot counts are invalid")
         inactive_slots = {"BN", "BENCH", "IR", "IL", "RESERVE", "TAXI"}
         expected_slots = {
             str(slot).strip().upper(): count

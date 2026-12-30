@@ -8,6 +8,7 @@ GSIS. Names are metadata and are never used to join identities.
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 from collections.abc import Iterable
 from datetime import UTC, datetime
@@ -60,6 +61,30 @@ def _fetch_csv(url: str, *, client: Any | None = None) -> str:
         if owns_client:
             http.close()
 
+
+
+def _fetch_csv_with_revision(url: str, *, client: Any | None = None) -> tuple[str, str]:
+    """Fetch a CSV with its upstream validator, falling back to a content digest."""
+    owns_client = client is None
+    http = client or httpx.Client(follow_redirects=True, timeout=30.0)
+    try:
+        response = http.get(url, timeout=30.0)
+        response.raise_for_status()
+        etag = response.headers.get("etag")
+        if etag:
+            revision = f"etag:{etag.strip()}"
+        else:
+            modified = response.headers.get("last-modified")
+            if modified:
+                revision = f"last-modified:{modified.strip()}"
+            else:
+                revision = "content-sha256:" + hashlib.sha256(response.content).hexdigest()
+        return response.text, revision
+    except httpx.HTTPError as exc:
+        raise PlayerDirectoryError("authoritative player identity feed request failed") from exc
+    finally:
+        if owns_client:
+            http.close()
 
 def parse_nflverse_player_directory(
     csv_text: str, *, retrieved_at: datetime | None = None
@@ -147,6 +172,14 @@ def fetch_nflverse_player_directory(*, client: Any | None = None) -> list[dict[s
 def fetch_ffverse_player_id_bridge(*, client: Any | None = None) -> list[dict[str, str]]:
     return parse_ffverse_player_id_bridge(_fetch_csv(FFVERSE_PLAYER_IDS_URL, client=client))
 
+
+
+def fetch_ffverse_player_id_bridge_with_revision(
+    *, client: Any | None = None,
+) -> tuple[list[dict[str, str]], str]:
+    """Fetch bridge rows and the upstream ETag/Last-Modified revision token."""
+    csv_text, revision = _fetch_csv_with_revision(FFVERSE_PLAYER_IDS_URL, client=client)
+    return parse_ffverse_player_id_bridge(csv_text), revision
 
 def import_nflverse_player_directory(
     session: Session,

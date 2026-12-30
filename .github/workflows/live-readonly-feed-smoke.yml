@@ -38,7 +38,7 @@ jobs:
       DNA_LIVE_TEST_SEASON_TYPE: REG
     steps:
       - name: Check out integration branch
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Set up Python
         uses: actions/setup-python@v6

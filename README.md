@@ -107,12 +107,14 @@ The point-in-time preseason storyline engine records all 32 teams against a comm
 ## Latest integrated verification — 2026-12-30
 
 - Integration branch: `integration/dna-counterfactual-regret-2026-12-30`.
-- Verified code commit: `c952745f96e79165435c11565f543c9c3cd470d0`.
+- Verified code commit: `ae49adde30671e34b9485b35f13399d05e8bc71e`.
 - Exact-head GitHub Actions run [52752756736](https://github.com/ejbm2001/Fantasy-System/actions/runs/52752756736) passed on Python 3.11 and 3.12: **1,451 passed, 9 skipped, 8 warnings, and 37 subtests passed** on each.
-- API smoke passed with 37 documented OpenAPI paths and valid/missing/invalid bearer-token checks. Ruff lint/format, dependency audit, PostgreSQL migrations, eight PostgreSQL immutability tests, and backup/restore passed. All 17 append-only triggers were retained.
+- API smoke passed with 37 documented OpenAPI paths and valid/missing/invalid bearer-token checks. Ruff lint/format, dependency audit, PostgreSQL migrations, nine PostgreSQL immutability tests, and backup/restore passed. All 17 append-only triggers were retained.
 - Provider and shadow modules reconciled include provider-neutral ingestion, feed contracts, polling/retry/source health/alerts, NFLverse stats and historical contracts, usage trends, market history, Yahoo schedule/truth/scoring validation, transaction resolution, and read-only shadow readiness.
 - Model-version chronological calibration and counterfactual regret auditing are included. Calibration safeguards are implemented; prospective predictive accuracy is not yet established.
 - Supplemental intelligence remains provenance-only unless separately validated and calibrated. Missing/stale/conflicted league or player truth continues to block consequential decisions.
 - See [Offline Live-Test Plan](docs/OFFLINE_LIVE_TEST_PLAN.md) and [historical Offline Acceptance Results](docs/OFFLINE_ACCEPTANCE_RESULTS_2026-12-19.md).
 
 **Release boundary:** This is exact-commit CI evidence, not provider verification or production operation. Yahoo developer approval and real OAuth consent, paid-provider entitlements where required, canonical identity validation, authoritative result finality/correction handling, operator-run two-user acceptance, and prospective calibration remain open. No deployment or live roster write has occurred.
+
+- The nine intentional skips in the SQLite matrix are PostgreSQL-only immutability tests; the dedicated PostgreSQL job reran all nine and passed. The single remaining test warning is an upstream Starlette/httpx deprecation from FastAPI's test client.

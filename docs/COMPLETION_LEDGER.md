@@ -126,3 +126,5 @@ The earlier branch/baseline description is historical. The active integration br
 - This does not prove live Yahoo access, paid-provider entitlement, calibrated win probability, or production operation. The nine skipped tests and eight warnings require review. Real OAuth, provider identity validation, result-finality/correction policy, two-user manual acceptance, and prospective calibration remain release gates.
 
 The historical offline acceptance plan and results are preserved in `OFFLINE_LIVE_TEST_PLAN.md` and `OFFLINE_ACCEPTANCE_RESULTS_2026-12-19.md`.
+
+- The nine intentional skips in the SQLite matrix are PostgreSQL-only immutability tests; the dedicated PostgreSQL job reran all nine and passed. The single remaining test warning is an upstream Starlette/httpx deprecation from FastAPI's test client.

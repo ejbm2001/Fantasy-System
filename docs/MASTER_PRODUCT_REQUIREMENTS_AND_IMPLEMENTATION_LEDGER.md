@@ -258,11 +258,11 @@ The previous reconciliation status above is historical. The integration branch n
 - Model-version-specific chronological calibration safeguards and counterfactual regret auditing.
 
 ### Exact-head verification
-- Commit: `c952745f96e79165435c11565f543c9c3cd470d0`.
+- Commit: `ae49adde30671e34b9485b35f13399d05e8bc71e`.
 - [GitHub Actions run 52752756736](https://github.com/ejbm2001/Fantasy-System/actions/runs/52752756736) passed all four jobs.
-- Python 3.11 and 3.12 each: **1,451 passed, 9 skipped, 8 warnings, 37 subtests passed**.
+- Python 3.11 and 3.12 each: **1,452 passed, 9 skipped, 1 warning, 37 subtests passed**.
 - API smoke: 37 OpenAPI paths and valid/missing/invalid bearer-token checks passed.
-- PostgreSQL: eight immutability tests passed; backup/restore preserved schema version, proof/snapshot record counts, and all 17 append-only triggers.
+- PostgreSQL: nine immutability tests passed; backup/restore preserved schema version, proof/snapshot record counts, and all 17 append-only triggers.
 - Dependency audit, Ruff lint, and Ruff formatting passed.
 
 ### Remaining release gates
@@ -276,3 +276,5 @@ The previous reconciliation status above is historical. The integration branch n
 - Complete operator-run two-user tenant-isolation acceptance before production operation.
 
 No production deployment, real Yahoo league transaction, or live paid-provider test is claimed by this update.
+
+- The nine intentional skips in the SQLite matrix are PostgreSQL-only immutability tests; the dedicated PostgreSQL job reran all nine and passed. The single remaining test warning is an upstream Starlette/httpx deprecation from FastAPI's test client.

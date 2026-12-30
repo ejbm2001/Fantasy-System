@@ -21,6 +21,7 @@ def decision(**overrides):
         "season": 2026,
         "week": 16,
         "scoring_configuration_hash": "a" * 64,
+        "model_version": "dna-v1",
         "lineup_slot": "W/R/T",
         "issued_at": ISSUED,
         "lock_at": LOCK,
@@ -54,15 +55,50 @@ def decision(**overrides):
     return CounterfactualDecision(**values)
 
 
+def verified_claims(payload):
+    scope = {
+        "owner_id": payload.owner_id,
+        "league_id": payload.league_id,
+        "season": payload.season,
+        "week": payload.week,
+        "scoring_configuration_hash": payload.scoring_configuration_hash.lower(),
+        "lineup_slot": payload.lineup_slot.upper(),
+    }
+    projection_claims = {}
+    actual_claims = {}
+    for item in payload.alternatives:
+        projection_claims[item.projection_source_record_id] = {
+            **scope,
+            "player_id": item.player_id,
+            "model_version": payload.model_version,
+            "projected_points": item.projected_points,
+            "retrieved_at": item.projection_retrieved_at,
+        }
+        actual_claims[item.actual_source_record_id] = {
+            "league_id": payload.league_id,
+            "season": payload.season,
+            "week": payload.week,
+            "scoring_configuration_hash": payload.scoring_configuration_hash.lower(),
+            "player_id": item.player_id,
+            "actual_points": item.actual_points,
+            "actual_source": item.actual_source,
+            "retrieved_at": item.actual_retrieved_at,
+        }
+    return scope, projection_claims, actual_claims
+
+
 def evaluate(payload=None, **kwargs):
+    payload = payload or decision()
+    scope, projections, actuals = verified_claims(payload)
     return evaluate_counterfactual_regret(
-        payload or decision(),
+        payload,
         verified_feasible_player_ids=frozenset({"player-a", "player-b"}),
-        verified_actual_record_ids=frozenset({"result-a", "result-b"}),
+        verified_feasibility_scope=scope,
+        verified_projection_claims=projections,
+        verified_actual_claims=actuals,
         now=NOW,
         **kwargs,
     )
-
 
 def test_regret_compares_selected_player_with_verified_feasible_alternatives():
     report = evaluate()
@@ -97,10 +133,15 @@ def test_unverified_feasibility_is_rejected():
 
 def test_unverified_actual_result_is_rejected():
     with pytest.raises(PermissionError, match="verified result claims"):
+        payload = decision()
+        scope, projections, actuals = verified_claims(payload)
+        actuals.pop("result-b")
         evaluate_counterfactual_regret(
-            decision(),
+            payload,
             verified_feasible_player_ids=frozenset({"player-a", "player-b"}),
-            verified_actual_record_ids=frozenset({"result-a"}),
+            verified_feasibility_scope=scope,
+            verified_projection_claims=projections,
+            verified_actual_claims=actuals,
             now=NOW,
         )
 
@@ -118,10 +159,14 @@ def test_stale_projection_is_rejected():
 
 def test_regret_cannot_be_scored_before_event_cutoff():
     with pytest.raises(ValueError, match="before the event cutoff"):
+        payload = decision()
+        scope, projections, actuals = verified_claims(payload)
         evaluate_counterfactual_regret(
-            decision(),
+            payload,
             verified_feasible_player_ids=frozenset({"player-a", "player-b"}),
-            verified_actual_record_ids=frozenset({"result-a", "result-b"}),
+            verified_feasibility_scope=scope,
+            verified_projection_claims=projections,
+            verified_actual_claims=actuals,
             now=CUTOFF - timedelta(minutes=1),
         )
 
@@ -132,3 +177,34 @@ def test_counterfactual_requires_one_recorded_selection():
             decision().alternatives[0].model_copy(update={"selected": False}),
             decision().alternatives[1].model_copy(update={"selected": False}),
         ])
+
+
+
+def test_projection_claim_must_match_original_decision_scope_and_value():
+    payload = decision()
+    scope, projections, actuals = verified_claims(payload)
+    projections["projection-a"]["projected_points"] = 99
+    with pytest.raises(PermissionError, match="projection source claim"):
+        evaluate_counterfactual_regret(
+            payload,
+            verified_feasible_player_ids=frozenset({"player-a", "player-b"}),
+            verified_feasibility_scope=scope,
+            verified_projection_claims=projections,
+            verified_actual_claims=actuals,
+            now=NOW,
+        )
+
+
+def test_feasibility_scope_must_match_exact_league_and_scoring():
+    payload = decision()
+    scope, projections, actuals = verified_claims(payload)
+    scope["league_id"] = "other-league"
+    with pytest.raises(PermissionError, match="feasible-player scope"):
+        evaluate_counterfactual_regret(
+            payload,
+            verified_feasible_player_ids=frozenset({"player-a", "player-b"}),
+            verified_feasibility_scope=scope,
+            verified_projection_claims=projections,
+            verified_actual_claims=actuals,
+            now=NOW,
+        )

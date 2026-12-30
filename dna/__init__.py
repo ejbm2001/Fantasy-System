@@ -102,9 +102,6 @@ from .data_ingestion import (
     IngestionConflict, IngestionResult, NFLDataAdapter, RawNFLUpdate,
     ingest_from_adapters, normalize_updates,
 )
-from .event_intelligence import (
-    EventAssessment, PrioritizedOpportunity, assess_events, prioritize_opportunities,
-)
 from .opportunities import detect_opportunities
 from .feed_contract import ValidatedFeedContract, load_feed_contract, validate_feed_contract_document
 from .http_adapter import JsonFeedConfig, JsonRestNFLAdapter, ProviderRequestError
@@ -202,7 +199,6 @@ __all__ += [
     "SQLiteContractHistoryStore", "refresh_contract_history",
     "IngestionConflict", "IngestionResult", "NFLDataAdapter", "RawNFLUpdate",
     "ingest_from_adapters", "normalize_updates",
-    "EventAssessment", "PrioritizedOpportunity", "assess_events", "prioritize_opportunities",
     "detect_opportunities", "ValidatedFeedContract", "load_feed_contract",
     "validate_feed_contract_document", "JsonFeedConfig", "JsonRestNFLAdapter",
     "ProviderRequestError", "HealthTrackedAdapter", "RetryPolicy", "SourceHealth",

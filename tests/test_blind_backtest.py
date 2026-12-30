@@ -179,3 +179,24 @@ def test_adaptive_model_uses_recent_form_with_preseason_shrinkage():
     )[0]
     assert row.projected_points > 10.0
     assert row.projected_points < 40.0
+
+
+
+def test_flex_pool_scores_rb_wr_te_together():
+    from scripts.run_blind_backtest import score_flex_pool
+
+    ledger = [
+        {"player_id": "rb1", "position": "RB", "week": 1, "projected_points": 20.0},
+        {"player_id": "wr1", "position": "WR", "week": 1, "projected_points": 10.0},
+        {"player_id": "te1", "position": "TE", "week": 1, "projected_points": 5.0},
+    ]
+    results = [
+        ActualResult("rb1", "RB", 1, 5.0, "2026-09-12T01:00:00Z", "final"),
+        ActualResult("wr1", "WR", 1, 30.0, "2026-09-12T01:00:00Z", "final"),
+        ActualResult("te1", "TE", 1, 10.0, "2026-09-12T01:00:00Z", "final"),
+    ]
+    report = score_flex_pool(ledger, results, top_k=1)
+    assert report["n"] == 3
+    assert report["weeks_scored"] == 1
+    assert report["mae"] == pytest.approx(15.0)
+    assert report["top_12_actual_top_12_hit_rate"] == 0.0

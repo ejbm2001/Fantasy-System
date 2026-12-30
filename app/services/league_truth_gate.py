@@ -17,6 +17,7 @@ class DecisionKind(StrEnum):
     START_SIT = "start_sit"
     ADD_DROP = "add_drop"
     PLAYOFF = "playoff"
+    MATCHUP = "matchup"
 
 
 class TruthGateStatus(StrEnum):
@@ -55,6 +56,11 @@ class LeagueTruthSnapshot:
     standings_complete: bool = False
     schedule_complete: bool = False
     scoring_settings_verified: bool = False
+    opponent_team_id: str | None = None
+    opponent_roster_player_ids: frozenset[str] = frozenset()
+    opponent_eligible_positions: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    lineup_lock_at: datetime | None = None
+    matchup_event_cutoff_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -112,6 +118,11 @@ def _snapshot_digest(snapshot: LeagueTruthSnapshot) -> str:
         "standings_complete": snapshot.standings_complete,
         "schedule_complete": snapshot.schedule_complete,
         "scoring_settings_verified": snapshot.scoring_settings_verified,
+        "opponent_team_id": snapshot.opponent_team_id,
+        "opponent_roster_player_ids": sorted(snapshot.opponent_roster_player_ids),
+        "opponent_eligible_positions": {key: list(value) for key, value in sorted(snapshot.opponent_eligible_positions.items())},
+        "lineup_lock_at": snapshot.lineup_lock_at.isoformat() if snapshot.lineup_lock_at else None,
+        "matchup_event_cutoff_at": snapshot.matchup_event_cutoff_at.isoformat() if snapshot.matchup_event_cutoff_at else None,
     }
     return hashlib.sha256(
         json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -165,6 +176,8 @@ def evaluate_league_truth(
         required.append("availability")
     if request.kind == DecisionKind.PLAYOFF:
         required.extend(["matchup", "opponent_roster", "standings", "schedule"])
+    elif request.kind == DecisionKind.MATCHUP:
+        required.extend(["matchup", "opponent_roster", "schedule"])
 
     for category in required:
         timestamp = snapshot.evidence_times.get(category)
@@ -182,6 +195,39 @@ def evaluate_league_truth(
 
     if not snapshot.scoring_settings_verified:
         reasons.append("SCORING_SETTINGS_UNVERIFIED")
+    if request.kind == DecisionKind.MATCHUP:
+        if not snapshot.opponent_roster_complete:
+            reasons.append("OPPONENT_ROSTER_INCOMPLETE")
+        if not snapshot.schedule_complete:
+            reasons.append("SCHEDULE_INCOMPLETE")
+        if not snapshot.opponent_team_id or snapshot.opponent_team_id == snapshot.scope.team_id:
+            reasons.append("OPPONENT_TEAM_ID_MISSING_OR_INVALID")
+        if not snapshot.opponent_roster_player_ids:
+            reasons.append("OPPONENT_ROSTER_PLAYER_IDS_MISSING")
+        if snapshot.roster_player_ids.intersection(snapshot.opponent_roster_player_ids):
+            reasons.append("ROSTER_PLAYER_ID_OVERLAP")
+        if set(snapshot.opponent_eligible_positions) != set(snapshot.opponent_roster_player_ids):
+            reasons.append("OPPONENT_ELIGIBILITY_COVERAGE_INCOMPLETE")
+        for field_name, timestamp in (
+            ("LINEUP_LOCK", snapshot.lineup_lock_at),
+            ("MATCHUP_EVENT_CUTOFF", snapshot.matchup_event_cutoff_at),
+        ):
+            if timestamp is None:
+                reasons.append(f"MISSING_{field_name}_TIMESTAMP")
+            elif not _aware(timestamp):
+                reasons.append(f"NAIVE_{field_name}_TIMESTAMP")
+            elif timestamp.astimezone(UTC) <= now:
+                reasons.append(f"{field_name}_NOT_IN_FUTURE")
+        if (
+            _aware(snapshot.lineup_lock_at) and _aware(snapshot.matchup_event_cutoff_at)
+            and snapshot.matchup_event_cutoff_at.astimezone(UTC) <= snapshot.lineup_lock_at.astimezone(UTC)
+        ):
+            reasons.append("MATCHUP_EVENT_CUTOFF_NOT_AFTER_LINEUP_LOCK")
+        if not request.relevant_player_ids.intersection(snapshot.roster_player_ids):
+            reasons.append("USER_LINEUP_PLAYERS_MISSING_FROM_DECISION_SCOPE")
+        if not request.relevant_player_ids.intersection(snapshot.opponent_roster_player_ids):
+            reasons.append("OPPONENT_LINEUP_PLAYERS_MISSING_FROM_DECISION_SCOPE")
+
     if request.kind == DecisionKind.PLAYOFF:
         for key, complete in (
             ("ALL_TEAMS", snapshot.all_teams_complete),
@@ -227,6 +273,8 @@ def evaluate_league_truth(
     # in this league's roster or (for add/drop) this league's available pool.
     for player_id in sorted(request.relevant_player_ids):
         known_here = player_id in snapshot.roster_player_ids
+        if request.kind == DecisionKind.MATCHUP:
+            known_here = known_here or player_id in snapshot.opponent_roster_player_ids
         if request.kind == DecisionKind.ADD_DROP:
             known_here = known_here or player_id in snapshot.available_player_ids
         if not known_here:

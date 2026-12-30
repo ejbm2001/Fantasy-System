@@ -13,8 +13,10 @@ from datetime import UTC, datetime, timedelta
 from math import isfinite
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.db.models import LeagueProfileRow
 from app.services.waiver_availability import WaiverPoolSnapshot
 from app.services.waiver_optimizer import WaiverOptimizationInput, optimize_waiver_move
 
@@ -70,6 +72,19 @@ def rank_waiver_candidates(
         return {"status": "blocked", "blockers": ["complete provider waiver pool is required"], "rankings": {}}
     if pool.verification_state != "verified" or not pool.complete:
         return {"status": "blocked", "blockers": ["waiver pool is unverified or incomplete"], "rankings": {}}
+    if pool.source_provider.strip().lower() != pool.provider.strip().lower() or not pool.source_record_id.strip():
+        return {"status": "blocked", "blockers": ["waiver pool source provenance is missing or unauthorized"], "rankings": {}}
+    profile = session.scalar(
+        select(LeagueProfileRow).where(
+            LeagueProfileRow.owner_id == pool.owner_id,
+            LeagueProfileRow.provider == pool.provider.strip().lower(),
+            LeagueProfileRow.provider_user_id == pool.provider_user_id,
+            LeagueProfileRow.provider_league_id == pool.provider_league_id,
+            LeagueProfileRow.season == pool.season,
+        )
+    )
+    if profile is None or profile.verification_state != "verified":
+        return {"status": "blocked", "blockers": ["provider-verified league profile does not match waiver pool"], "rankings": {}}
     if pool.retrieved_at.tzinfo is None or pool.retrieved_at.utcoffset() is None:
         return {"status": "blocked", "blockers": ["waiver pool timestamp is not timezone-aware"], "rankings": {}}
     pool_age = checked_at - pool.retrieved_at.astimezone(UTC)

@@ -15,7 +15,7 @@ The replay uses the saved Return of the Masters scoring profile (Yahoo league 13
 - QB: 1 point per 25 passing yards; +6 passing TD; −2 interception; +5 at 320 passing yards; +2 per 40+ passing TD.
 - Rushing: 1 point per 10 yards; +6 TD; +5 at 180 yards; +2 per 40+ rushing TD.
 - Receiving: 1 point per reception; 1 point per 10 receiving yards; +6 TD; +5 at 180 yards; +2 per 40+ receiving TD.
-- Other offense: +6 return TD; +2 two-point conversion; −2 fumble lost; +6 offensive fumble-recovery TD.
+- Other offense: +6 return TD; +2 two-point conversion; −2 every fumble lost; +6 offensive fumble-recovery TD.
 - K: FG 0–39 yards +3, 40–49 +4, 50+ +5; made PAT +1; missed PAT −1.
 - DEF/ST: sacks, interceptions, fumble recoveries, safeties and blocked kicks +2 each; defensive/ST TD +6; extra-point return +2. Points allowed: 0 +15; 1–6 +7; 7–13 +4; 14–20 +1; 21–27 0; 28–34 −1; 35+ −5.
 
@@ -31,7 +31,7 @@ The 40+ TD bonuses are derived from play-by-play, not inferred from long-play ya
    - `preseason_only`: frozen 2025-derived prior.
    - `rolling_mean`: preseason prior plus the mean of earlier 2026 results.
    - `dna_adaptive`: preseason shrinkage plus season and recent-form weighting.
-6. The report compares MAE, RMSE, bias and top-12 ranking hit rate for QB, RB, WR, TE, K and DEF.
+6. The report compares MAE, RMSE, bias and weekly top-12 ranking hit rate for QB, RB, WR, TE, K and DEF, plus a pooled RB/WR/TE FLEX ranking scorecard. FLEX is a player-pool ranking, not a roster-constrained lineup optimizer.
 
 ## Important data limitations
 

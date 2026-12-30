@@ -1,6 +1,7 @@
 """Hindsight-safe counterfactual regret for verified, feasible fantasy decisions."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from math import isfinite
 
@@ -48,6 +49,7 @@ class CounterfactualDecision(BaseModel):
     season: int = Field(ge=2000, le=2100)
     week: int = Field(ge=1, le=22)
     scoring_configuration_hash: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
+    model_version: str = Field(min_length=1, max_length=80)
     lineup_slot: str = Field(min_length=1, max_length=40)
     issued_at: datetime
     lock_at: datetime
@@ -77,7 +79,9 @@ def evaluate_counterfactual_regret(
     decision: CounterfactualDecision | dict,
     *,
     verified_feasible_player_ids: frozenset[str],
-    verified_actual_record_ids: frozenset[str],
+    verified_feasibility_scope: Mapping,
+    verified_projection_claims: Mapping[str, Mapping],
+    verified_actual_claims: Mapping[str, Mapping],
     now: datetime,
     max_projection_age: timedelta = timedelta(hours=6),
 ) -> dict:
@@ -94,12 +98,19 @@ def evaluate_counterfactual_regret(
         raise ValueError("max_projection_age must be positive")
 
     alternatives = payload.alternatives
+    expected_scope = {
+        "owner_id": payload.owner_id,
+        "league_id": payload.league_id,
+        "season": payload.season,
+        "week": payload.week,
+        "scoring_configuration_hash": payload.scoring_configuration_hash.lower(),
+        "lineup_slot": payload.lineup_slot.upper(),
+    }
+    if dict(verified_feasibility_scope) != expected_scope:
+        raise PermissionError("verified feasible-player scope does not match the original decision")
     player_ids = {item.player_id for item in alternatives}
     if not player_ids.issubset(verified_feasible_player_ids):
         raise PermissionError("counterfactual set contains a player not verified feasible at decision time")
-    actual_record_ids = {item.actual_source_record_id for item in alternatives}
-    if not actual_record_ids.issubset(verified_actual_record_ids):
-        raise PermissionError("counterfactual actuals do not resolve to verified result claims")
 
     for item in alternatives:
         if item.projection_retrieved_at > payload.issued_at:
@@ -110,8 +121,33 @@ def evaluate_counterfactual_regret(
             raise ValueError("actual fantasy result was retrieved before the event cutoff")
         if item.actual_retrieved_at > checked_at:
             raise ValueError("actual fantasy result is future-dated")
-        if not item.actual_source.strip() or not item.actual_source_record_id.strip():
-            raise ValueError("actual result source provenance is required")
+        projection_claim = verified_projection_claims.get(item.projection_source_record_id)
+        if projection_claim is None:
+            raise PermissionError("projection evidence does not resolve to a verified source claim")
+        expected_projection = {
+            **expected_scope,
+            "player_id": item.player_id,
+            "model_version": payload.model_version,
+            "projected_points": item.projected_points,
+            "retrieved_at": item.projection_retrieved_at,
+        }
+        if any(projection_claim.get(key) != value for key, value in expected_projection.items()):
+            raise PermissionError("projection source claim does not match decision scope or value")
+        actual_claim = verified_actual_claims.get(item.actual_source_record_id)
+        if actual_claim is None:
+            raise PermissionError("actual result does not resolve to a verified result claim")
+        expected_actual = {
+            "league_id": payload.league_id,
+            "season": payload.season,
+            "week": payload.week,
+            "scoring_configuration_hash": payload.scoring_configuration_hash.lower(),
+            "player_id": item.player_id,
+            "actual_points": item.actual_points,
+            "actual_source": item.actual_source,
+            "retrieved_at": item.actual_retrieved_at,
+        }
+        if any(actual_claim.get(key) != value for key, value in expected_actual.items()):
+            raise PermissionError("actual result claim does not match player, league scoring, or value")
 
     selected = next(item for item in alternatives if item.selected)
     best_actual = sorted(alternatives, key=lambda item: (-item.actual_points, item.player_id))[0]
@@ -127,6 +163,7 @@ def evaluate_counterfactual_regret(
             "season": payload.season,
             "week": payload.week,
             "scoring_configuration_hash": payload.scoring_configuration_hash.lower(),
+            "model_version": payload.model_version,
             "lineup_slot": payload.lineup_slot.upper(),
         },
         "selected_player_id": selected.player_id,

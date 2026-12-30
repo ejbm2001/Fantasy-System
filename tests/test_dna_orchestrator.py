@@ -374,7 +374,8 @@ def matchup_session():
         ])
         session.flush()
         team_snapshots = list(session.scalars(select(YahooTeamRosterSnapshotRow)).all())
-        for team_snapshot, player_id in zip(team_snapshots, ("u-qb", "o-qb"), strict=True):
+        for team_snapshot in team_snapshots:
+            player_id = "u-qb" if team_snapshot.provider_team_id == "team-8" else "o-qb"
             session.add(
                 YahooTeamRosterPlayerRow(
                     snapshot_id=team_snapshot.id,

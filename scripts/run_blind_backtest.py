@@ -15,6 +15,7 @@ from dna.blind_backtest import (
     ActualResult,
     generate_adaptive_recommendations,
     generate_calibrated_recommendations,
+    generate_position_specialist_recommendations,
     generate_simple_recommendations,
     lock_recommendations,
     prior_projection_errors,
@@ -78,6 +79,7 @@ def run(payload: dict) -> dict:
         "rolling_mean": [],
         "dna_adaptive": [],
         "dna_calibrated": [],
+        "dna_position_specialist": [],
     }
     weekly_reports = {name: {} for name in model_ledgers}
     for week_entry in sorted(weeks, key=lambda row: int(row["week"])):
@@ -98,6 +100,10 @@ def run(payload: dict) -> dict:
         }
         calibrated_errors = prior_projection_errors(
             model_ledgers["dna_calibrated"], actual_results,
+            target_week=week, as_of=issued_at,
+        )
+        specialist_errors = prior_projection_errors(
+            model_ledgers["dna_position_specialist"], actual_results,
             target_week=week, as_of=issued_at,
         )
         model_projections = {
@@ -122,6 +128,14 @@ def run(payload: dict) -> dict:
                 scoring_format=scoring_format, prior_points=history,
                 prior_errors_by_position=calibrated_errors,
                 shrinkage=0.25, min_bias_samples=20,
+            ),
+            "dna_position_specialist": generate_position_specialist_recommendations(
+                players, week=week, issued_at=issued_at,
+                model_version="dna-position-specialist-v1",
+                scoring_format=scoring_format, prior_points=history,
+                prior_errors_by_position=specialist_errors,
+                shrinkage=0.25, min_bias_samples=20,
+                defense_weight_cap=0.30, defense_prior_smoothing=8.0,
             ),
         }
         kickoff_by_player = {
@@ -151,10 +165,11 @@ def run(payload: dict) -> dict:
         preseason = scorecards["preseason_only"][position]
         adaptive = scorecards["dna_adaptive"][position]
         calibrated = scorecards["dna_calibrated"][position]
+        specialist = scorecards["dna_position_specialist"][position]
         rolling = scorecards["rolling_mean"][position]
         comparison[position] = {
             "sample_size_matches": (
-                preseason["n"] == adaptive["n"] == rolling["n"] == calibrated["n"]
+                preseason["n"] == adaptive["n"] == rolling["n"] == calibrated["n"] == specialist["n"]
             ),
             "adaptive_mae_delta_vs_preseason": (
                 adaptive["mae"] - preseason["mae"]
@@ -188,6 +203,14 @@ def run(payload: dict) -> dict:
                 if calibrated["top_12_actual_top_12_hit_rate"] is not None
                 and rolling["top_12_actual_top_12_hit_rate"] is not None else None
             ),
+            "specialist_mae_delta_vs_preseason": (
+                specialist["mae"] - preseason["mae"]
+                if specialist["mae"] is not None and preseason["mae"] is not None else None
+            ),
+            "specialist_mae_delta_vs_calibrated": (
+                specialist["mae"] - calibrated["mae"]
+                if specialist["mae"] is not None and calibrated["mae"] is not None else None
+            ),
         }
     return {
         "status": "completed_walk_forward_replay",
@@ -206,8 +229,9 @@ def run(payload: dict) -> dict:
         "weekly_position_scorecards": weekly_reports,
         "ledgers": model_ledgers,
         "limitations": [
-            "D.N.A. adaptive and position-calibrated are transparent experimental models, not the full production intelligence ensemble.",
+            "D.N.A. adaptive, position-calibrated and position-specialist are transparent experimental models, not the full production intelligence ensemble.",
             "Position calibration uses only prior forecast errors whose actual results were final by that week's cutoff.",
+            "The defense specialist uses a conservative preseason-weighted trend update; it is an exploratory challenger pending future-week holdout validation.",
             "The preseason-only and rolling-mean models are frozen comparators.",
             "Historical player eligibility and pre-kickoff timestamps must be independently verified.",
             "Historical injury, odds, weather and depth-chart features are included only when timestamped snapshots are supplied.",

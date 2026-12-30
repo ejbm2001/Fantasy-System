@@ -101,11 +101,14 @@ def kickoff_for(game: dict) -> datetime:
 
 def completed(game: dict) -> bool:
     status = str(game.get("game_status") or game.get("status") or "").strip().casefold()
-    if status:
-        return status.startswith("final") or status in {"completed", "complete"}
-    return bool(str(game.get("home_score") or "").strip()) and bool(
+    has_scores = bool(str(game.get("home_score") or "").strip()) and bool(
         str(game.get("away_score") or "").strip()
     )
+    if not has_scores:
+        return False
+    if status:
+        return status.startswith("final") or status in {"completed", "complete"}
+    return True
 
 
 def load_long_td_counts(payload: bytes, season: int) -> dict[tuple[str, int, str], int]:
@@ -315,7 +318,7 @@ def build(args: argparse.Namespace) -> dict:
     players_headers, players_rows = csv_rows(downloaded["players"], "player directory")
 
     required_player_fields = {
-        "player_id", "season", "week", "season_type", "position",
+        "player_id", "game_id", "season", "week", "season_type", "position",
         "passing_yards", "passing_tds", "passing_interceptions",
         "rushing_yards", "rushing_tds", "receptions", "receiving_yards",
         "receiving_tds", "special_teams_tds", "fg_made_40_49", "fg_made_50_59",
@@ -329,6 +332,20 @@ def build(args: argparse.Namespace) -> dict:
         missing = required_player_fields - set(headers)
         if missing:
             raise RuntimeError(f"{label} player stats schema missing {sorted(missing)}")
+    required_roster_fields = {
+        "season", "week", "game_type", "team", "position", "status",
+        "status_description_abbr", "gsis_id", "full_name",
+    }
+    missing_roster = required_roster_fields - set(roster_headers)
+    if missing_roster:
+        raise RuntimeError(f"weekly roster schema missing {sorted(missing_roster)}")
+    required_injury_fields = {
+        "season", "week", "gsis_id", "date_modified", "report_status",
+    }
+    missing_injury = required_injury_fields - set(injury_headers)
+    if missing_injury:
+        raise RuntimeError(f"injury report schema missing {sorted(missing_injury)}")
+
     required_team_fields = {
         "game_id", "season", "week", "season_type", "team", "def_sacks",
         "def_interceptions", "fumble_recovery_opp", "def_safeties", "def_punt_blocks",
@@ -441,6 +458,13 @@ def build(args: argparse.Namespace) -> dict:
         defense_actuals_by_week[week][team] = (
             defense_points(row, allowed), kickoff + timedelta(hours=6)
         )
+    for week in completed_weeks:
+        expected_defenses = len(games_by_week[week]) * 2
+        if len(defense_actuals_by_week[week]) != expected_defenses:
+            raise RuntimeError(
+                f"week {week} has {len(defense_actuals_by_week[week])} team-defense results; "
+                f"expected {expected_defenses}"
+            )
 
     injury_by_week: dict[int, dict[str, tuple[datetime, str]]] = defaultdict(dict)
     for row in injury_rows:

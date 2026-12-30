@@ -425,7 +425,7 @@ def test_matchup_orchestrator_blocks_ruled_out_player_before_forecast(matchup_se
     snapshot = matchup_truth_snapshot(player_status={"u-qb": "out", "o-qb": "active"})
     result = run_matchup_forecast(matchup_session, snapshot=snapshot)
     assert result["status"] == "blocked"
-    assert "PLAYER_NOT_STARTABLE_U-QB_OUT" in result["truth_gate"]["reason_codes"]
+    assert "PLAYER_NOT_STARTABLE_u-qb_OUT" in result["truth_gate"]["reason_codes"]
     assert matchup_session.query(ProbabilityForecastRow).count() == 0
 
 

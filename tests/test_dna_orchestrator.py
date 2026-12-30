@@ -418,3 +418,26 @@ def test_matchup_orchestrator_rejects_missing_joint_scenario_provenance(matchup_
     with pytest.raises(ValueError, match="exactly one provenance"):
         run_matchup_forecast(matchup_session, provenance=provenance)
     assert matchup_session.query(ProbabilityForecastRow).count() == 0
+
+
+
+def test_matchup_orchestrator_blocks_ruled_out_player_before_forecast(matchup_session):
+    snapshot = matchup_truth_snapshot(player_status={"u-qb": "out", "o-qb": "active"})
+    result = run_matchup_forecast(matchup_session, snapshot=snapshot)
+    assert result["status"] == "blocked"
+    assert "PLAYER_NOT_STARTABLE_U-QB_OUT" in result["truth_gate"]["reason_codes"]
+    assert matchup_session.query(ProbabilityForecastRow).count() == 0
+
+
+def test_matchup_orchestrator_rejects_configuration_hash_mismatch(matchup_session):
+    payload = matchup_payload(league_configuration_hash="b" * 64)
+    with pytest.raises(ValueError, match="configuration hash"):
+        run_matchup_forecast(matchup_session, matchup=payload)
+    assert matchup_session.query(ProbabilityForecastRow).count() == 0
+
+
+def test_matchup_orchestrator_rejects_opponent_slot_without_provider_eligibility(matchup_session):
+    snapshot = matchup_truth_snapshot(opponent_eligible_positions={"o-qb": ("RB",)})
+    with pytest.raises(ValueError, match="not provider-eligible"):
+        run_matchup_forecast(matchup_session, snapshot=snapshot)
+    assert matchup_session.query(ProbabilityForecastRow).count() == 0

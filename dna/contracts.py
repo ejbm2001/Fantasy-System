@@ -94,7 +94,9 @@ def assess_contract_event(
     verified = any(item.status is EvidenceStatus.VERIFIED for item in event.evidence)
     reasons: list[str] = []
     if stale:
-        reasons.append("stale contract evidence")
+        reasons.append("stale or future-dated contract evidence")
+    if future_event:
+        reasons.append("contract event timestamp is in the future")
     if unknown:
         reasons.append("unknown evidence present")
     if not verified:
@@ -109,13 +111,13 @@ def assess_contract_event(
     if event.kind in {ContractEventKind.USAGE_RESTRICTION, ContractEventKind.SHUTDOWN}:
         reasons.append("verify team decision and distinguish injury/rest/roster reasons from financial motives")
 
-    valid = verified and not stale and not unknown
+    valid = verified and not stale and not unknown and not future_event
     return ContractAssessment(
         event_id=event.event_id,
         player_name=event.player_name,
         team=event.team,
         event_kind=event.kind,
-        evidence_status=(EvidenceStatus.UNKNOWN if stale or unknown else
+        evidence_status=(EvidenceStatus.UNKNOWN if stale or unknown or future_event else
                          EvidenceStatus.VERIFIED if verified else EvidenceStatus.INFERRED),
         evidence_count=len(event.evidence),
         latest_retrieval_at=latest,

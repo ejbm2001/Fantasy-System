@@ -12,10 +12,13 @@ from app.db.models import (
     YahooTeamRosterSnapshotRow,
 )
 from app.db.predictions import ProbabilityForecastRow
+import app.services.dna_orchestrator as dna_orchestrator
+
 from app.services.dna_orchestrator import (
     IntelligenceSignal,
     orchestrate_matchup_decision,
     orchestrate_matchup_win_forecast,
+    orchestrate_generated_matchup_win_forecast,
 )
 from app.services.league_truth_gate import (
     DecisionKind,
@@ -531,3 +534,52 @@ def test_matchup_orchestrator_rejects_cross_tenant_scope(matchup_session):
             authenticated_owner_id="different-owner",
         )
     assert matchup_session.query(ProbabilityForecastRow).count() == 0
+
+
+
+def test_generated_joint_scenarios_flow_through_central_matchup_forecast(monkeypatch):
+    generated = {
+        "matchup": object(),
+        "scenario_provenance": {"environment:0001": {"source": "trusted-model"}},
+        "generation": {
+            "model_version": "dna-joint-scenario-generator-v1",
+            "scenario_count": 1,
+            "calibrated": False,
+        },
+    }
+    captured = {}
+
+    monkeypatch.setattr(
+        dna_orchestrator,
+        "generate_joint_matchup_scenarios",
+        lambda request, now=None: generated,
+    )
+
+    def fake_orchestrator(session, snapshot, request, matchup, **kwargs):
+        captured["matchup"] = matchup
+        captured["kwargs"] = kwargs
+        return {"status": "ready_for_review", "execution": "not_performed"}
+
+    monkeypatch.setattr(
+        dna_orchestrator,
+        "orchestrate_matchup_win_forecast",
+        fake_orchestrator,
+    )
+    result = orchestrate_generated_matchup_win_forecast(
+        None,
+        None,
+        None,
+        {},
+        authenticated_owner_id="owner-1",
+        opponent_team_id="opponent-1",
+        week=16,
+        season_type="REG",
+        forecast_key="matchup:week-16",
+        event_definition_version="matchup-win-v1",
+        event_description="User team wins the matchup",
+        now=NOW,
+    )
+    assert captured["matchup"] is generated["matchup"]
+    assert captured["kwargs"]["scenario_provenance"] == generated["scenario_provenance"]
+    assert result["scenario_generation"]["calibrated"] is False
+    assert result["execution"] == "not_performed"

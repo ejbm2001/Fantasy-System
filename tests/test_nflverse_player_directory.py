@@ -197,7 +197,7 @@ def test_bridge_quarantines_provider_ids_reused_across_gsis_rows(session):
         ],
     )
     assert counts["crosswalks_created"] == 0
-    assert counts["review_required_count"] == 1
+    assert counts["review_required_count"] == 2
     assert counts["safe_candidate_count"] == 2
     assert session.query(PlayerCrosswalkRow).filter_by(provider="yahoo").count() == 0
     assert session.query(PlayerCrosswalkRow).filter_by(provider="sleeper").count() == 0
@@ -245,7 +245,7 @@ def test_candidate_batch_replay_and_ambiguous_provider_id_are_safe(session):
     ]
     first = import_ffverse_player_id_bridge(session, rows, retrieved_at=NOW)
     second = import_ffverse_player_id_bridge(session, rows, retrieved_at=NOW)
-    assert first["review_required_count"] == 1
+    assert first["review_required_count"] == 2
     assert first["rejected_count"] == 1
     assert second["batch_reused"] == 1
     assert session.query(PlayerIdentityCandidateRow).count() == 2

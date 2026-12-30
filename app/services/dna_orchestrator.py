@@ -12,6 +12,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db.models import LeagueProfileRow, LeagueRosterPlayerRow
+from app.services.matchup_scenarios import MatchupScenarioInput, analyze_matchup_scenarios
+from app.services.probability_forecasts import record_probability_forecast
 from app.services.league_truth_gate import (
     DecisionKind,
     DecisionRequest,
@@ -171,5 +177,275 @@ def orchestrate_matchup_decision(
         },
         "analysis": analysis,
         "intelligence_signals": signals,
+        "execution": "not_performed",
+    }
+
+
+
+def orchestrate_matchup_win_forecast(
+    session: Session,
+    snapshot: LeagueTruthSnapshot,
+    request: DecisionRequest,
+    matchup: MatchupScenarioInput | Mapping[str, Any],
+    *,
+    opponent_team_id: str,
+    week: int,
+    season_type: str,
+    forecast_key: str,
+    event_definition_version: str,
+    event_description: str,
+    scenario_provenance: Mapping[str, Mapping[str, Any]],
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Validate both provider rosters, score complete joint scenarios, and lock a forecast.
+
+    Owner/team/league scope, roster membership, lineup eligibility, scoring hash,
+    lock time and event cutoff are resolved from persisted/provider-verified data.
+    The supplied joint outcomes must carry source/model provenance. The result is
+    explicitly uncalibrated and is persisted before kickoff as an immutable event
+    forecast. This function never writes to a fantasy roster.
+    """
+    checked_at = _aware_utc(now or datetime.now(UTC), "now")
+    if request.kind is not DecisionKind.MATCHUP:
+        raise ValueError("matchup win forecasts require a MATCHUP truth-gate request")
+    if _aware_utc(request.evaluated_at, "request evaluated_at") != checked_at:
+        raise ValueError("request evaluated_at must match orchestrator now")
+    if not 1 <= week <= 22 or season_type.strip().upper() not in {"REG", "POST"}:
+        raise ValueError("week or season_type is outside the supported range")
+    if not all(value.strip() for value in (
+        opponent_team_id, forecast_key, event_definition_version, event_description
+    )):
+        raise ValueError("opponent, forecast key and event definition are required")
+    if (
+        not snapshot.opponent_team_id
+        or opponent_team_id != snapshot.opponent_team_id
+        or opponent_team_id == request.scope.team_id
+    ):
+        raise ValueError("opponent team does not match the provider-verified matchup snapshot")
+
+    gate = evaluate_league_truth(snapshot, request)
+    if gate.status is not TruthGateStatus.ALLOW_FOR_REVIEW:
+        return {
+            "orchestrator_version": ORCHESTRATOR_VERSION,
+            "status": "blocked",
+            "decision_type": "matchup_win",
+            "league_id": request.scope.league_id,
+            "checked_at": checked_at.isoformat(),
+            "truth_gate": {
+                "status": gate.status.value,
+                "reason_codes": list(gate.reason_codes),
+                "snapshot_id": gate.snapshot_id,
+            },
+            "forecast": None,
+            "execution": "not_performed",
+        }
+
+    raw = matchup.model_dump(mode="python") if isinstance(matchup, MatchupScenarioInput) else dict(matchup)
+    profile = session.scalar(
+        select(LeagueProfileRow).where(
+            LeagueProfileRow.owner_id == request.scope.owner_id,
+            LeagueProfileRow.provider == request.scope.provider.strip().lower(),
+            LeagueProfileRow.provider_league_id == request.scope.league_id,
+            LeagueProfileRow.provider_team_id == request.scope.team_id,
+            LeagueProfileRow.season == request.scope.season,
+        )
+    )
+    if profile is None or profile.verification_state != "verified":
+        raise ValueError("provider-verified league profile for this exact team is required")
+    if profile.configuration_hash.lower() != str(raw.get("league_configuration_hash", "")).lower():
+        raise ValueError("matchup scoring configuration hash does not match the persisted league profile")
+    if raw.get("league_id") != request.scope.league_id:
+        raise ValueError("matchup league ID does not match the requested league")
+    if raw.get("issued_at") is None:
+        raise ValueError("matchup forecast issue timestamp is required")
+    if _aware_utc(raw["issued_at"], "matchup issued_at") != checked_at:
+        raise ValueError("matchup forecast must be issued at the orchestrator timestamp")
+    if (
+        snapshot.lineup_lock_at is None
+        or _aware_utc(raw["lock_at"], "matchup lock_at") != _aware_utc(snapshot.lineup_lock_at, "provider lineup lock")
+    ):
+        raise ValueError("matchup lineup lock must match the provider-verified schedule")
+    if (
+        snapshot.matchup_event_cutoff_at is None
+        or _aware_utc(raw["event_cutoff_at"], "matchup event cutoff")
+        != _aware_utc(snapshot.matchup_event_cutoff_at, "provider matchup event cutoff")
+    ):
+        raise ValueError("matchup event cutoff must match the provider-verified schedule")
+
+    configured_slots = profile.configuration.get("roster") if isinstance(profile.configuration, dict) else None
+    if not isinstance(configured_slots, dict):
+        raise ValueError("persisted league profile lacks a verified roster-slot configuration")
+    normalized_configured_slots = {
+        str(slot).strip().upper(): int(count)
+        for slot, count in configured_slots.items()
+        if isinstance(count, int) and not isinstance(count, bool) and count > 0
+    }
+    supplied_slots = {
+        str(slot).strip().upper(): count
+        for slot, count in raw.get("slot_counts", {}).items()
+    }
+    if not normalized_configured_slots or supplied_slots != normalized_configured_slots:
+        raise ValueError("matchup lineup slots do not match the persisted league configuration")
+
+    user_lineup = raw.get("user_lineup", {})
+    opponent_lineup = raw.get("opponent_lineup", {})
+    user_assignments = [
+        (str(slot).strip().upper(), assignment)
+        for slot, assignments in user_lineup.items()
+        for assignment in assignments
+    ]
+    opponent_assignments = [
+        (str(slot).strip().upper(), assignment)
+        for slot, assignments in opponent_lineup.items()
+        for assignment in assignments
+    ]
+    user_ids = {str(item.get("player_id", "")).strip() for _, item in user_assignments}
+    opponent_ids = {str(item.get("player_id", "")).strip() for _, item in opponent_assignments}
+    lineup_ids = user_ids | opponent_ids
+    if (
+        not user_ids or not opponent_ids or "" in lineup_ids
+        or user_ids.intersection(opponent_ids)
+        or lineup_ids != set(request.relevant_player_ids)
+    ):
+        raise ValueError("both complete lineups must match the exact decision player scope")
+    if not user_ids.issubset(snapshot.roster_player_ids):
+        raise ValueError("user lineup contains a player outside the provider-verified roster")
+    if not opponent_ids.issubset(snapshot.opponent_roster_player_ids):
+        raise ValueError("opponent lineup contains a player outside the provider-verified opponent roster")
+
+    roster_rows = session.scalars(
+        select(LeagueRosterPlayerRow).where(
+            LeagueRosterPlayerRow.owner_id == request.scope.owner_id,
+            LeagueRosterPlayerRow.provider == request.scope.provider.strip().lower(),
+            LeagueRosterPlayerRow.provider_league_id == request.scope.league_id,
+            LeagueRosterPlayerRow.season == request.scope.season,
+            LeagueRosterPlayerRow.canonical_player_id.in_(user_ids),
+        )
+    ).all()
+    roster_by_id = {row.canonical_player_id: row for row in roster_rows}
+    if set(roster_by_id) != user_ids:
+        raise ValueError("persisted verified roster eligibility is incomplete for the user lineup")
+
+    for slot, assignment in user_assignments:
+        player_id = str(assignment["player_id"]).strip()
+        row = roster_by_id[player_id]
+        retrieved_at = _aware_utc(row.retrieved_at, f"roster eligibility for {player_id}")
+        if (
+            row.verification_state != "verified"
+            or row.source_provider.strip().lower() != request.scope.provider.strip().lower()
+            or checked_at - retrieved_at > timedelta(minutes=15)
+            or checked_at < retrieved_at
+        ):
+            raise ValueError(f"user lineup eligibility for {player_id} is unverified or stale")
+        actual_slots = sorted({str(value).strip().upper() for value in row.eligible_positions if str(value).strip()})
+        if slot not in actual_slots:
+            raise ValueError(f"user player {player_id} is not provider-eligible for slot {slot}")
+        assignment["eligible_slots"] = actual_slots
+        assignment["eligibility_verified"] = True
+
+    for slot, assignment in opponent_assignments:
+        player_id = str(assignment["player_id"]).strip()
+        actual_slots = sorted({
+            str(value).strip().upper()
+            for value in snapshot.opponent_eligible_positions.get(player_id, ())
+            if str(value).strip()
+        })
+        if slot not in actual_slots:
+            raise ValueError(f"opponent player {player_id} is not provider-eligible for slot {slot}")
+        assignment["eligible_slots"] = actual_slots
+        assignment["eligibility_verified"] = True
+
+    # The persisted League Truth gate, not caller booleans, authorizes this evaluation.
+    raw["league_truth_verified"] = True
+    validated = MatchupScenarioInput.model_validate(raw)
+    scenario_labels = {item.label for item in validated.scenarios}
+    if set(scenario_provenance) != scenario_labels:
+        raise ValueError("every joint scenario must have exactly one provenance record")
+    provenance_rows = []
+    for label in sorted(scenario_labels):
+        evidence = scenario_provenance[label]
+        source = str(evidence.get("source", "")).strip()
+        record_id = str(evidence.get("source_record_id", "")).strip()
+        model_version = str(evidence.get("model_version", "")).strip()
+        retrieved_at = _aware_utc(evidence.get("retrieved_at"), f"scenario provenance {label} retrieved_at")
+        confidence = evidence.get("confidence")
+        if not source or not record_id or not model_version:
+            raise ValueError(f"scenario {label} is missing source or model provenance")
+        if retrieved_at > checked_at or checked_at - retrieved_at > timedelta(hours=6):
+            raise ValueError(f"scenario {label} provenance is stale or future-dated")
+        if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1:
+            raise ValueError(f"scenario {label} confidence must be between 0 and 1")
+        provenance_rows.append({
+            "scenario_label": label,
+            "source": source,
+            "source_record_id": record_id,
+            "model_version": model_version,
+            "retrieved_at": retrieved_at.isoformat(),
+            "confidence": float(confidence),
+        })
+
+    analysis = analyze_matchup_scenarios(validated, now=checked_at)
+    subject_id = (
+        f"{request.scope.league_id}:{request.scope.team_id}:{opponent_team_id}:"
+        f"{request.scope.season}:w{week}"
+    )
+    forecast = record_probability_forecast(
+        session,
+        owner_id=request.scope.owner_id,
+        forecast_key=forecast_key,
+        event_type="matchup_win",
+        event_definition_version=event_definition_version,
+        event_description=event_description,
+        subject_type="league_matchup",
+        subject_id=subject_id,
+        probability=analysis["user_win_probability"],
+        model_version=analysis["model_version"],
+        evidence_snapshot={
+            "truth_snapshot_id": gate.snapshot_id,
+            "scope": {
+                "owner_id": request.scope.owner_id,
+                "provider": request.scope.provider,
+                "league_id": request.scope.league_id,
+                "season": request.scope.season,
+                "team_id": request.scope.team_id,
+                "opponent_team_id": opponent_team_id,
+                "week": week,
+                "season_type": season_type.strip().upper(),
+            },
+            "matchup_input": validated.model_dump(mode="json"),
+            "scenario_provenance": provenance_rows,
+            "analysis": analysis,
+        },
+        issued_at=checked_at,
+        lock_at=validated.lock_at,
+        event_cutoff_at=validated.event_cutoff_at,
+        league_id=request.scope.league_id,
+        season=request.scope.season,
+        week=week,
+        season_type=season_type.strip().upper(),
+    )
+    return {
+        "orchestrator_version": ORCHESTRATOR_VERSION,
+        "status": "ready_for_review",
+        "decision_type": "matchup_win",
+        "league_id": request.scope.league_id,
+        "team_id": request.scope.team_id,
+        "opponent_team_id": opponent_team_id,
+        "checked_at": checked_at.isoformat(),
+        "truth_gate": {
+            "status": gate.status.value,
+            "reason_codes": list(gate.reason_codes),
+            "snapshot_id": gate.snapshot_id,
+        },
+        "analysis": {
+            **analysis,
+            "calibration_status": "uncalibrated",
+            "decision_authority": "human_review_required",
+        },
+        "forecast": {
+            "id": forecast.id,
+            "digest": forecast.forecast_digest,
+            "status": "persisted_immutable_pregame_forecast",
+        },
         "execution": "not_performed",
     }

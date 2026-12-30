@@ -140,6 +140,7 @@ def scenario_input(**overrides):
 
 def test_orchestrator_overrides_untrusted_gate_booleans_and_runs_analysis():
     result = orchestrate_matchup_decision(
+        authenticated_owner_id="owner-1",
         truth_snapshot(),
         request(),
         scenario_input(),
@@ -183,6 +184,7 @@ def test_supplemental_intelligence_is_provenance_only():
         retrieved_at=NOW - timedelta(minutes=3),
     )
     result = orchestrate_matchup_decision(
+        authenticated_owner_id="owner-1",
         truth_snapshot(), request(), scenario_input(),
         now=NOW, intelligence_signals=[signal],
     )
@@ -201,6 +203,7 @@ def test_orchestrator_rejects_future_dated_intelligence_signal():
     )
     with pytest.raises(ValueError, match="future-dated"):
         orchestrate_matchup_decision(
+        authenticated_owner_id="owner-1",
             truth_snapshot(), request(), scenario_input(),
             now=NOW, intelligence_signals=[signal],
         )
@@ -212,6 +215,7 @@ def test_team_probability_requires_full_verified_roster_coverage():
         opponent_roster_complete=True,
     )
     result = orchestrate_matchup_decision(
+        authenticated_owner_id="owner-1",
         snapshot, request(), scenario_input(),
         now=NOW,
         required_lineup_player_ids=frozenset({"player-a", "player-b"}),
@@ -350,6 +354,7 @@ def matchup_session():
 
 def run_matchup_forecast(session, *, snapshot=None, request_value=None, matchup=None, provenance=None, **overrides):
     args = {
+        "authenticated_owner_id": "owner-1",
         "opponent_team_id": "team-9",
         "week": 16,
         "season_type": "REG",

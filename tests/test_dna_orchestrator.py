@@ -330,7 +330,16 @@ def matchup_session():
                 provider_league_id="league-1",
                 provider_team_id="team-8",
                 season=2026,
-                configuration={"roster": {"QB": 1}, "scoring_format": "ppr"},
+                configuration={
+                    "roster": {"QB": 1},
+                    "scoring_format": "ppr",
+                    "_dna": {
+                        "verification_source": "authenticated_yahoo_oauth_import",
+                        "provider_user_id": "yahoo-user-1",
+                        "league_key": "league-1",
+                        "team_key": "league-1.t.team-8",
+                    },
+                },
                 configuration_hash="a" * 64,
                 verification_state="verified",
                 retrieved_at=NOW - timedelta(minutes=5),

@@ -244,7 +244,7 @@ def evaluate_league_truth(
         status = snapshot.player_status.get(player_id, "unknown").lower()
         if status == "unknown":
             reasons.append(f"PLAYER_STATUS_UNKNOWN_{player_id}")
-        elif status in {"injured_reserve", "inactive", "bye"} and (
+        elif status in {"injured_reserve", "inactive", "bye", "out", "suspended", "not_active"} and (
             player_id not in request.justified_status_exceptions
         ):
             reasons.append(f"PLAYER_NOT_STARTABLE_{player_id}_{status.upper()}")

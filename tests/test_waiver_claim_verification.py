@@ -106,7 +106,9 @@ def test_unregistered_source_claim_is_rejected(session):
 
 def test_disabled_source_is_rejected(session):
     candidate = make_candidate(session)
-    registry = session.scalar(select(SourceRegistryRow).where(\n        SourceRegistryRow.provider_key == "trusted-feed"\n    ))
+    registry = session.scalar(select(SourceRegistryRow).where(
+        SourceRegistryRow.provider_key == "trusted-feed"
+    ))
     registry.enabled = False
     with pytest.raises(PermissionError, match="not enabled"):
         verify_waiver_candidate_claims(session, candidate, now=NOW)

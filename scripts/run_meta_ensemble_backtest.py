@@ -7,7 +7,7 @@ from pathlib import Path
 
 from dna.blind_backtest import ActualResult, score_locked_recommendations
 from dna.position_meta_ensemble import build_meta_ensemble_ledger
-from scripts.run_blind_backtest import run as run_base, score_flex_pool
+from run_blind_backtest import run as run_base, score_flex_pool
 
 
 def run(payload: dict, *, min_samples: int = 20, skill_share: float = 0.5) -> dict:

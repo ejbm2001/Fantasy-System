@@ -1,7 +1,7 @@
 """Tests for multi-hop injury and role-change impact propagation."""
 
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from dna.impact_graph import PlayerImpactEdge, propagate_player_impacts
 from dna.models import EventKind, EvidenceRecord, EvidenceStatus, NFLSignal
@@ -9,7 +9,7 @@ from dna.models import EventKind, EvidenceRecord, EvidenceStatus, NFLSignal
 
 class ImpactGraphTests(unittest.TestCase):
     def setUp(self):
-        self.now = datetime(2026, 12, 15, 20, 0, tzinfo=timezone.utc)
+        self.now = datetime(2026, 12, 15, 20, 0, tzinfo=UTC)
         self.evidence = {
             key: EvidenceRecord(
                 key, status, source, self.now, statement

@@ -1,8 +1,7 @@
 """Open-pool-first lineup optimization.
 
-The engine starts with the complete provider-verified free-agent pool, ranks the
-best available players by position, then compares those players against every
-eligible current starter. It never assumes the current roster is the best pool.
+The engine ranks the complete provider-verified free-agent pool before comparing
+its best candidates against every eligible player already on the user's roster.
 All projections and role-scenario probabilities are explicit upstream inputs.
 """
 from __future__ import annotations
@@ -88,18 +87,52 @@ class LineupSlot:
 @dataclass(frozen=True)
 class OpenPoolLineupRequest:
     owner_id: str
+    provider: str
     league_id: str
     season: int
     week: int
     checked_at: datetime
+    league_configuration_hash: str
     roster_snapshot_complete: bool
+    roster_snapshot_id: str
+    roster_source: str
+    roster_retrieved_at: datetime
     free_agent_pool_complete: bool
+    free_agent_pool_snapshot_id: str
+    free_agent_pool_source: str
+    free_agent_pool_retrieved_at: datetime
     league_settings_verified: bool
+    league_settings_source: str
+    league_settings_record_id: str
+    league_settings_retrieved_at: datetime
+    lineup_slots_complete: bool
     roster: tuple[PlayerOption, ...]
     available_players: tuple[PlayerOption, ...]
     lineup_slots: tuple[LineupSlot, ...]
     top_n_per_position: int = 2
     minimum_start_upgrade: float = 0.5
+
+
+def _validate_snapshot(
+    *,
+    label: str,
+    source: str,
+    record_id: str,
+    retrieved_at: datetime,
+    now: datetime,
+    max_age: timedelta,
+) -> list[str]:
+    issues = []
+    if not source.strip() or not record_id.strip():
+        issues.append(f"{label}: source provenance is missing")
+    try:
+        retrieved = _utc(retrieved_at, f"{label} retrieved_at")
+    except ValueError as exc:
+        return [str(exc)]
+    age = now - retrieved
+    if age < timedelta(0) or age > max_age:
+        issues.append(f"{label}: snapshot is stale or future-dated")
+    return issues
 
 
 def _validate_player(player: PlayerOption, now: datetime) -> list[str]:
@@ -114,6 +147,8 @@ def _validate_player(player: PlayerOption, now: datetime) -> list[str]:
         issues.append(f"{player.player_id}: league eligibility is missing")
     if not isfinite(player.projected_points) or player.projected_points < 0:
         issues.append(f"{player.player_id}: projection is invalid")
+    if not isfinite(player.roster_priority_cost) or player.roster_priority_cost < 0:
+        issues.append(f"{player.player_id}: roster priority cost is invalid")
     try:
         retrieved = _utc(player.retrieved_at, "player retrieved_at")
     except ValueError as exc:
@@ -124,9 +159,13 @@ def _validate_player(player: PlayerOption, now: datetime) -> list[str]:
         issues.append(f"{player.player_id}: player snapshot is stale or future-dated")
 
     records = {record.category.strip().lower(): record for record in player.evidence}
+    if len(records) != len(player.evidence):
+        issues.append(f"{player.player_id}: duplicate evidence categories are not allowed")
     missing = REQUIRED_EVIDENCE - set(records)
     issues.extend(f"{player.player_id}: missing {category} evidence" for category in sorted(missing))
     for category, record in records.items():
+        if not record.source.strip() or not record.source_record_id.strip():
+            issues.append(f"{player.player_id}: {category} evidence provenance is missing")
         if record.state != "verified":
             issues.append(f"{player.player_id}: {category} evidence is not verified")
         try:
@@ -186,21 +225,26 @@ def _slot_eligible(player: PlayerOption, slot: LineupSlot) -> bool:
 def optimize_open_pool_lineup(
     request: OpenPoolLineupRequest | dict[str, Any],
 ) -> dict[str, Any]:
-    """Rank the available pool first, then compare its top options to the roster.
+    """Rank the available pool first, then compare its best options to the full roster.
 
     A recommendation is review-only. The function never submits a lineup change,
     waiver claim, add, or drop.
     """
     item = request if isinstance(request, OpenPoolLineupRequest) else OpenPoolLineupRequest(**request)
     now = _utc(item.checked_at, "checked_at")
-    if not item.owner_id.strip() or not item.league_id.strip():
-        raise ValueError("authenticated owner and exact league identity are required")
+    if not item.owner_id.strip() or not item.provider.strip() or not item.league_id.strip():
+        raise ValueError("authenticated owner, provider, and exact league identity are required")
     if not 2000 <= item.season <= 2100 or not 1 <= item.week <= 22:
         raise ValueError("season or week is outside the supported range")
     if not 1 <= item.top_n_per_position <= 10:
         raise ValueError("top_n_per_position must be between 1 and 10")
     if item.minimum_start_upgrade < 0 or not isfinite(item.minimum_start_upgrade):
         raise ValueError("minimum_start_upgrade must be finite and non-negative")
+    if (
+        len(item.league_configuration_hash) != 64
+        or any(character not in "0123456789abcdefABCDEF" for character in item.league_configuration_hash)
+    ):
+        raise ValueError("verified league configuration hash must be a 64-character SHA-256 value")
 
     blockers = []
     if not item.roster_snapshot_complete:
@@ -209,6 +253,8 @@ def optimize_open_pool_lineup(
         blockers.append("complete provider-verified free-agent pool is required")
     if not item.league_settings_verified:
         blockers.append("verified league settings and lineup eligibility are required")
+    if not item.lineup_slots_complete:
+        blockers.append("complete provider-verified starting lineup assignments are required")
     if not item.roster or not item.available_players or not item.lineup_slots:
         blockers.append("roster, available pool, and lineup slots must all be supplied")
     if blockers:
@@ -217,6 +263,30 @@ def optimize_open_pool_lineup(
             "recommendations": [],
             "best_two_available_by_position": {},
             "blockers": blockers,
+            "execution": "not_performed",
+        }
+
+    snapshot_issues = []
+    snapshot_issues.extend(_validate_snapshot(
+        label="roster", source=item.roster_source, record_id=item.roster_snapshot_id,
+        retrieved_at=item.roster_retrieved_at, now=now, max_age=timedelta(minutes=15),
+    ))
+    snapshot_issues.extend(_validate_snapshot(
+        label="free-agent pool", source=item.free_agent_pool_source,
+        record_id=item.free_agent_pool_snapshot_id,
+        retrieved_at=item.free_agent_pool_retrieved_at, now=now, max_age=timedelta(minutes=30),
+    ))
+    snapshot_issues.extend(_validate_snapshot(
+        label="league settings", source=item.league_settings_source,
+        record_id=item.league_settings_record_id,
+        retrieved_at=item.league_settings_retrieved_at, now=now, max_age=timedelta(hours=24),
+    ))
+    if snapshot_issues:
+        return {
+            "status": "blocked",
+            "recommendations": [],
+            "best_two_available_by_position": {},
+            "blockers": snapshot_issues,
             "execution": "not_performed",
         }
 
@@ -232,6 +302,9 @@ def optimize_open_pool_lineup(
         raise ValueError("every pool member must be provider-confirmed available")
     if len({slot.slot_id for slot in item.lineup_slots}) != len(item.lineup_slots):
         raise ValueError("lineup slot IDs must be unique")
+    starter_ids = [slot.starter_player_id for slot in item.lineup_slots]
+    if len(starter_ids) != len(set(starter_ids)):
+        raise ValueError("a rostered player cannot occupy multiple starting slots")
 
     player_issues = []
     for player in (*item.roster, *item.available_players):
@@ -309,22 +382,48 @@ def optimize_open_pool_lineup(
         if candidates
     }
 
-    comparisons = []
+    roster_comparisons = []
+    starter_comparisons = []
     recommendations = []
     for position, candidates in by_position.items():
         for candidate in candidates:
+            shared_roster = []
+            for roster_player in item.roster:
+                shared_slots = [
+                    slot for slot in item.lineup_slots
+                    if _slot_eligible(candidate, slot) and _slot_eligible(roster_player, slot)
+                ]
+                if not shared_slots:
+                    continue
+                best_shared_slot = min(
+                    shared_slots,
+                    key=lambda slot: (slot.slot_id != "FLEX", slot.slot_id),
+                )
+                delta = _expected_points(candidate) - _expected_points(roster_player)
+                comparison = {
+                    "available_player_id": candidate.player_id,
+                    "available_player_name": candidate.name,
+                    "position": position,
+                    "current_player_id": roster_player.player_id,
+                    "current_player_name": roster_player.name,
+                    "current_roster_role": (
+                        "starter" if roster_player.player_id in starter_ids else "bench"
+                    ),
+                    "shared_lineup_slot": best_shared_slot.slot_id,
+                    "available_expected_points": round(_expected_points(candidate), 3),
+                    "current_expected_points": round(_expected_points(roster_player), 3),
+                    "expected_point_advantage": round(delta, 3),
+                    "candidate_outscores_current_player": delta > 0,
+                }
+                shared_roster.append((roster_player, comparison))
+                roster_comparisons.append(comparison)
+
             eligible_starters = [
                 (slot, roster_by_id[slot.starter_player_id])
                 for slot in item.lineup_slots
                 if _slot_eligible(candidate, slot)
             ]
             if not eligible_starters:
-                comparisons.append({
-                    "available_player_id": candidate.player_id,
-                    "available_player_name": candidate.name,
-                    "position": position,
-                    "comparison_status": "no_eligible_starting_slot",
-                })
                 continue
             slot, weakest_starter = min(
                 eligible_starters,
@@ -347,12 +446,11 @@ def optimize_open_pool_lineup(
                     else "no_lineup_upgrade"
                 ),
             }
-            comparisons.append(comparison)
+            starter_comparisons.append(comparison)
             if delta > item.minimum_start_upgrade:
                 bench = [
                     player for player in item.roster
-                    if player.player_id not in {s.starter_player_id for s in item.lineup_slots}
-                    and player.droppable
+                    if player.player_id not in starter_ids and player.droppable
                 ]
                 drop = min(
                     bench,
@@ -383,13 +481,15 @@ def optimize_open_pool_lineup(
     return {
         "status": "evaluated",
         "owner_id": item.owner_id,
+        "provider": item.provider.lower(),
         "league_id": item.league_id,
         "season": item.season,
         "week": item.week,
         "checked_at": now.isoformat(),
         "ranking_method": "provider_available_pool_expected_weekly_points",
         "best_two_available_by_position": best_two,
-        "comparisons_to_current_starters": comparisons,
+        "comparisons_to_current_roster": roster_comparisons,
+        "comparisons_to_current_starters": starter_comparisons,
         "recommendations": recommendations,
         "excluded_candidates": excluded,
         "ranking_completeness": "complete",
@@ -399,6 +499,7 @@ def optimize_open_pool_lineup(
             "The provider must supply a complete, fresh roster and available-player pool.",
             "All projections and role-scenario probabilities are upstream inputs.",
             "Conditional teammate-return scenarios are displayed and weighted only when supplied.",
+            "A candidate is compared with every rostered player eligible for the same lineup slot.",
             "No transaction or lineup change is executed by this optimizer.",
         ],
     }

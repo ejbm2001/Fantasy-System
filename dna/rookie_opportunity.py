@@ -6,9 +6,9 @@ signals; elimination alone never creates a projection or usage adjustment.
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from typing import Iterable
+from datetime import UTC, datetime
 
 from .models import EvidenceStatus
 from .team_standings_feed import NFLTeamStanding
@@ -184,7 +184,7 @@ def assess_eliminated_team_rookies(
             (item for item in usage_by_player.get(rookie.player_id, [])
              if item.team.upper() == team),
             key=lambda item: (item.week, item.observed_at or item.retrieved_at
-                              or datetime.min.replace(tzinfo=timezone.utc)),
+                              or datetime.min.replace(tzinfo=UTC)),
         )
         # Conflicting duplicate weeks are held rather than silently averaged.
         weeks = [item.week for item in records]

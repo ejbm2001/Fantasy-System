@@ -223,6 +223,27 @@ def test_builder_rejects_mismatched_yahoo_account_provenance(session):
         )
 
 
+def test_builder_rejects_malformed_yahoo_league_key(session):
+    setup_matchup(session)
+    profile = session.query(LeagueProfileRow).filter_by(
+        owner_id="owner-1", provider_league_id="123"
+    ).one()
+    profile.configuration["_dna"]["league_key"] = "470.x.123"
+    profile.configuration["_dna"]["team_key"] = "470.x.123.t.8"
+    session.flush()
+    with pytest.raises(PermissionError, match="authenticated Yahoo OAuth provenance"):
+        build_authenticated_yahoo_matchup_snapshot(
+            session,
+            owner_id="owner-1",
+            provider_user_id="yahoo-user-1",
+            league_id="123",
+            season=2026,
+            week=16,
+            relevant_player_ids=frozenset({"p1", "o1"}),
+            now=NOW,
+        )
+
+
 def test_builder_rejects_cross_tenant_profile(session):
     setup_matchup(session)
     with pytest.raises(ValueError, match="profile is required"):

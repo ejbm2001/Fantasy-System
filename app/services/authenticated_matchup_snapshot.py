@@ -101,12 +101,14 @@ def build_authenticated_yahoo_matchup_snapshot(
         raise ValueError("authenticated Yahoo league settings are stale or future-dated")
     dna = profile.configuration.get("_dna", {}) if isinstance(profile.configuration, dict) else {}
     league_key = str(dna.get("league_key", "")).strip()
+    league_key_parts = league_key.split(".")
     if (
         dna.get("verification_source") != "authenticated_yahoo_oauth_import"
         or dna.get("provider_user_id") != provider_user_id
         or dna.get("team_key") != f"{league_key}.t.{profile.provider_team_id}"
-        or not league_key
-        or league_key.split(".")[-1] != league_id
+        or len(league_key_parts) != 3
+        or league_key_parts[1] != "l"
+        or league_key_parts[2] != league_id
     ):
         raise PermissionError("league profile lacks exact authenticated Yahoo OAuth provenance")
 

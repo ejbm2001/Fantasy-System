@@ -247,5 +247,90 @@ class CalibrationTests(unittest.TestCase):
         )
 
 
+    def test_binary_calibration_is_separated_by_model_version(self):
+        from datetime import UTC, datetime, timedelta
+
+        start = datetime(2026, 1, 1, 12, tzinfo=UTC)
+        forecasts = []
+        outcomes = []
+        for version_index, version in enumerate(("model-a", "model-b")):
+            for index in range(100):
+                issued = start + timedelta(days=version_index * 120 + index)
+                forecast_id = f"{version}-{index:03d}"
+                forecasts.append(ForecastRecord(
+                    forecast_id,
+                    issued.isoformat(),
+                    "matchup-1",
+                    "Matchup One",
+                    "matchup_win",
+                    "binary",
+                    "User team wins",
+                    probability=0.6,
+                    model_version=version,
+                ))
+                outcomes.append(OutcomeObservation(
+                    f"outcome-{forecast_id}",
+                    forecast_id,
+                    (issued + timedelta(hours=4)).isoformat(),
+                    "verified",
+                    "official_result",
+                    actual_binary=index % 2 == 0,
+                ))
+        report = build_calibration_report(
+            tuple(forecasts),
+            tuple(outcomes),
+            as_of=(start + timedelta(days=250)).isoformat(),
+        )
+        self.assertEqual(report["calibration_readiness"]["status"],
+                         "all_model_versions_temporal_holdout_evaluated_descriptive_only")
+        self.assertEqual(set(report["by_model_version"]), {"model-a", "model-b"})
+        for version in ("model-a", "model-b"):
+            temporal = report["by_model_version"][version]["chronological_validation"]
+            self.assertEqual(temporal["training_count"], 70)
+            self.assertEqual(temporal["holdout_count"], 30)
+        self.assertIsNone(report["chronological_validation"]["brier_score"])
+
+    def test_total_sample_cannot_hide_underpowered_model_version(self):
+        from datetime import UTC, datetime, timedelta
+
+        start = datetime(2026, 1, 1, 12, tzinfo=UTC)
+        forecasts = []
+        outcomes = []
+        for version_index, version in enumerate(("model-a", "model-b")):
+            for index in range(50):
+                issued = start + timedelta(days=version_index * 60 + index)
+                forecast_id = f"{version}-{index:03d}"
+                forecasts.append(ForecastRecord(
+                    forecast_id,
+                    issued.isoformat(),
+                    "matchup-1",
+                    "Matchup One",
+                    "matchup_win",
+                    "binary",
+                    "User team wins",
+                    probability=0.6,
+                    model_version=version,
+                ))
+                outcomes.append(OutcomeObservation(
+                    f"outcome-{forecast_id}",
+                    forecast_id,
+                    (issued + timedelta(hours=4)).isoformat(),
+                    "verified",
+                    "official_result",
+                    actual_binary=index % 2 == 0,
+                ))
+        report = build_calibration_report(
+            tuple(forecasts),
+            tuple(outcomes),
+            as_of=(start + timedelta(days=130)).isoformat(),
+        )
+        self.assertEqual(report["binary_metrics"]["count"], 100)
+        self.assertEqual(
+            report["calibration_readiness"]["status"],
+            "insufficient_per_model_version_sample",
+        )
+        self.assertFalse(report["calibration_readiness"]["may_adjust_model_probabilities"])
+
+
 if __name__ == "__main__":
     unittest.main()

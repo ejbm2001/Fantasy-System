@@ -8,7 +8,7 @@ cross-player covariance model or a calibrated probability distribution.
 from __future__ import annotations
 
 import random
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from math import isfinite
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -120,7 +120,7 @@ def generate_joint_matchup_scenarios(
             raise ValueError(
                 f"environment {environment.label} must include exactly every player in both lineups"
             )
-        if environment.retrieved_at > checked_at or checked_at - environment.retrieved_at > __import__("datetime").timedelta(hours=6):
+        if environment.retrieved_at > checked_at or checked_at - environment.retrieved_at > timedelta(hours=6):
             raise ValueError(f"environment {environment.label} is stale or future-dated")
 
     rng = random.Random(payload.random_seed)

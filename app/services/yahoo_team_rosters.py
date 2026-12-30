@@ -329,7 +329,10 @@ def ingest_authenticated_yahoo_team_rosters(
     if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
         raise ValueError("authenticated roster retrieval timestamp must include a timezone")
     timestamp = retrieved_at.astimezone(UTC)
-    checked_at = (now or datetime.now(UTC)).astimezone(UTC)
+    checked_at = now or datetime.now(UTC)
+    if checked_at.tzinfo is None or checked_at.utcoffset() is None:
+        raise ValueError("now must include a timezone")
+    checked_at = checked_at.astimezone(UTC)
     if timestamp > checked_at or checked_at - timestamp > timedelta(minutes=15):
         raise ValueError("authenticated Yahoo roster snapshot is future-dated or stale")
     profile_time = profile.retrieved_at

@@ -88,6 +88,37 @@ from .weather_feed import (
 )
 from .team_standings_feed import ESPNStandingsAdapter, NFLTeamStanding, TeamStandingsResult
 
+
+from .nflverse_public import NflverseInjuryFeedConfig, NflverseInjuryReportAdapter
+from .yahoo_schedule import (
+    YahooMatchup, YahooScheduleParseError, YahooScheduleResult, parse_yahoo_team_matchups,
+)
+from .yahoo_api import YahooApiError, YahooFantasyScheduleClient
+from .nflverse_contracts import (
+    ContractHistoryRefresh, HistoricalContractRecord, NflverseContractsAdapter,
+    SQLiteContractHistoryStore, refresh_contract_history,
+)
+from .data_ingestion import (
+    IngestionConflict, IngestionResult, NFLDataAdapter, RawNFLUpdate,
+    ingest_from_adapters, normalize_updates,
+)
+from .event_intelligence import (
+    EventAssessment, PrioritizedOpportunity, assess_events, prioritize_opportunities,
+)
+from .opportunities import detect_opportunities
+from .feed_contract import ValidatedFeedContract, load_feed_contract, validate_feed_contract_document
+from .http_adapter import JsonFeedConfig, JsonRestNFLAdapter, ProviderRequestError
+from .reliability import (
+    HealthTrackedAdapter, RetryPolicy, SourceHealth, SourceHealthRegistry,
+    SQLiteSourceHealthRegistry, SourceHealthState, retrying_transport,
+)
+from .monitoring import OperationalAlert, PollFailure, RefreshResult, build_alerts, refresh_adapters
+from .alert_store import SQLiteAlertStore
+from .polling import NFLPollingRunner, PollingCycle, SQLitePollingStateStore
+from .providers.sportsdataio import SportsDataIOEndpoints, build_sportsdataio_adapter
+
+__version__ = "0.1.0"
+
 __all__ = [
     "CoachingAssessment",
     "CoachingSignal",
@@ -161,4 +192,23 @@ __all__ = [
     "assess_team_motivation",
     "gate_lineup_proposal",
     "propagate_player_impacts",
+]
+
+__all__ += [
+    "NflverseInjuryFeedConfig", "NflverseInjuryReportAdapter",
+    "YahooMatchup", "YahooScheduleParseError", "YahooScheduleResult",
+    "parse_yahoo_team_matchups", "YahooApiError", "YahooFantasyScheduleClient",
+    "ContractHistoryRefresh", "HistoricalContractRecord", "NflverseContractsAdapter",
+    "SQLiteContractHistoryStore", "refresh_contract_history",
+    "IngestionConflict", "IngestionResult", "NFLDataAdapter", "RawNFLUpdate",
+    "ingest_from_adapters", "normalize_updates",
+    "EventAssessment", "PrioritizedOpportunity", "assess_events", "prioritize_opportunities",
+    "detect_opportunities", "ValidatedFeedContract", "load_feed_contract",
+    "validate_feed_contract_document", "JsonFeedConfig", "JsonRestNFLAdapter",
+    "ProviderRequestError", "HealthTrackedAdapter", "RetryPolicy", "SourceHealth",
+    "SourceHealthRegistry", "SQLiteSourceHealthRegistry", "SourceHealthState",
+    "retrying_transport", "OperationalAlert", "PollFailure", "RefreshResult",
+    "build_alerts", "refresh_adapters", "SQLiteAlertStore", "NFLPollingRunner",
+    "PollingCycle", "SQLitePollingStateStore", "SportsDataIOEndpoints",
+    "build_sportsdataio_adapter",
 ]

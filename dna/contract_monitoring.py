@@ -8,13 +8,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime
-from enum import Enum
+from enum import StrEnum
 
 from .contracts import ContractEventKind
 from .models import EvidenceRecord, EvidenceStatus
 
 
-class ContractChangeClass(str, Enum):
+class ContractChangeClass(StrEnum):
     FIRST_RECORDED_DEAL = "first_recorded_deal"
     EXTENSION = "extension"
     NEW_TEAM = "new_team"

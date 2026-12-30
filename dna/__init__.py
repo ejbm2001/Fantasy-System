@@ -47,7 +47,18 @@ from .rookie_opportunity import (
     RookieUsageObservation,
     assess_eliminated_team_rookies,
 )
+from .stadium_registry import (
+    NflStadiumRegistryAdapter,
+    StadiumRegistryRecord,
+    StadiumRegistryResult,
+)
 from .team_motivation import TeamMotivationAssessment, assess_team_motivation
+from .weather_feed import (
+    KickoffWeather,
+    OpenMeteoStadiumWeatherAdapter,
+    StadiumLocation,
+    WeatherFeedError,
+)
 from .team_standings_feed import ESPNStandingsAdapter, NFLTeamStanding, TeamStandingsResult
 
 __all__ = [
@@ -80,6 +91,13 @@ __all__ = [
     "RookieRoleSignal",
     "RookieUsageObservation",
     "TeamMotivationAssessment",
+    "NflStadiumRegistryAdapter",
+    "StadiumRegistryRecord",
+    "StadiumRegistryResult",
+    "KickoffWeather",
+    "OpenMeteoStadiumWeatherAdapter",
+    "StadiumLocation",
+    "WeatherFeedError",
     "TeamStandingsResult",
     "WorkloadReadiness",
     "assess_contract_event",

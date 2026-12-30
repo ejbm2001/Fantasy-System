@@ -125,7 +125,7 @@ class NflStadiumRegistryAdapter:
         retrieved_at = self.clock()
         if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
             raise ValueError("stadium registry clock must be timezone-aware")
-        retrieved_at = retrieved_at.astimezone(timezone.utc)
+        retrieved_at = retrieved_at.astimezone(UTC)
 
         output: list[StadiumRegistryRecord] = []
         rejected: list[str] = []

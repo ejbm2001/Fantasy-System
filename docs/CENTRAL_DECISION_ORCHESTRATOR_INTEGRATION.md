@@ -4,8 +4,9 @@
 Implemented on `integration/dna-central-orchestrator-2026-12-29`.
 This is development-branch implementation pending exact-head CI verification. It is not merged, deployed, or provider-verified.
 
-## Entry point
-`app.services.dna_orchestrator.orchestrate_matchup_decision`
+## Entry points
+- `app.services.dna_orchestrator.orchestrate_matchup_decision` — start/sit comparison.
+- `app.services.dna_orchestrator.orchestrate_matchup_win_forecast` — full lineup matchup win forecast and immutable probability capture.
 
 The entry point:
 1. Requires a start/sit request with an exact owner/provider/sport/league/season/team scope.
@@ -18,6 +19,14 @@ The entry point:
 8. Accepts supplemental impact, usage, coaching, contract, transaction, weather and market signals as evidence annotations only. They do not silently alter projection means or scenario probabilities.
 9. Withholds team win probability unless complete provider-verified league/opponent coverage and exact full-roster scenario coverage are asserted.
 10. Returns `execution=not_performed` and `decision_authority=human_review_required`; no roster write is possible through this function.
+
+The full matchup entry point additionally:
+- Requires a provider-verified exact owner/league/team profile and matching configuration hash.
+- Verifies both teams, complete roster identity, the opponent team ID, provider-derived lineup eligibility, scoring slots, kickoff lock and event cutoff.
+- Requires exact player coverage across both lineups and exact player coverage in every joint scenario.
+- Requires fresh provenance for every joint scenario and one consistent joint-distribution model version.
+- Records the resulting matchup-win probability in the append-only probability forecast ledger before lineup lock. Ties remain a separate outcome.
+- Labels the probability uncalibrated; no result is treated as final until a separately authorized results-finality workflow supplies the outcome.
 
 ## Probability semantics
 - Player-versus-player outscoring probability: scenario-weighted, uncalibrated.
@@ -35,7 +44,7 @@ The entry point:
 ## Remaining integration obligations
 - Connect authenticated provider snapshot construction to the orchestrator; mocked/fixture league data remains unverified.
 - Add production API route(s) with owner authorization and tenant-isolation tests before exposing this service.
-- Connect the full lineup joint-scenario generator; no probability is calibrated merely because this orchestrator runs.
+- Connect the full lineup joint-scenario generator to validated projection distributions and measured cross-player/game correlation; the orchestrator currently validates and evaluates supplied joint outcomes but does not manufacture them. No probability is calibrated merely because this orchestrator runs.
 - Complete waiver candidate ranking from the complete authenticated pool; the existing add/drop optimizer is a pairwise evaluator, not a top-five ranking pipeline.
 - Complete player-ID crosswalk review and authoritative final-results/correction policy.
 - Classify and adjudicate human source claims and complete scorecard operator workflows.

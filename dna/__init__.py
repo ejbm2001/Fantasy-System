@@ -73,6 +73,12 @@ from .weather_orchestrator import (
     WeatherBatchResult,
     fetch_week_weather,
 )
+from .transaction_feed import (
+    ESPNTransactionAdapter,
+    NFLTransaction,
+    TransactionFeedError,
+    TransactionFeedResult,
+)
 from .usage_feed import UsageFeedContract, UsageFeedResult, normalize_usage_payload
 from .weather_feed import (
     KickoffWeather,
@@ -110,6 +116,10 @@ __all__ = [
     "NFLMarketLine",
     "WeatherBatchResult",
     "fetch_week_weather",
+    "ESPNTransactionAdapter",
+    "NFLTransaction",
+    "TransactionFeedError",
+    "TransactionFeedResult",
     "EvidenceRecord",
     "EvidenceStatus",
     "ESPNStandingsAdapter",

@@ -1,0 +1,172 @@
+from datetime import UTC, datetime, timedelta
+
+from app.services.open_pool_lineup_optimizer import (
+    EvidenceRecord,
+    LineupSlot,
+    OpenPoolLineupRequest,
+    PlayerOption,
+    RoleScenario,
+    optimize_open_pool_lineup,
+)
+
+NOW = datetime(2026, 12, 30, 17, tzinfo=UTC)
+
+
+def evidence(player_id):
+    return tuple(
+        EvidenceRecord(
+            category=category,
+            source=f"verified-{category}",
+            source_record_id=f"{player_id}-{category}",
+            retrieved_at=NOW - timedelta(minutes=5),
+        )
+        for category in ("projection", "availability", "role", "injury", "game_status")
+    )
+
+
+def player(
+    player_id,
+    name,
+    position,
+    points,
+    *,
+    availability="rostered",
+    status="active",
+    eligible=None,
+    scenarios=(),
+    droppable=True,
+):
+    return PlayerOption(
+        player_id=player_id,
+        name=name,
+        position=position,
+        eligible_positions=tuple(eligible or (position,)),
+        availability=availability,
+        game_status=status,
+        projected_points=points,
+        retrieved_at=NOW - timedelta(minutes=5),
+        source="provider-and-projection-feed",
+        source_record_id=f"snapshot-{player_id}",
+        evidence=evidence(player_id),
+        role_scenarios=tuple(scenarios),
+        droppable=droppable,
+    )
+
+
+def request(**overrides):
+    values = dict(
+        owner_id="owner-1",
+        league_id="league-1",
+        season=2026,
+        week=17,
+        checked_at=NOW,
+        roster_snapshot_complete=True,
+        free_agent_pool_complete=True,
+        league_settings_verified=True,
+        roster=(
+            player("my-wr1", "Starter One", "WR", 18),
+            player("my-wr2", "Starter Two", "WR", 13),
+            player("my-rb1", "Starter RB", "RB", 15),
+            player("bench-wr", "Bench WR", "WR", 7),
+            player("bench-def", "Backup DEF", "DEF", 2),
+        ),
+        available_players=(
+            player("fa-wr1", "Available WR One", "WR", 17, availability="available"),
+            player("fa-wr2", "Available WR Two", "WR", 14, availability="available"),
+            player("fa-rb1", "Available RB One", "RB", 12, availability="available"),
+            player("fa-out", "Ruled Out", "WR", 25, availability="available", status="out"),
+        ),
+        lineup_slots=(
+            LineupSlot("WR1", ("WR",), "my-wr1"),
+            LineupSlot("WR2", ("WR",), "my-wr2"),
+            LineupSlot("RB1", ("RB",), "my-rb1"),
+        ),
+    )
+    values.update(overrides)
+    return OpenPoolLineupRequest(**values)
+
+
+def test_ranks_free_agent_pool_before_comparing_to_current_starters():
+    result = optimize_open_pool_lineup(request())
+    assert result["status"] == "evaluated"
+    assert [p["player_id"] for p in result["best_two_available_by_position"]["WR"]] == [
+        "fa-wr1", "fa-wr2",
+    ]
+    assert result["comparisons_to_current_starters"][0]["compared_against_player_id"] in {
+        "my-wr1", "my-wr2",
+    }
+    assert result["recommendations"][0]["available_player_id"] == "fa-wr1"
+    assert result["recommendations"][0]["suggested_action"] == "consider_add_and_start"
+    assert result["recommendations"][0]["drop_candidate"]["player_id"] == "bench-def"
+    assert result["execution"] == "not_performed"
+
+
+def test_role_scenarios_change_candidate_rank_and_are_reported():
+    conditional = player(
+        "conditional-wr",
+        "Role-Dependent WR",
+        "WR",
+        0,
+        availability="available",
+        scenarios=(
+            RoleScenario(
+                "teammates_out", 0.5, 20, "both key receivers inactive",
+                "injury-report", "out-scenario", NOW - timedelta(minutes=5),
+            ),
+            RoleScenario(
+                "teammate_returns", 0.5, 8, "slot competitor returns",
+                "injury-report", "return-scenario", NOW - timedelta(minutes=5),
+            ),
+        ),
+    )
+    pool = (
+        conditional,
+        player("steady-wr", "Steady WR", "WR", 13, availability="available"),
+    )
+    result = optimize_open_pool_lineup(request(available_players=pool))
+    top = result["best_two_available_by_position"]["WR"]
+    assert top[0]["player_id"] == "conditional-wr"
+    assert top[0]["expected_weekly_points"] == 14
+    assert len(top[0]["role_scenarios"]) == 2
+
+
+def test_unknown_player_status_withholds_full_pool_recommendations():
+    unknown = player(
+        "fa-unknown", "Unknown Status", "WR", 30,
+        availability="available", status="unknown",
+    )
+    result = optimize_open_pool_lineup(request(available_players=(unknown,)))
+    assert result["status"] == "partial"
+    assert result["recommendations"] == []
+    assert "game status is unknown" in result["blockers"][0]
+
+
+def test_incomplete_available_pool_blocks_ranking():
+    result = optimize_open_pool_lineup(request(free_agent_pool_complete=False))
+    assert result["status"] == "blocked"
+    assert result["best_two_available_by_position"] == {}
+    assert "complete provider-verified free-agent pool is required" in result["blockers"]
+
+
+def test_player_with_stale_injury_evidence_blocks_unsafe_ranking():
+    stale = player("fa-stale", "Stale WR", "WR", 30, availability="available")
+    stale_evidence = tuple(
+        EvidenceRecord(
+            category=record.category,
+            source=record.source,
+            source_record_id=record.source_record_id,
+            retrieved_at=NOW - timedelta(hours=5) if record.category == "injury" else record.retrieved_at,
+        )
+        for record in stale.evidence
+    )
+    stale = PlayerOption(**{**stale.__dict__, "evidence": stale_evidence})
+    result = optimize_open_pool_lineup(request(available_players=(stale,)))
+    assert result["status"] == "blocked"
+    assert any("injury evidence is stale" in item for item in result["blockers"])
+
+
+def test_candidate_must_be_provider_confirmed_available():
+    rostered = player("fa-wr1", "Not Actually Available", "WR", 30)
+    result = optimize_open_pool_lineup(request(available_players=(rostered,)))
+    assert result["status"] == "blocked"
+    assert any("provider-confirmed available" in item for item in result["blockers"])

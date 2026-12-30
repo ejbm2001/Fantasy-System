@@ -21,6 +21,7 @@ from .competitive_urgency import (
     assess_competitive_urgency,
 )
 from .impact_graph import PlayerImpactEdge, propagate_player_impacts
+from .market_feed import ESPNMarketAdapter, MarketFeedError, MarketFeedResult, NFLMarketLine
 from .injury_decision import (
     InjuryDecisionAssessment,
     InjuryDecisionInput,
@@ -53,6 +54,11 @@ from .stadium_registry import (
     StadiumRegistryResult,
 )
 from .team_motivation import TeamMotivationAssessment, assess_team_motivation
+from .weather_orchestrator import (
+    GameWeatherForecast,
+    WeatherBatchResult,
+    fetch_week_weather,
+)
 from .weather_feed import (
     KickoffWeather,
     OpenMeteoStadiumWeatherAdapter,
@@ -72,6 +78,13 @@ __all__ = [
     "UsageWindow",
     "CompetitiveContext",
     "CompetitiveUrgencyAssessment",
+    "ESPNMarketAdapter",
+    "GameWeatherForecast",
+    "MarketFeedError",
+    "MarketFeedResult",
+    "NFLMarketLine",
+    "WeatherBatchResult",
+    "fetch_week_weather",
     "EvidenceRecord",
     "EvidenceStatus",
     "ESPNStandingsAdapter",

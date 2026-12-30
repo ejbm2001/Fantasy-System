@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
-from math import sqrt
+from math import isfinite, sqrt
 from statistics import mean
 from types import MappingProxyType
 from typing import Iterable, Mapping, Sequence
@@ -40,6 +40,8 @@ class FeatureRecord:
             raise ValueError(f"unsupported fantasy position: {self.position}")
         if not self.player_id or not self.source or not self.feature:
             raise ValueError("player_id, source and feature are required")
+        if not isfinite(self.value) or self.week < 0:
+            raise ValueError("feature value must be finite and week non-negative")
         _dt(self.observed_at)
 
 
@@ -61,6 +63,8 @@ class PregameProjection:
         if self.position not in POSITIONS:
             raise ValueError(f"unsupported fantasy position: {self.position}")
         _dt(self.issued_at)
+        if not all(isfinite(v) for v in (self.projected_points, self.lower_points, self.upper_points)):
+            raise ValueError("projection values must be finite")
         if self.lower_points > self.projected_points or self.projected_points > self.upper_points:
             raise ValueError("projection interval must contain projected_points")
         if not self.model_version or not self.source_snapshot:
@@ -81,6 +85,8 @@ class ActualResult:
         _dt(self.finalized_at)
         if self.position not in POSITIONS:
             raise ValueError(f"unsupported fantasy position: {self.position}")
+        if not self.source or not isfinite(self.actual_points):
+            raise ValueError("actual result requires a source and finite points")
 
 
 def eligible_features(

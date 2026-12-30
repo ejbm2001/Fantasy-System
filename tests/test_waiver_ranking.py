@@ -14,6 +14,7 @@ from app.services.waiver_optimizer import (
     WaiverScenario,
 )
 from app.services.waiver_ranking import rank_waiver_candidates
+from app.services.dna_orchestrator import orchestrate_waiver_ranking
 
 NOW = datetime(2026, 12, 9, 12, tzinfo=UTC)
 
@@ -170,3 +171,43 @@ def test_excludes_bye_and_stale_game_state(session):
     assert {item["reason"] for item in result["excluded_candidates"]} == {
         "bye_week", "game_state_stale_or_future_dated",
     }
+
+
+
+def test_central_orchestrator_enforces_authenticated_owner_and_marks_review_only(session):
+    result = orchestrate_waiver_ranking(
+        session,
+        [candidate(make_decision("player-add-a", [15, 10]))],
+        pool=make_pool(),
+        authenticated_owner_id="tenant-a",
+        now=NOW,
+    )
+    assert result["status"] == "evaluated"
+    assert result["orchestrator_version"] == "dna-central-orchestrator-v1"
+    assert result["decision_authority"] == "human_review_required"
+    assert result["execution"] == "not_performed"
+
+
+def test_central_orchestrator_rejects_cross_tenant_candidate_before_ranking(session):
+    foreign = make_decision("player-add-a", [15, 10]).model_copy(
+        update={"owner_id": "tenant-b"}
+    )
+    with pytest.raises(PermissionError, match="authenticated owner"):
+        orchestrate_waiver_ranking(
+            session,
+            [candidate(foreign)],
+            pool=make_pool(),
+            authenticated_owner_id="tenant-a",
+            now=NOW,
+        )
+
+
+def test_central_orchestrator_rejects_foreign_waiver_pool(session):
+    with pytest.raises(PermissionError, match="waiver pool"):
+        orchestrate_waiver_ranking(
+            session,
+            [candidate(make_decision("player-add-a", [15, 10]))],
+            pool=make_pool(owner_id="tenant-b"),
+            authenticated_owner_id="tenant-a",
+            now=NOW,
+        )

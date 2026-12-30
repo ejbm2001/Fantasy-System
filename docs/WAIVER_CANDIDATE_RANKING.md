@@ -11,7 +11,7 @@ Implemented on `integration/dna-central-orchestrator-2026-12-29`; exact-head CI 
 - Requires all candidate evaluations to match the same owner/provider/league/season/week/configuration scope.
 - Excludes players marked out, inactive, bye or played; unknown status blocks the ranking.
 - Evaluates each candidate through the existing waiver optimizer, including provider pool membership, roster membership, evidence freshness and scenario-based add/drop value.
-- Ranks temporary moves by expected short-term delta and permanent moves by expected full-horizon delta. No opaque composite score is introduced.
+- Separates temporary and permanent rankings within each position so short-term and full-horizon deltas are never compared as if they were the same metric. Temporary moves rank by expected short-term delta; permanent moves rank by expected full-horizon delta. No opaque composite score is introduced.
 - Returns up to five candidates per position, with the selected drop candidate, both time horizons, confidence floor, provenance and risks.
 - Only positive-value optimizer recommendations are ranked. No transaction is executed.
 

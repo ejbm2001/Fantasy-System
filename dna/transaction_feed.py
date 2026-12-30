@@ -87,7 +87,7 @@ class ESPNTransactionAdapter:
         retrieved_at = self.clock()
         if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
             raise ValueError("adapter clock must be timezone-aware")
-        retrieved_at = retrieved_at.astimezone(timezone.utc)
+        retrieved_at = retrieved_at.astimezone(UTC)
 
         output: list[NFLTransaction] = []
         rejected: list[str] = []
@@ -170,7 +170,7 @@ class ESPNTransactionAdapter:
                     )
                     output.append(NFLTransaction(
                         record_id=record_id,
-                        occurred_at=occurred_at.astimezone(timezone.utc),
+                        occurred_at=occurred_at.astimezone(UTC),
                         retrieved_at=retrieved_at,
                         description=description,
                         team=team,

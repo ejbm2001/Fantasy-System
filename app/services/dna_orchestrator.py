@@ -34,6 +34,10 @@ from app.services.league_truth_gate import (
 from app.services.scenario_engine import ScenarioDecisionInput, analyze_scenarios
 from app.services.waiver_availability import WaiverPoolSnapshot
 from app.services.waiver_ranking import WaiverRankingCandidate, rank_waiver_candidates
+from app.services.open_pool_lineup_optimizer import (
+    OpenPoolLineupRequest,
+    optimize_open_pool_lineup,
+)
 from app.services.joint_scenario_generator import (
     JointScenarioGenerationRequest,
     generate_joint_matchup_scenarios,
@@ -680,4 +684,32 @@ def orchestrate_generated_matchup_win_forecast(
         now=now,
     )
     result["scenario_generation"] = generated["generation"]
+    return result
+
+
+
+def orchestrate_open_pool_lineup(
+    request: OpenPoolLineupRequest | Mapping[str, Any],
+    *,
+    authenticated_owner_id: str,
+) -> dict[str, Any]:
+    """Run open-pool-first lineup analysis inside the authenticated D.N.A. boundary.
+
+    The provider adapter supplies the complete roster, complete free-agent pool,
+    verified league slots, and fresh player evidence. The authenticated owner is
+    supplied separately by the API dependency and must match the request scope.
+    """
+    if not authenticated_owner_id or not authenticated_owner_id.strip():
+        raise PermissionError("authenticated owner identity is required")
+    parsed = (
+        request
+        if isinstance(request, OpenPoolLineupRequest)
+        else OpenPoolLineupRequest(**dict(request))
+    )
+    if parsed.owner_id != authenticated_owner_id:
+        raise PermissionError("lineup request scope does not match the authenticated owner")
+    result = optimize_open_pool_lineup(parsed)
+    result["orchestrator_version"] = ORCHESTRATOR_VERSION
+    result["decision_authority"] = "human_review_required"
+    result["execution"] = "not_performed"
     return result

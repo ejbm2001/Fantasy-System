@@ -36,6 +36,7 @@ def player(
     eligible=None,
     scenarios=(),
     droppable=True,
+    kickoff_at=None,
 ):
     return PlayerOption(
         player_id=player_id,
@@ -46,6 +47,7 @@ def player(
         game_status=status,
         projected_points=points,
         retrieved_at=NOW - timedelta(minutes=5),
+        kickoff_at=kickoff_at or NOW + timedelta(days=4),
         source="provider-and-projection-feed",
         source_record_id=f"snapshot-{player_id}",
         evidence=evidence(player_id),
@@ -232,4 +234,73 @@ def test_candidate_that_only_beats_bench_is_not_recommended_as_a_starter():
     assert all(
         row["current_roster_role"] == "bench"
         for row in comparisons if row["current_player_id"] == "bench-wr"
+    )
+
+
+
+def test_later_kickoff_candidate_preserves_a_late_swap_window():
+    starter = player(
+        "my-wr1", "Questionable Early Starter", "WR", 0,
+        status="questionable",
+        kickoff_at=datetime(2027, 1, 3, 18, 0, tzinfo=UTC),
+    )
+    later_backup = player(
+        "fa-late", "Later Backup", "WR", 18,
+        availability="available",
+        kickoff_at=datetime(2027, 1, 3, 21, 25, tzinfo=UTC),
+    )
+    earlier_backup = player(
+        "fa-early", "Earlier Backup", "WR", 17,
+        availability="available",
+        kickoff_at=datetime(2027, 1, 3, 1, 0, tzinfo=UTC),
+    )
+    base = request()
+    roster = tuple(
+        starter if item.player_id == "my-wr1" else item
+        for item in base.roster
+    )
+    result = optimize_open_pool_lineup(
+        request(roster=roster, available_players=(later_backup, earlier_backup))
+    )
+    late_comparison = next(
+        row for row in result["comparisons_to_current_roster"]
+        if row["available_player_id"] == "fa-late"
+        and row["current_player_id"] == "my-wr1"
+    )
+    early_comparison = next(
+        row for row in result["comparisons_to_current_roster"]
+        if row["available_player_id"] == "fa-early"
+        and row["current_player_id"] == "my-wr1"
+    )
+    assert late_comparison["late_swap_eligible"] is True
+    assert early_comparison["late_swap_eligible"] is False
+
+
+def test_locked_starter_cannot_be_replaced_after_kickoff():
+    locked_starter = player(
+        "my-wr1", "Already Locked", "WR", 0,
+        status="played",
+        kickoff_at=NOW - timedelta(minutes=1),
+    )
+    base = request()
+    roster = tuple(
+        locked_starter if item.player_id == "my-wr1" else item
+        for item in base.roster
+    )
+    result = optimize_open_pool_lineup(
+        request(
+            roster=roster,
+            available_players=(
+                player(
+                    "fa-wr1", "High Projection WR", "WR", 30,
+                    availability="available",
+                ),
+            ),
+            lineup_slots=(LineupSlot("WR1", ("WR",), "my-wr1"),),
+        )
+    )
+    assert result["recommendations"] == []
+    assert any(
+        row["comparison_status"] == "all_eligible_starters_locked"
+        for row in result["comparisons_to_current_starters"]
     )

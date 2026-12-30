@@ -8,7 +8,7 @@ from dna.stadium_registry import StadiumRegistryRecord, StadiumRegistryResult
 from dna.weather_orchestrator import fetch_week_weather
 
 NOW = datetime(2026, 12, 19, 12, tzinfo=UTC)
-KICKOFF = datetime(2026, 12, 20, 18, tzinfo=timezone.utc)
+KICKOFF = datetime(2026, 12, 20, 18, tzinfo=UTC)
 
 
 def evidence(name):
@@ -93,7 +93,7 @@ class WeatherOrchestratorTests(unittest.TestCase):
     def test_unknown_past_game_state_is_held(self):
         adapter = FakeWeatherAdapter()
         result = fetch_week_weather(
-            market([line(state=None, kickoff=datetime(2026, 12, 18, 18, tzinfo=timezone.utc))]),
+            market([line(state=None, kickoff=datetime(2026, 12, 18, 18, tzinfo=UTC))]),
             registry(), adapter, now=NOW,
         )
         self.assertFalse(result.complete)

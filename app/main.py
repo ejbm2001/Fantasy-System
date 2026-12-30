@@ -2257,12 +2257,31 @@ def create_authenticated_matchup_forecast(
         if not configured_scoring or generation.scoring_format.strip().lower() != str(configured_scoring).strip().lower():
             raise ValueError("joint scenario scoring format does not match verified Yahoo settings")
         configured_slots = configuration.get("roster")
-        if not isinstance(configured_slots, dict):
-            raise ValueError("verified Yahoo roster-slot configuration is unavailable")
+        if isinstance(configured_slots, dict):
+            raw_slot_counts = configured_slots
+        else:
+            raw_positions = configuration.get("roster_positions")
+            if not isinstance(raw_positions, list):
+                raise ValueError("verified Yahoo roster-slot configuration is unavailable")
+            raw_slot_counts = {}
+            for item in raw_positions:
+                if not isinstance(item, dict):
+                    raise ValueError("verified Yahoo roster-slot configuration is malformed")
+                slot = str(item.get("position", "")).strip().upper()
+                count = item.get("count")
+                if not slot or isinstance(count, bool) or not isinstance(count, int):
+                    raise ValueError("verified Yahoo roster-slot configuration is malformed")
+                if slot in raw_slot_counts:
+                    raise ValueError("verified Yahoo roster-slot configuration has duplicate slots")
+                raw_slot_counts[slot] = count
+        inactive_slots = {"BN", "BENCH", "IR", "IL", "RESERVE", "TAXI"}
         expected_slots = {
             str(slot).strip().upper(): count
-            for slot, count in configured_slots.items()
-            if isinstance(count, int) and not isinstance(count, bool) and count > 0
+            for slot, count in raw_slot_counts.items()
+            if str(slot).strip().upper() not in inactive_slots
+            and isinstance(count, int)
+            and not isinstance(count, bool)
+            and count > 0
         }
         supplied_slots = {
             str(slot).strip().upper(): count

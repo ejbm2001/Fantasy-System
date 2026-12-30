@@ -34,6 +34,10 @@ from app.services.league_truth_gate import (
 from app.services.scenario_engine import ScenarioDecisionInput, analyze_scenarios
 from app.services.waiver_availability import WaiverPoolSnapshot
 from app.services.waiver_ranking import WaiverRankingCandidate, rank_waiver_candidates
+from app.services.joint_scenario_generator import (
+    JointScenarioGenerationRequest,
+    generate_joint_matchup_scenarios,
+)
 
 
 ORCHESTRATOR_VERSION = "dna-central-orchestrator-v1"
@@ -641,3 +645,39 @@ def orchestrate_matchup_win_forecast(
         },
         "execution": "not_performed",
     }
+
+
+def orchestrate_generated_matchup_win_forecast(
+    session: Session,
+    snapshot: LeagueTruthSnapshot,
+    request: DecisionRequest,
+    generation_request: JointScenarioGenerationRequest | Mapping[str, Any],
+    *,
+    authenticated_owner_id: str,
+    opponent_team_id: str,
+    week: int,
+    season_type: str,
+    forecast_key: str,
+    event_definition_version: str,
+    event_description: str,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Generate complete joint lineups, then apply League Truth and forecast-ledger gates."""
+    generated = generate_joint_matchup_scenarios(generation_request, now=now)
+    result = orchestrate_matchup_win_forecast(
+        session,
+        snapshot,
+        request,
+        generated["matchup"],
+        authenticated_owner_id=authenticated_owner_id,
+        opponent_team_id=opponent_team_id,
+        week=week,
+        season_type=season_type,
+        forecast_key=forecast_key,
+        event_definition_version=event_definition_version,
+        event_description=event_description,
+        scenario_provenance=generated["scenario_provenance"],
+        now=now,
+    )
+    result["scenario_generation"] = generated["generation"]
+    return result

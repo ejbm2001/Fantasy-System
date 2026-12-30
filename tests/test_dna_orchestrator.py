@@ -499,3 +499,24 @@ def test_matchup_orchestrator_rejects_opponent_slot_without_provider_eligibility
     with pytest.raises(ValueError, match="not provider-eligible"):
         run_matchup_forecast(matchup_session, snapshot=snapshot)
     assert matchup_session.query(ProbabilityForecastRow).count() == 0
+
+
+
+def test_start_sit_orchestrator_rejects_cross_tenant_scope():
+    with pytest.raises(PermissionError, match="authenticated owner"):
+        orchestrate_matchup_decision(
+            authenticated_owner_id="different-owner",
+            truth_snapshot(),
+            request(),
+            scenario_input(),
+            now=NOW,
+        )
+
+
+def test_matchup_orchestrator_rejects_cross_tenant_scope(matchup_session):
+    with pytest.raises(PermissionError, match="authenticated owner"):
+        run_matchup_forecast(
+            matchup_session,
+            authenticated_owner_id="different-owner",
+        )
+    assert matchup_session.query(ProbabilityForecastRow).count() == 0

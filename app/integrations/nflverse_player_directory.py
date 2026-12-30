@@ -217,63 +217,16 @@ def import_nflverse_player_directory(
 
 
 def import_ffverse_player_id_bridge(
-    session: Session, records: Iterable[dict[str, str]]
+    session: Session,
+    records: Iterable[dict[str, str]],
+    *,
+    retrieved_at: datetime | None = None,
+    source_revision: str = "unversioned-public-branch",
 ) -> dict[str, int]:
-    """Import unambiguous exact IDs; quarantine provider IDs reused across GSIS rows."""
-    records = list(records)
-    counts = {
-        "crosswalks_created": 0,
-        "unmatched_gsis_rows": 0,
-        "provider_ids_seen": 0,
-        "ambiguous_provider_ids_skipped": 0,
-    }
-    owners: dict[tuple[str, str], set[str]] = {}
-    for record in records:
-        gsis_id = str(record.get("gsis_id", "")).strip()
-        canonical_id = f"gsis:{gsis_id}"
-        if not gsis_id or session.get(NFLPlayerRow, canonical_id) is None:
-            continue
-        for provider in _FFVERSE_PROVIDER_COLUMNS:
-            provider_id = str(record.get(f"{provider}_id") or "").strip()
-            if provider_id:
-                owners.setdefault((provider, provider_id), set()).add(canonical_id)
-    ambiguous = {key for key, canonical_ids in owners.items() if len(canonical_ids) > 1}
-    counts["ambiguous_provider_ids_skipped"] = len(ambiguous)
+    """Persist public ID links as quarantined candidates; never auto-promote."""
+    from app.services.player_identity_candidates import import_identity_candidates
 
-    seen_pairs: set[tuple[str, str, str]] = set()
-    with session.begin_nested():
-        for record in records:
-            gsis_id = str(record.get("gsis_id", "")).strip()
-            canonical_id = f"gsis:{gsis_id}"
-            if not gsis_id or session.get(NFLPlayerRow, canonical_id) is None:
-                counts["unmatched_gsis_rows"] += 1
-                continue
-            for provider in _FFVERSE_PROVIDER_COLUMNS:
-                provider_id = str(record.get(f"{provider}_id") or "").strip()
-                if not provider_id:
-                    continue
-                counts["provider_ids_seen"] += 1
-                if (provider, provider_id) in ambiguous:
-                    continue
-                pair = (provider, provider_id, canonical_id)
-                if pair in seen_pairs:
-                    continue
-                seen_pairs.add(pair)
-                existing = session.scalar(
-                    select(PlayerCrosswalkRow).where(
-                        PlayerCrosswalkRow.provider == provider,
-                        PlayerCrosswalkRow.provider_player_id == provider_id,
-                    )
-                )
-                if existing is not None:
-                    if existing.canonical_player_id != canonical_id:
-                        raise ValueError(f"{provider} ID conflicts with an existing GSIS mapping")
-                    continue
-                register_player_crosswalk(
-                    session,
-                    provider=provider,
-                    provider_player_id=provider_id,
-                    canonical_player_id=canonical_id,
-                )
-                counts["crosswalks_created"] += 1
-    return counts
+    return import_identity_candidates(
+        session, records, retrieved_at=retrieved_at or datetime.now(UTC),
+        source_url=FFVERSE_PLAYER_IDS_URL, source_revision=source_revision,
+    )

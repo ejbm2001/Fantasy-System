@@ -2061,12 +2061,14 @@ def rank_authenticated_yahoo_waivers(
     side; request-supplied owner IDs or availability lists are never authoritative.
     """
     checked_at = datetime.now(UTC)
-    token_rows = list(session.scalars(
-        select(OAuthTokenRow).where(
-            OAuthTokenRow.owner_id == user.user_id,
-            OAuthTokenRow.provider == "yahoo",
-        )
-    ).all())
+    token_rows = list(
+        session.scalars(
+            select(OAuthTokenRow).where(
+                OAuthTokenRow.owner_id == user.user_id,
+                OAuthTokenRow.provider == "yahoo",
+            )
+        ).all()
+    )
     if len(token_rows) != 1:
         raise HTTPException(
             status_code=409,

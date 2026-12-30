@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from math import isfinite, log
+from math import isfinite, log, sqrt
 from typing import Literal
 
 ForecastKind = Literal["binary", "numeric"]
@@ -107,11 +107,14 @@ def build_calibration_report(
     *,
     as_of: str,
     bins: int = 10,
+    minimum_binary_sample: int = 100,
 ) -> dict:
     """Score immutable, pre-issued forecasts against sourced outcomes."""
     _aware(as_of, "as_of")
     if not 2 <= bins <= 20:
         raise ValueError("bins must be between 2 and 20.")
+    if isinstance(minimum_binary_sample, bool) or minimum_binary_sample < 30:
+        raise ValueError("minimum_binary_sample must be at least 30.")
     forecast_map: dict[str, ForecastRecord] = {}
     for forecast in forecasts:
         forecast.validate()
@@ -171,11 +174,23 @@ def build_calibration_report(
         group = [row for row in binary_rows
                  if low <= row[0] < high or (index == bins - 1 and row[0] == 1)]
         if group:
+            n = len(group)
+            observed = sum(x[1] for x in group) / n
+            # 95% Wilson interval avoids misleading normal intervals for small bins.
+            z = 1.96
+            denominator = 1 + z * z / n
+            center = (observed + z * z / (2 * n)) / denominator
+            margin = z * sqrt(observed * (1 - observed) / n + z * z / (4 * n * n)) / denominator
             calibration_bins.append({
                 "lower_bound": round(low, 3), "upper_bound": round(high, 3),
-                "count": len(group),
-                "mean_predicted_probability": round(sum(x[0] for x in group) / len(group), 4),
-                "observed_frequency": round(sum(x[1] for x in group) / len(group), 4),
+                "count": n,
+                "mean_predicted_probability": round(sum(x[0] for x in group) / n, 4),
+                "observed_frequency": round(observed, 4),
+                "observed_frequency_wilson_95_ci": [
+                    round(max(0.0, center - margin), 4),
+                    round(min(1.0, center + margin), 4),
+                ],
+                "descriptive_only": True,
             })
 
     by_category: dict[str, dict] = {}
@@ -212,6 +227,21 @@ def build_calibration_report(
                           if numeric_errors else None,
         },
         "calibration_bins": calibration_bins,
+        "calibration_readiness": {
+            "status": (
+                "insufficient_sample"
+                if count < minimum_binary_sample
+                else "sample_threshold_met_temporal_validation_required"
+            ),
+            "binary_sample_count": count,
+            "minimum_binary_sample": minimum_binary_sample,
+            "may_adjust_model_probabilities": False,
+            "reason": (
+                "Minimum resolved binary sample has not been reached."
+                if count < minimum_binary_sample
+                else "Aggregate sample size does not replace chronological holdout, calibration-slope/intercept, and independent validation."
+            ),
+        },
         "by_category": by_category,
         "scored_forecasts": scored,
         "guardrails": [
@@ -219,7 +249,8 @@ def build_calibration_report(
             "Only sourced, verified outcomes are scored.",
             "Unknown, duplicate, future-dated and orphan outcomes are not scored.",
             "Binary probabilities are evaluated with Brier score and log loss; numeric forecasts with MAE and signed error.",
-            "Calibration bins are descriptive; small samples must not be treated as reliable calibration.",
+            "Calibration bins are descriptive and include Wilson 95% intervals; they are not calibrated probability corrections.",
+            "Binary calibration readiness requires a minimum sample and still requires chronological holdout and independent validation.",
             "No model weights or provider reliability scores are changed by this report.",
             "Issue forecasts before the event cutoff; never backfill a prediction as if it were pre-event.",
         ],

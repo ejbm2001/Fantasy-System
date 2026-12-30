@@ -16,7 +16,12 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import LeagueProfileRow, LeagueRosterPlayerRow
+from app.db.models import (
+    LeagueProfileRow,
+    LeagueRosterPlayerRow,
+    YahooTeamRosterPlayerRow,
+    YahooTeamRosterSnapshotRow,
+)
 from app.services.matchup_scenarios import MatchupScenarioInput, analyze_matchup_scenarios
 from app.services.probability_forecasts import record_probability_forecast
 from app.services.league_truth_gate import (
@@ -55,6 +60,13 @@ class IntelligenceSignal:
 def _aware_utc(value: datetime, field: str) -> datetime:
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError(f"{field} must be timezone-aware")
+    return value.astimezone(UTC)
+
+
+def _database_utc(value: datetime, field: str) -> datetime:
+    """SQLite may drop timezone metadata from UTC-normalized database timestamps."""
+    if value.tzinfo is None or value.utcoffset() is None:
+        return value.replace(tzinfo=UTC)
     return value.astimezone(UTC)
 
 
@@ -269,6 +281,78 @@ def orchestrate_matchup_win_forecast(
         raise ValueError("persisted league profile is stale or future-dated")
     if profile.configuration_hash.lower() != str(raw.get("league_configuration_hash", "")).lower():
         raise ValueError("matchup scoring configuration hash does not match the persisted league profile")
+
+    # Reconcile the supplied truth snapshot against append-only authenticated Yahoo
+    # team snapshots. Caller-provided opponent IDs/eligibility alone are never trusted.
+    team_snapshot_rows = session.scalars(
+        select(YahooTeamRosterSnapshotRow).where(
+            YahooTeamRosterSnapshotRow.owner_id == authenticated_owner_id,
+            YahooTeamRosterSnapshotRow.provider == "yahoo",
+            YahooTeamRosterSnapshotRow.provider_user_id == profile.provider_user_id,
+            YahooTeamRosterSnapshotRow.provider_league_id == request.scope.league_id,
+            YahooTeamRosterSnapshotRow.season == request.scope.season,
+            YahooTeamRosterSnapshotRow.week == week,
+            YahooTeamRosterSnapshotRow.provider_team_id.in_([request.scope.team_id, opponent_team_id]),
+        )
+    ).all()
+    latest_snapshots = {}
+    for row in team_snapshot_rows:
+        row_time = _database_utc(row.retrieved_at, "Yahoo team roster snapshot")
+        prior = latest_snapshots.get(row.provider_team_id)
+        if prior is None or row_time > _database_utc(prior.retrieved_at, "prior Yahoo team roster snapshot"):
+            latest_snapshots[row.provider_team_id] = row
+    if set(latest_snapshots) != {request.scope.team_id, opponent_team_id}:
+        raise ValueError("authenticated Yahoo snapshots for both matchup teams are required")
+    for team_id, row in latest_snapshots.items():
+        row_time = _database_utc(row.retrieved_at, f"Yahoo roster snapshot {team_id}")
+        age = checked_at - row_time
+        if (
+            row.completeness_state != "authenticated_verified"
+            or row.source_provider != "yahoo"
+            or not row.source_record_id.startswith("yahoo:authenticated:")
+            or not row.provider_team_key.strip()
+            or row.player_count < 1
+            or age < timedelta(0)
+            or age > timedelta(minutes=15)
+        ):
+            raise ValueError(f"authenticated Yahoo roster snapshot for team {team_id} is unverified or stale")
+        if row_time != _aware_utc(snapshot.retrieved_at, "league truth snapshot retrieved_at"):
+            raise ValueError("league truth and persisted Yahoo team snapshots must share one retrieval timestamp")
+
+    team_snapshot_ids = [row.id for row in latest_snapshots.values()]
+    team_player_rows = session.scalars(
+        select(YahooTeamRosterPlayerRow).where(
+            YahooTeamRosterPlayerRow.snapshot_id.in_(team_snapshot_ids)
+        )
+    ).all()
+    team_players_by_snapshot = {}
+    for row in team_player_rows:
+        team_players_by_snapshot.setdefault(row.snapshot_id, {})[row.canonical_player_id] = row
+    for team_id, team_snapshot in latest_snapshots.items():
+        members = team_players_by_snapshot.get(team_snapshot.id, {})
+        if len(members) != team_snapshot.player_count:
+            raise ValueError(f"authenticated Yahoo roster player coverage is incomplete for team {team_id}")
+        if any(
+            member.eligibility_state != "verified" or not member.eligible_positions
+            for member in members.values()
+        ):
+            raise ValueError(f"authenticated Yahoo roster eligibility is incomplete for team {team_id}")
+    own_members = team_players_by_snapshot[latest_snapshots[request.scope.team_id].id]
+    opponent_members = team_players_by_snapshot[latest_snapshots[opponent_team_id].id]
+    if set(own_members) != set(snapshot.roster_player_ids):
+        raise ValueError("League Truth own-roster IDs do not match authenticated Yahoo roster snapshot")
+    if set(opponent_members) != set(snapshot.opponent_roster_player_ids):
+        raise ValueError("League Truth opponent-roster IDs do not match authenticated Yahoo roster snapshot")
+    persisted_opponent_eligibility = {
+        player_id: tuple(sorted({str(value).strip().upper() for value in row.eligible_positions}))
+        for player_id, row in opponent_members.items()
+    }
+    supplied_opponent_eligibility = {
+        player_id: tuple(sorted({str(value).strip().upper() for value in values}))
+        for player_id, values in snapshot.opponent_eligible_positions.items()
+    }
+    if persisted_opponent_eligibility != supplied_opponent_eligibility:
+        raise ValueError("League Truth opponent eligibility does not match authenticated Yahoo roster snapshot")
     declared_scoring = profile.configuration.get("scoring_format")
     if declared_scoring is None:
         scoring_config = profile.configuration.get("scoring")

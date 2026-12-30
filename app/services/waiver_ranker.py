@@ -194,7 +194,8 @@ def rank_waiver_candidates(
         rankings[position] = candidates[:top_n]
 
     return {
-        "status": "evaluated",
+        "status": "partial" if blocked else "evaluated",
+        "ranking_completeness": "partial" if blocked else "complete",
         "owner_id": pool.owner_id,
         "provider": pool.provider.lower(),
         "league_id": pool.provider_league_id,

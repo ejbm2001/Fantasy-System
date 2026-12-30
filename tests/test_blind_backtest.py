@@ -6,8 +6,10 @@ from dna.blind_backtest import (
     PregameProjection,
     eligible_features,
     generate_adaptive_recommendations,
+    generate_calibrated_recommendations,
     generate_simple_recommendations,
     lock_recommendations,
+    prior_projection_errors,
     prior_week_history,
     rolling_bias_update,
     score_locked_recommendations,
@@ -212,3 +214,41 @@ def test_negative_fantasy_projections_keep_valid_uncertainty_intervals():
     )
     assert rows[0].projected_points == -4.0
     assert rows[0].lower_points < rows[0].projected_points < rows[0].upper_points
+
+
+
+def test_prior_projection_errors_respect_week_and_finality_cutoff():
+    ledger = [
+        {"player_id": "p1", "position": "RB", "week": 1, "projected_points": 14.0},
+        {"player_id": "p2", "position": "WR", "week": 1, "projected_points": 10.0},
+        {"player_id": "p3", "position": "RB", "week": 2, "projected_points": 20.0},
+    ]
+    results = [
+        ActualResult("p1", "RB", 1, 10.0, "2026-09-11T01:00:00Z", "final"),
+        ActualResult("p2", "WR", 1, 12.0, "2026-09-22T01:00:00Z", "late-final"),
+        ActualResult("p3", "RB", 2, 5.0, "2026-09-18T01:00:00Z", "target-week"),
+    ]
+    errors = prior_projection_errors(
+        ledger, results, target_week=2, as_of="2026-09-20T12:00:00Z"
+    )
+    assert errors == {"RB": (4.0,)}
+
+
+def test_position_calibration_corrects_bias_only_after_minimum_prior_sample():
+    players = [{"player_id": "p1", "position": "RB", "name": "Player",
+                "preseason_prior": 10.0}]
+    uncalibrated = generate_calibrated_recommendations(
+        players, week=4, issued_at="2026-10-01T12:00:00Z",
+        model_version="dna-calibrated-v1",
+        prior_points={"p1": [10.0, 10.0]},
+        prior_errors_by_position={"RB": [4.0] * 20},
+    )[0]
+    assert uncalibrated.projected_points == 9.0
+    assert uncalibrated.model_version == "dna-calibrated-v1"
+    gated = generate_calibrated_recommendations(
+        players, week=4, issued_at="2026-10-01T12:00:00Z",
+        model_version="dna-calibrated-v1",
+        prior_points={"p1": [10.0, 10.0]},
+        prior_errors_by_position={"RB": [4.0] * 19},
+    )[0]
+    assert gated.projected_points == 10.0

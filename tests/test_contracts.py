@@ -54,6 +54,23 @@ class ContractIntelligenceTests(unittest.TestCase):
         self.assertFalse(stale.production_boost_hypothesis)
         self.assertEqual(stale.evidence_status, EvidenceStatus.UNKNOWN)
 
+    def test_future_dated_evidence_and_events_are_not_promoted(self):
+        future_evidence = assess_contract_event(
+            self.make_event(ContractEventKind.EXTENSION, evidence(age_hours=-1)),
+            now=NOW,
+        )
+        self.assertFalse(future_evidence.production_boost_hypothesis)
+        self.assertEqual(future_evidence.evidence_status, EvidenceStatus.UNKNOWN)
+
+        future_event = ContractEvent(
+            event_id="future", player_name="Example Player", team="Example Team",
+            kind=ContractEventKind.EXTENSION, occurred_at=NOW + timedelta(hours=1),
+            evidence=(evidence(),),
+        )
+        result = assess_contract_event(future_event, now=NOW)
+        self.assertFalse(result.production_boost_hypothesis)
+        self.assertIn("contract event timestamp is in the future", result.reasons)
+
     def test_naive_now_is_rejected(self):
         with self.assertRaises(ValueError):
             assess_contract_event(self.make_event(ContractEventKind.EXTENSION),

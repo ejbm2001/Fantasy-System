@@ -505,10 +505,10 @@ def test_matchup_orchestrator_rejects_opponent_slot_without_provider_eligibility
 def test_start_sit_orchestrator_rejects_cross_tenant_scope():
     with pytest.raises(PermissionError, match="authenticated owner"):
         orchestrate_matchup_decision(
-            authenticated_owner_id="different-owner",
             truth_snapshot(),
             request(),
             scenario_input(),
+            authenticated_owner_id="different-owner",
             now=NOW,
         )
 

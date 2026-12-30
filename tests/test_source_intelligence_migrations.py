@@ -1,0 +1,59 @@
+from datetime import UTC, datetime
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import create_engine, inspect, text
+from sqlalchemy.exc import DBAPIError
+
+
+def test_source_claim_and_fetch_audit_migrations_are_immutable(tmp_path, monkeypatch):
+    database_url = f"sqlite:///{tmp_path / 'source-ledger.db'}"
+    monkeypatch.setenv("DATABASE_URL", database_url)
+    from app.core.config import get_settings
+    get_settings.cache_clear()
+
+    command.upgrade(Config("alembic.ini"), "head")
+    engine = create_engine(database_url)
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+    assert {
+        "nfl_teams",
+        "source_claims",
+        "source_claim_relations",
+        "source_forecast_evaluations",
+        "forecast_adjudication_events",
+        "feed_fetch_audits",
+    }.issubset(tables)
+    assert "feed_urls" in {column["name"] for column in inspector.get_columns("source_registry")}
+
+    now = datetime.now(UTC).isoformat()
+    with engine.begin() as connection:
+        connection.execute(text("""
+            INSERT INTO source_registry (
+                id, provider_key, display_name, source_type, supported_categories,
+                authority_notes, feed_urls, enabled, created_at
+            ) VALUES (
+                'source-1', 'official-example', 'Official Example', 'rss',
+                '["injury"]', '', '[]', 1, :now
+            )
+        """), {"now": now})
+        connection.execute(text("""
+            INSERT INTO source_claims (
+                id, fingerprint, source_key, publisher_name, publisher_url,
+                subject_type, subject_id, claim_type, evidence_class, claim_text,
+                published_at, captured_at, effective_at, forecast_probability,
+                independence_cluster_id, correction_of_id, metadata_json, created_at
+            ) VALUES (
+                'claim-1', 'fingerprint-1', 'official-example', 'Official Example',
+                'https://example.com/report', 'player', 'player-1', 'injury_status',
+                'verified_fact', 'Player injury report', :now, :now, NULL, NULL,
+                NULL, NULL, '{}', :now
+            )
+        """), {"now": now})
+        with pytest.raises(DBAPIError, match="append-only"):
+            connection.execute(text("UPDATE source_claims SET claim_text='rewritten' WHERE id='claim-1'"))
+        with pytest.raises(DBAPIError, match="append-only"):
+            connection.execute(text("DELETE FROM source_claims WHERE id='claim-1'"))
+    engine.dispose()
+    get_settings.cache_clear()

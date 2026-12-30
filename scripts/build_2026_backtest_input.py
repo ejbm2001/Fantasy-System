@@ -102,7 +102,7 @@ def kickoff_for(game: dict) -> datetime:
 def completed(game: dict) -> bool:
     status = str(game.get("game_status") or game.get("status") or "").strip().casefold()
     if status:
-        return status in {"final", "completed", "complete"}
+        return status.startswith("final") or status in {"completed", "complete"}
     return bool(str(game.get("home_score") or "").strip()) and bool(
         str(game.get("away_score") or "").strip()
     )
@@ -319,7 +319,11 @@ def build(args: argparse.Namespace) -> dict:
         "passing_yards", "passing_tds", "passing_interceptions",
         "rushing_yards", "rushing_tds", "receptions", "receiving_yards",
         "receiving_tds", "special_teams_tds", "fg_made_40_49", "fg_made_50_59",
-        "pat_made", "pat_missed",
+        "fg_made_0_19", "fg_made_20_29", "fg_made_30_39", "fg_made_60_",
+        "pat_made", "pat_missed", "sack_fumbles_lost", "rushing_fumbles_lost",
+        "receiving_fumbles_lost", "passing_2pt_conversions",
+        "rushing_2pt_conversions", "receiving_2pt_conversions",
+        "fumble_recovery_tds",
     }
     for label, headers in (("2025", player_headers_2025), ("2026", player_headers_2026)):
         missing = required_player_fields - set(headers)
@@ -364,7 +368,8 @@ def build(args: argparse.Namespace) -> dict:
     rookie_groups: dict[str, list[float]] = defaultdict(list)
     for player_id, average in player_means.items():
         position = player_position.get(player_id)
-        if position:
+        appearances = len(player_2025.get(player_id, ()))
+        if position and appearances >= 4:
             position_groups[position].append(average)
             if rookie_year.get(player_id) == 2025:
                 rookie_groups[position].append(average)

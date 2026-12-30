@@ -10,8 +10,16 @@ from dna.position_meta_ensemble import build_meta_ensemble_ledger
 from run_blind_backtest import run as run_base, score_flex_pool
 
 
-def run(payload: dict, *, min_samples: int = 20, skill_share: float = 0.5) -> dict:
-    base = run_base(payload)
+def run(
+    payload: dict,
+    *,
+    base_report: dict | None = None,
+    min_samples: int = 20,
+    skill_share: float = 0.5,
+) -> dict:
+    # Reuse the immutable base-model replay artifact in CI; only recompute when
+    # the runner is invoked independently.
+    base = base_report if base_report is not None else run_base(payload)
     actuals = [
         ActualResult(
             player_id=str(row["player_id"]),
@@ -57,11 +65,17 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--base-report", type=Path)
     parser.add_argument("--min-samples", type=int, default=20)
     parser.add_argument("--skill-share", type=float, default=0.5)
     args = parser.parse_args()
+    base_report = (
+        json.loads(args.base_report.read_text(encoding="utf-8"))
+        if args.base_report is not None else None
+    )
     result = run(
         json.loads(args.input.read_text(encoding="utf-8")),
+        base_report=base_report,
         min_samples=args.min_samples,
         skill_share=args.skill_share,
     )

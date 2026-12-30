@@ -21,6 +21,40 @@ from dna.blind_backtest import (
 )
 
 
+
+def score_flex_pool(ledger, results, *, top_k=12):
+    """Score a pooled RB/WR/TE flex ranking separately from positional ranks."""
+    actuals = {(row.player_id, row.week): row for row in results if row.final}
+    by_week = {}
+    errors = []
+    for forecast in ledger:
+        if forecast["position"] not in {"RB", "WR", "TE"}:
+            continue
+        actual = actuals.get((forecast["player_id"], forecast["week"]))
+        if actual is None or actual.position not in {"RB", "WR", "TE"}:
+            continue
+        by_week.setdefault(actual.week, []).append((
+            float(forecast["projected_points"]), actual.actual_points,
+            str(forecast["player_id"]),
+        ))
+        errors.append(float(forecast["projected_points"]) - actual.actual_points)
+    selected = hits = 0
+    for rows in by_week.values():
+        take = min(top_k, len(rows))
+        predicted = {row[2] for row in sorted(rows, key=lambda row: (-row[0], row[2]))[:take]}
+        actual_top = {row[2] for row in sorted(rows, key=lambda row: (-row[1], row[2]))[:take]}
+        selected += take
+        hits += len(predicted & actual_top)
+    return {
+        "n": len(errors),
+        "mae": sum(abs(value) for value in errors) / len(errors) if errors else None,
+        "rmse": (sum(value * value for value in errors) / len(errors)) ** 0.5 if errors else None,
+        "bias": sum(errors) / len(errors) if errors else None,
+        "top_12_actual_top_12_hit_rate": hits / selected if selected else None,
+        "weeks_scored": len(by_week),
+        "scope": "pooled RB/WR/TE player ranking; not a roster-constrained lineup optimizer",
+    }
+
 def run(payload: dict) -> dict:
     season = int(payload["season"])
     scoring_format = str(payload.get("scoring_format", "PPR"))
@@ -77,13 +111,18 @@ def run(payload: dict) -> dict:
             weekly_reports[model_name][str(week)] = score_locked_recommendations(
                 locked, week_actuals
             )
+            weekly_reports[model_name][str(week)]["FLEX"] = score_flex_pool(
+                locked, week_actuals
+            )
 
     scorecards = {
         name: score_locked_recommendations(ledger, actual_results)
         for name, ledger in model_ledgers.items()
     }
+    for name, ledger in model_ledgers.items():
+        scorecards[name]["FLEX"] = score_flex_pool(ledger, actual_results)
     comparison = {}
-    for position in ("QB", "RB", "WR", "TE", "K", "DEF"):
+    for position in ("QB", "RB", "WR", "TE", "K", "DEF", "FLEX"):
         preseason = scorecards["preseason_only"][position]
         adaptive = scorecards["dna_adaptive"][position]
         rolling = scorecards["rolling_mean"][position]

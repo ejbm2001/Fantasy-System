@@ -28,6 +28,7 @@ from app.schemas.source_intake import (
     SourceForecastOutcomeCreate,
 )
 from app.schemas.waiver_ranking import WaiverRankingRequest
+from app.schemas.matchup_forecast import MatchupForecastRequest
 from app.schemas.waiver import (
     WaiverDecisionCreate,
     WaiverDecisionCreated,
@@ -91,9 +92,17 @@ from app.services.start_sit_accuracy import (
     record_start_sit_decision,
     start_sit_accuracy_report,
 )
-from app.services.dna_orchestrator import orchestrate_waiver_ranking
+from app.services.dna_orchestrator import (
+    orchestrate_waiver_ranking,
+    orchestrate_generated_matchup_win_forecast,
+)
 from app.services.waiver_ranking import WaiverRankingCandidate
 from app.services.waiver_claim_verification import verify_waiver_candidate_claims
+from app.services.authenticated_matchup_snapshot import (
+    build_authenticated_yahoo_matchup_snapshot,
+    build_matchup_decision_request,
+)
+from app.services.matchup_source_verification import verify_joint_environment_claims
 from app.services.yahoo_waiver_pool import build_yahoo_waiver_pool_snapshot
 from app.services.waiver_accuracy import (
     record_waiver_decision,
@@ -2189,3 +2198,137 @@ def rank_authenticated_yahoo_waivers(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return result
+
+
+@app.post("/v1/dna/leagues/yahoo/{league_id}/matchups/forecast", tags=["dna"])
+def create_authenticated_matchup_forecast(
+    league_id: str,
+    payload: MatchupForecastRequest,
+    user: AuthenticatedUser = Depends(get_authenticated_user),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Build full-lineup matchup odds from authenticated rosters and registered claims."""
+    checked_at = datetime.now(UTC)
+    token_rows = list(session.scalars(select(OAuthTokenRow).where(
+        OAuthTokenRow.owner_id == user.user_id,
+        OAuthTokenRow.provider == "yahoo",
+    )).all())
+    if len(token_rows) != 1:
+        raise HTTPException(
+            status_code=409,
+            detail="Exactly one connected Yahoo account is required for matchup forecasting",
+        )
+    provider_user_id = token_rows[0].provider_user_id
+    try:
+        tokens = load_oauth_tokens(
+            session,
+            owner_id=user.user_id,
+            provider="yahoo",
+            provider_user_id=provider_user_id,
+        )
+        if tokens is None:
+            raise HTTPException(status_code=409, detail="Yahoo account is not connected")
+        generation = payload.generation_request.model_copy(
+            update={"issued_at": checked_at}
+        )
+        if generation.league_id != league_id:
+            raise ValueError("joint scenario league identity is invalid")
+        profile = session.scalar(select(LeagueProfileRow).where(
+            LeagueProfileRow.owner_id == user.user_id,
+            LeagueProfileRow.provider == "yahoo",
+            LeagueProfileRow.provider_user_id == provider_user_id,
+            LeagueProfileRow.provider_league_id == league_id,
+            LeagueProfileRow.season == payload.season,
+        ))
+        if profile is None:
+            raise ValueError("verified Yahoo league profile is required")
+        if generation.league_configuration_hash.lower() != profile.configuration_hash.lower():
+            raise ValueError("joint scenario scoring hash does not match verified Yahoo settings")
+        configuration = profile.configuration if isinstance(profile.configuration, dict) else {}
+        configured_scoring = configuration.get("scoring_format")
+        if configured_scoring is None:
+            scoring = configuration.get("scoring")
+            if isinstance(scoring, dict):
+                configured_scoring = scoring.get("format") or scoring.get("name")
+            elif isinstance(scoring, str):
+                configured_scoring = scoring
+        if not configured_scoring or generation.scoring_format.strip().lower() != str(configured_scoring).strip().lower():
+            raise ValueError("joint scenario scoring format does not match verified Yahoo settings")
+        configured_slots = configuration.get("roster")
+        if not isinstance(configured_slots, dict):
+            raise ValueError("verified Yahoo roster-slot configuration is unavailable")
+        expected_slots = {
+            str(slot).strip().upper(): count
+            for slot, count in configured_slots.items()
+            if isinstance(count, int) and not isinstance(count, bool) and count > 0
+        }
+        supplied_slots = {
+            str(slot).strip().upper(): count
+            for slot, count in generation.slot_counts.items()
+            if count > 0
+        }
+        if not expected_slots or supplied_slots != expected_slots:
+            raise ValueError("joint scenario lineup slots do not match verified Yahoo roster settings")
+        relevant_ids = frozenset(
+            assignment.player_id
+            for lineup in (generation.user_lineup, generation.opponent_lineup)
+            for assignments in lineup.values()
+            for assignment in assignments
+        )
+        snapshot, opponent_team_id = build_authenticated_yahoo_matchup_snapshot(
+            session,
+            owner_id=user.user_id,
+            provider_user_id=provider_user_id,
+            league_id=league_id,
+            season=payload.season,
+            week=payload.week,
+            relevant_player_ids=relevant_ids,
+            now=checked_at,
+        )
+        schedule_subject = f"{league_id}:{snapshot.scope.team_id}:{payload.season}:w{payload.week}"
+        environment_provenance = verify_joint_environment_claims(
+            session,
+            generation,
+            matchup_subject_id=schedule_subject,
+            now=checked_at,
+        )
+        decision_request = build_matchup_decision_request(
+            snapshot,
+            evaluated_at=checked_at,
+            relevant_player_ids=relevant_ids,
+        )
+        result = orchestrate_generated_matchup_win_forecast(
+            session,
+            snapshot,
+            decision_request,
+            generation,
+            authenticated_owner_id=user.user_id,
+            opponent_team_id=opponent_team_id,
+            week=payload.week,
+            season_type=payload.season_type,
+            forecast_key=payload.forecast_key,
+            event_definition_version=payload.event_definition_version,
+            event_description=payload.event_description,
+            now=checked_at,
+        )
+        result["environment_source_verification"] = environment_provenance
+        session.commit()
+        return result
+    except HTTPException:
+        session.rollback()
+        raise
+    except PermissionError as exc:
+        session.rollback()
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except IntegrityError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="An immutable matchup forecast with this key already exists or conflicts",
+        ) from exc
+    except (YahooOAuthError, TokenVaultUnavailable) as exc:
+        session.rollback()
+        raise HTTPException(status_code=502, detail="Yahoo account credentials are unavailable") from exc
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(status_code=409, detail=str(exc)) from exc

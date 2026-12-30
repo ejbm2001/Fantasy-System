@@ -6,12 +6,13 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from app.db.base import Base
-from app.db.models import YahooTeamRosterPlayerRow, YahooTeamRosterSnapshotRow
+from app.db.models import LeagueProfileRow, LeagueRosterPlayerRow, YahooTeamRosterPlayerRow, YahooTeamRosterSnapshotRow
 from app.services.yahoo_roster import YahooRosterPlayer
 from app.services.yahoo_team_rosters import (
     extract_yahoo_league_teams,
     extract_yahoo_roster_team_key,
     ingest_yahoo_league_team_rosters,
+    ingest_authenticated_yahoo_team_rosters,
     persist_yahoo_team_roster_snapshot,
 )
 
@@ -306,3 +307,91 @@ def test_league_ingestion_provider_failure_before_final_roster_writes_no_snapsho
 
     assert calls == ["8", "9"]
     assert list(session.scalars(select(YahooTeamRosterSnapshotRow)).all()) == []
+
+
+
+def authenticated_profile(session):
+    profile = LeagueProfileRow(
+        owner_id="tenant-a",
+        provider="yahoo",
+        provider_user_id="yahoo-user",
+        provider_league_id="131831",
+        provider_team_id="8",
+        season=2026,
+        configuration={
+            "num_teams": 2,
+            "_dna": {
+                "verification_source": "authenticated_yahoo_oauth_import",
+                "provider_user_id": "yahoo-user",
+                "league_key": "470.l.131831",
+                "team_key": "470.l.131831.t.8",
+            },
+        },
+        configuration_hash="a" * 64,
+        verification_state="verified",
+        retrieved_at=NOW.replace(minute=55),
+    )
+    session.add(profile)
+    session.flush()
+    return profile
+
+
+def authenticated_ingest(session, profile, *, owner="tenant-a", parse=None):
+    return ingest_authenticated_yahoo_team_rosters(
+        session,
+        profile=profile,
+        authenticated_owner_id=owner,
+        authenticated_provider_user_id="yahoo-user",
+        league_key="470.l.131831",
+        expected_team_count=2,
+        authenticated_team_id="8",
+        fetch_team_directory=team_payload,
+        fetch_team_roster=lambda team: {"team": [{"team_key": team.provider_team_key}]},
+        parse_roster_players=parse or (
+            lambda payload: [
+                player(
+                    f"yahoo-{payload['team'][0]['team_key'].rsplit('.', 1)[-1]}",
+                    f"nfl:player:{payload['team'][0]['team_key'].rsplit('.', 1)[-1]}",
+                )
+            ]
+        ),
+        retrieved_at=NOW.replace(minute=59),
+        week=17,
+        now=NOW,
+    )
+
+
+def test_authenticated_ingestion_binds_owner_profile_and_all_team_rosters(session):
+    profile = authenticated_profile(session)
+    snapshots = authenticated_ingest(session, profile)
+    session.flush()
+    assert len(snapshots) == 2
+    assert {row.completeness_state for row in snapshots} == {"authenticated_verified"}
+    assert {row.provider_team_id for row in snapshots} == {"8", "9"}
+    child_rows = list(session.scalars(select(YahooTeamRosterPlayerRow)).all())
+    assert len(child_rows) == 2
+    assert all(row.eligibility_state == "verified" for row in child_rows)
+    own_roster = list(session.scalars(select(LeagueRosterPlayerRow)).all())
+    assert len(own_roster) == 1
+    assert own_roster[0].verification_state == "verified"
+    assert own_roster[0].provider_user_id == "yahoo-user"
+
+
+def test_authenticated_ingestion_rejects_cross_tenant_or_wrong_profile(session):
+    profile = authenticated_profile(session)
+    with pytest.raises(PermissionError, match="authenticated tenant"):
+        authenticated_ingest(session, profile, owner="tenant-b")
+    assert list(session.scalars(select(YahooTeamRosterSnapshotRow)).all()) == []
+    assert list(session.scalars(select(LeagueRosterPlayerRow)).all()) == []
+
+
+def test_authenticated_ingestion_rejects_duplicate_canonical_players_before_writes(session):
+    profile = authenticated_profile(session)
+    with pytest.raises(ValueError, match="more than one Yahoo team"):
+        authenticated_ingest(
+            session,
+            profile,
+            parse=lambda payload: [player("same-provider-id", "nfl:player:shared")],
+        )
+    assert list(session.scalars(select(YahooTeamRosterSnapshotRow)).all()) == []
+    assert list(session.scalars(select(LeagueRosterPlayerRow)).all()) == []

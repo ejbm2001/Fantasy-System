@@ -42,7 +42,7 @@ def run(payload: dict) -> dict:
         week = int(week_entry["week"])
         issued_at = str(week_entry["issued_at"])
         players = week_entry["players"]
-        history = prior_week_history(actual_results, target_week=week)
+        history = prior_week_history(actual_results, target_week=week, as_of=issued_at)
         projections = generate_simple_recommendations(
             players,
             week=week,

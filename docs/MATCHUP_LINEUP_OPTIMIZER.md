@@ -14,7 +14,7 @@
 - Joint player-outcome scenarios containing every user-roster candidate and every opponent starter, with finite points (including negative fantasy scores) and probabilities summing to one.
 - Explicit locked slot-to-player assignments.
 
-Out, bye and unknown-status candidates cannot start. Questionable and doubtful players may be considered only when availability is verified; their risk must be represented in the supplied outcome scenarios. Locked players are preserved.
+Out, bye, inactive, injured-reserve and other unavailable candidates cannot start. Already-played players cannot enter a new slot; they may remain only in an already locked assignment. Questionable and doubtful players may be considered only when availability is verified; their risk must be represented in the supplied outcome scenarios. Locked players are preserved.
 
 ## Search and objective
 

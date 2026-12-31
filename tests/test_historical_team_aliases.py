@@ -8,8 +8,10 @@ def test_raiders_historical_alias_matches_old_schedule_ids():
 
 def test_chargers_alias_changes_at_the_2017_relocation():
     assert canonical_team("LAC", 2016) == "SD"
+    assert canonical_team("SD", 2017) == "LAC"
+    assert canonical_team("SD", 2018) == "LAC"
+    assert canonical_team("SD", 2019) == "LAC"
     assert canonical_team("LAC", 2017) == "LAC"
-    assert canonical_team("LAC", 2019) == "LAC"
     assert canonical_team("LAC", 2020) == "LAC"
 
 

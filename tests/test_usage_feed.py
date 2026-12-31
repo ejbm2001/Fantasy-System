@@ -57,6 +57,23 @@ class UsageFeedTests(unittest.TestCase):
         self.assertEqual(len(result.observations), 1)
         self.assertEqual(result.duplicates_ignored, 1)
 
+    def test_conflicting_duplicate_provider_ids_reject_every_copy(self):
+        first = self.record("conflict", snap=0.7)
+        second = self.record("conflict", snap=0.9)
+        result = normalize_usage_payload(self.payload(first, second),
+            contract=self.contract, retrieved_at=self.now, now=self.now)
+        self.assertEqual(len(result.observations), 0)
+        self.assertEqual(len(result.rejected), 2)
+        self.assertTrue(all("conflicting duplicate provider record ID" in item
+                            for item in result.rejected))
+
+    def test_negative_usage_metric_is_rejected(self):
+        row = self.record("negative", snap=-0.1)
+        result = normalize_usage_payload(self.payload(row),
+            contract=self.contract, retrieved_at=self.now, now=self.now)
+        self.assertEqual(len(result.observations), 0)
+        self.assertEqual(len(result.rejected), 1)
+
     def test_stale_feed_is_unknown_not_verified(self):
         row = self.record()
         row["record"]["updated_at"] = "2026-11-25T20:00:00Z"

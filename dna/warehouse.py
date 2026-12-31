@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import sqlite3
 from dataclasses import asdict
 from pathlib import Path
@@ -182,7 +183,12 @@ class HistoricalWarehouse:
             raise ValueError("Fantasy-point facts require league_id and scoring_config_id.")
         if week is not None and not 1 <= week <= 18:
             raise ValueError("NFL week must be between 1 and 18.")
-        values = (fact_id,snapshot_id,entity_type,entity_id,entity_name,metric,float(value),
+        if isinstance(value, bool):
+            raise ValueError("Fact value must be a finite number.")
+        numeric_value = float(value)
+        if not math.isfinite(numeric_value):
+            raise ValueError("Fact value must be a finite number.")
+        values = (fact_id,snapshot_id,entity_type,entity_id,entity_name,metric,numeric_value,
                   unit,event_at,observed_at,retrieved_at,season,week,league_id,scoring_config_id)
         with self._connect() as db:
             existing = db.execute("SELECT * FROM historical_facts WHERE fact_id=?", (fact_id,)).fetchone()

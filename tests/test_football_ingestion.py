@@ -75,6 +75,13 @@ class FootballIngestionTests(unittest.TestCase):
         result = ingest_player_game_stats(FakeAdapter([unknown, negative]), self.warehouse, as_of=NOW)
         self.assertEqual(result["records_rejected"], 2)
 
+    def test_non_finite_metrics_are_rejected(self):
+        nan_row = sample(source_event_id="nan", metrics=(("targets", float("nan")),))
+        inf_row = sample(source_event_id="inf", metrics=(("targets", float("inf")),))
+        result = ingest_player_game_stats(FakeAdapter([nan_row, inf_row]), self.warehouse, as_of=NOW)
+        self.assertEqual(result["records_rejected"], 2)
+        self.assertTrue(all("finite, non-negative" in item["reason"] for item in result["errors"]))
+
     def test_provider_identity_must_match_adapter(self):
         row = sample(provider_id="other_provider")
         result = ingest_player_game_stats(FakeAdapter([row]), self.warehouse, as_of=NOW)

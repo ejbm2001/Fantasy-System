@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from hashlib import sha256
+import math
 from collections.abc import Callable, Iterable
 from typing import Protocol
 
@@ -92,8 +93,13 @@ class PlayerGameStats:
                 raise ValueError(f"Unsupported player-game metric: {metric}")
             if metric in seen:
                 raise ValueError(f"Duplicate metric: {metric}")
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
-                raise ValueError(f"Metric {metric} must be a non-negative number.")
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(float(value))
+                or value < 0
+            ):
+                raise ValueError(f"Metric {metric} must be a finite, non-negative number.")
             if metric.endswith("_share") or metric.endswith("_participation"):
                 if value > 100:
                     raise ValueError(f"{metric} must be expressed as a percentage from 0 to 100.")

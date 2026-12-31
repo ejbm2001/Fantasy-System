@@ -1,5 +1,3 @@
-# D.N.A. Joint Full-Lineup Scenario Generation
-
 The joint scenario generator creates complete point outcomes for every player in both starting lineups, under a shared set of game-environment regimes.
 
 ## Inputs
@@ -8,14 +6,12 @@ The joint scenario generator creates complete point outcomes for every player in
 - Both complete starting lineups, with provider-verified slot eligibility.
 - Pregame issue time, lineup lock, and event cutoff.
 - One or more game-environment regimes with probabilities summing to one.
-- For every regime, either:
-  - complete **joint outcome rows** containing a point outcome for every player in both lineups; or
-  - independent per-player outcome samples as a compatibility fallback.
+- For every regime, either complete joint outcome rows containing a point outcome for every player in both lineups, or independent per-player outcome samples as a compatibility fallback.
 - Source, source-record ID, model version, retrieval timestamp, and confidence for each environment regime.
 
-The generator rejects missing/extra player distributions, incomplete joint rows, stale/future environment data, invalid probabilities, invalid point values, and inconsistent lock/cutoff times.
+The generator rejects missing/extra player distributions, incomplete joint rows, stale/future environment data, invalid probabilities, invalid point values, and inconsistent lock/cutoff times. Fantasy point samples may be negative; this is required for scoring formats where turnovers, defensive points allowed, or other scoring events produce negative outcomes.
 
-## Dependence-aware generation (v2)
+## Dependence-aware generation
 
 When joint outcome rows are supplied, each Monte Carlo draw samples one complete row. This preserves the cross-player dependence represented by the upstream rows, including teammate and opponent relationships, instead of independently sampling each player.
 
@@ -26,6 +22,10 @@ The independent per-player path remains for compatibility, but is explicitly lab
 ## Generation method
 
 A deterministic seeded random generator samples environment regimes according to their declared probabilities. Within a joint-sample environment, it samples a complete row; within a fallback environment, it independently samples each player's distribution. The environment probability is divided across the samples generated for that regime. The output is a complete weighted `MatchupScenarioInput` plus per-scenario provenance suitable for the D.N.A. matchup orchestrator and immutable forecast ledger.
+
+## Provenance and integrity
+
+The registered source-claim verifier hashes the independent per-player distribution using `distribution_sha256`. For empirical joint rows, it separately hashes the complete ordered row collection using `joint_distribution_sha256`. A forecast is rejected when either supplied distribution does not match the registered claim. The joint-row digest binds the exact player identities and co-occurring outcomes; reordering rows changes the digest and requires a new claim.
 
 ## Statistical limitation
 

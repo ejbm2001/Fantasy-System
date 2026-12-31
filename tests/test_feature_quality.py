@@ -98,3 +98,18 @@ def test_report_marks_mixed_batch_ineligible_if_any_evidence_is_rejected():
     assert report.accepted_count == 1
     assert report.rejected_count == 1
     assert not report.eligible
+
+
+def test_empty_batch_is_not_eligible():
+    assert not gate([]).eligible
+
+
+def test_missing_required_feature_is_explicit_and_blocks_eligibility():
+    report = gate([evidence()], required_features=["route_participation", "snap_share"])
+    assert report.missing_required_features == ("snap_share",)
+    assert not report.eligible
+
+
+def test_negative_freshness_limit_is_rejected():
+    with pytest.raises(ValueError, match="non-negative"):
+        gate([evidence()], max_age_seconds={"route_participation": -1})

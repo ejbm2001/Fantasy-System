@@ -6,7 +6,6 @@ model or a substitute for verified league/provider inputs.
 """
 from __future__ import annotations
 
-from collections import defaultdict
 from datetime import datetime
 from math import isfinite, sqrt
 import random
@@ -96,6 +95,10 @@ def simulate_matchup_decisions(payload: Mapping) -> dict:
     opponent = _lineup_collection(payload.get("opponent_lineups", ()), "opponent_lineups")
     if set(own[0]) != set(opponent[0]):
         raise ValueError("own and opponent lineups must use identical scoring slots")
+    own_players = {player_id for lineup in own for player_id in lineup.values()}
+    opponent_players = {player_id for lineup in opponent for player_id in lineup.values()}
+    if own_players.intersection(opponent_players):
+        raise ValueError("a player cannot appear on both teams in the same matchup")
     weights = payload.get("opponent_lineup_weights")
     if weights is None:
         weights = [1.0] * len(opponent)

@@ -72,10 +72,11 @@ def depth_chart_as_of(rows: list[dict], cutoff: datetime) -> list[dict]:
     if not eligible:
         return []
     latest_by_team: dict[str, datetime] = {}
+    minimum = datetime.min.replace(tzinfo=UTC)
     for row in eligible:
         team = str(row.get("team") or "").upper()
         observed = parse_datetime(row.get("dt"))
-        if team and observed and observed > latest_by_team.get(team, datetime.min.replace(tzinfo=UTC)):
+        if team and observed and observed > latest_by_team.get(team, minimum):
             latest_by_team[team] = observed
     return [
         row for row in eligible

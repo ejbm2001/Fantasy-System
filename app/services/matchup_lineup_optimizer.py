@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 MODEL_VERSION = "dna-matchup-lineup-optimizer-v1"
 _FLEX = {"RB", "WR", "TE"}
+_SUPERFLEX = {"QB", "RB", "WR", "TE"}
 _UNAVAILABLE_STATUSES = {"out", "bye", "inactive", "injured_reserve", "suspended", "pup", "nfi", "cut", "practice_squad"}
 
 
@@ -107,7 +108,7 @@ class MatchupLineupOptimizationRequest(BaseModel):
     def validate_slots(cls, values):
         if not isinstance(values, dict) or not values:
             raise ValueError("slot_counts must be a non-empty object")
-        allowed = {"QB", "RB", "WR", "TE", "K", "DEF", "FLEX"}
+        allowed = {"QB", "RB", "WR", "TE", "K", "DEF", "FLEX", "SUPERFLEX"}
         seen = set()
         for raw, count in values.items():
             if not isinstance(raw, str) or not raw.strip():
@@ -161,7 +162,15 @@ class MatchupLineupOptimizationRequest(BaseModel):
         for slot, player_id in self.opponent_lineup.items():
             eligible = {value.strip().upper() for value in self.opponent_eligible_positions[player_id]}
             position = _slot_position(slot)
-            if not eligible or not (bool(_FLEX.intersection(eligible)) if position == "FLEX" else position in eligible):
+            if not eligible:
+                raise ValueError("opponent starter is not verified eligible for its slot")
+            if position == "FLEX":
+                is_eligible = bool(_FLEX.intersection(eligible))
+            elif position == "SUPERFLEX":
+                is_eligible = bool(_SUPERFLEX.intersection(eligible))
+            else:
+                is_eligible = position in eligible
+            if not is_eligible:
                 raise ValueError("opponent starter is not verified eligible for its slot")
         if set(self.locked_assignments) - set(slots):
             raise ValueError("locked assignment references an undefined lineup slot")
@@ -189,7 +198,11 @@ def _slot_position(slot: str) -> str:
 
 
 def _eligible(player: CandidatePlayer, position: str) -> bool:
-    return bool(_FLEX.intersection(player.eligible_positions)) if position == "FLEX" else position in player.eligible_positions
+    if position == "FLEX":
+        return bool(_FLEX.intersection(player.eligible_positions))
+    if position == "SUPERFLEX":
+        return bool(_SUPERFLEX.intersection(player.eligible_positions))
+    return position in player.eligible_positions
 
 
 def _assignment_for_subset(players: tuple[CandidatePlayer, ...], slots: list[str], locked: dict[str, str]) -> dict[str, str] | None:

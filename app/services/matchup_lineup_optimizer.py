@@ -66,7 +66,7 @@ class MatchupLineupOptimizationRequest(BaseModel):
     slot_counts: dict[str, int] = Field(min_length=1)
     roster: list[CandidatePlayer] = Field(min_length=1, max_length=24)
     opponent_lineup: dict[str, str] = Field(min_length=1, max_length=20)
-    opponent_eligible_positions: dict[str, list[str]] = Field(min_length=1, max_length=20)
+    opponent_eligible_positions: dict[str, list[str]] = Field(default_factory=dict, max_length=20)
     locked_assignments: dict[str, str] = Field(default_factory=dict)
     scenarios: list[MatchupOutcomeScenario] = Field(min_length=2, max_length=10000)
     max_candidate_sets: int = Field(default=50000, ge=1, le=500000)

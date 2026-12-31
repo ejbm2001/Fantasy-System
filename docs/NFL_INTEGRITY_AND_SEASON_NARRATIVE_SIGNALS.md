@@ -2,11 +2,16 @@
 
 ## Status
 
-**Research specification — not yet an implemented or validated predictive feature.** This document authorizes a permanent D.N.A. research track. It does not assert that NFL games are fixed or that media storylines predict outcomes.
+**Permanent research track; initial feature helper implemented, not integrated into projections or validated for predictive use.** The helper in `dna/season_context_signals.py` emits leakage-guarded playcaller continuity features. Tests are authored in `tests/test_season_context_signals.py`. It is experimental context only.
 
-## Purpose
+This track does not assert that NFL games are fixed or that media storylines predict outcomes.
 
-Identify repeatable, measurable game-to-game patterns that improve player-stat distributions, matchup forecasts, and fantasy decisions. Treat integrity anomalies and season narratives as hypotheses to test, not assumptions.
+## Historical evidence and what it supports
+
+- A 2019 peer-reviewed cross-league study estimated NFL coaching changes were associated with approximately 0.5–1.2 additional team wins per season over the first five seasons. This is a team-level association, not proof that a coaching-change narrative predicts an individual player's fantasy output. The estimate requires replication and careful treatment of team selection/regression to the mean.
+- Historical fantasy analysis reports substantial variation after coaching changes, including both gains and losses. This supports measuring role and scheme changes rather than applying a universal positive multiplier.
+- Research on NFL play-calling tendencies reports prior-season tendencies were more useful when the same playcaller returned and less reliable after a playcaller change. This supports a conservative continuity feature and withholding old-team tendencies when a new playcaller arrives.
+- These findings justify testing measurable coaching/usage signals. They do **not** validate broad media storylines, motivation narratives, or integrity anomalies as predictive inputs.
 
 ## Signal families
 
@@ -27,9 +32,20 @@ Identify repeatable, measurable game-to-game patterns that improve player-stat d
    - Publicly documented investigations, disciplinary actions, betting violations, and independently corroborated integrity reports.
    - Never infer misconduct from a surprising score, betting movement, or isolated officiating error.
 6. **Season narrative/context**
-   - Track media narratives and objectively verifiable season arcs: coaching changes, quarterback transitions, comeback campaigns, roster rebuilds, revenge-game framing, playoff pressure, contract situations, and major injuries.
+   - Track objectively verifiable season arcs: coaching changes, quarterback transitions, comeback campaigns, roster rebuilds, playoff pressure, contract situations, and major injuries.
    - Store narrative claims with source, timestamp, confidence, and a distinction between fact, interpretation, and speculation.
-   - Convert narrative into candidate measurable mechanisms only: snap share, route participation, target/carry share, pace, fourth-down aggressiveness, usage, depth-chart changes, player availability, and coaching tendencies.
+   - Convert narratives into candidate measurable mechanisms only: snap share, route participation, target/carry share, pace, fourth-down aggressiveness, usage, depth-chart changes, player availability, and coaching tendencies.
+
+## Implemented helper
+
+`build_playcaller_context_features`:
+- Reuses previous-season tendencies only when the playcaller identity is unchanged.
+- Suppresses old-team tendency transfer when the playcaller changes.
+- Requires timezone-aware observation timestamps at or before the forecast cutoff.
+- Emits tendency deltas only when both observations are eligible and values are finite numeric values.
+- Labels all output `experimental_context_only`; it does not modify projections.
+
+The helper is not yet connected to a production feature materializer or position model. Upstream data must provide canonical caller IDs, team-season tendency values, source provenance, and observation timestamps. This separation is intentional until the data is available point-in-time.
 
 ## Prediction and evidence rules
 
@@ -44,7 +60,7 @@ Identify repeatable, measurable game-to-game patterns that improve player-stat d
 - A flagged anomaly is an **investigative signal**, not a conclusion of fixing, collusion, or intentional manipulation.
 - Storyline context is **not a motivational multiplier**. It may influence projections only when a measurable causal pathway is supported and out-of-sample value is demonstrated.
 
-## Proposed pipeline
+## Research and validation pipeline
 
 1. Ingest raw event, play-by-play, penalty, participation, injury, depth-chart, roster, weather, market, and public integrity data with provenance.
 2. Build point-in-time snapshots and canonical team/player/referee identities.
@@ -52,11 +68,7 @@ Identify repeatable, measurable game-to-game patterns that improve player-stat d
 4. Run confounder-adjusted, leakage-safe tests and negative controls.
 5. Produce a candidate-signal ledger: hypothesis, evidence, sample, effect size, uncertainty, holdout result, failure modes, and promotion status.
 6. Keep candidate signals in shadow/challenger mode until they pass the promotion gate.
-7. If validated, feed only the supported measurable features into the appropriate position or matchup engine and retain a full audit trail.
-
-## 2026 season narrative — initial dated snapshot
-
-As of December 31, 2026, media coverage identifies several prominent storylines, including the Aaron Rodgers–Mike McCarthy Steelers fallout, major quarterback injuries and unusually high quarterback turnover, the Rams' high-profile roster build followed by injuries and underperformance, and a crowded late-season playoff race. These are editorial summaries, not verified causal predictors. D.N.A. must independently verify each underlying event and measure its fantasy-relevant consequences before use.
+7. If validated, feed only supported measurable features into the appropriate position or matchup engine and retain a full audit trail.
 
 ## Acceptance criteria
 

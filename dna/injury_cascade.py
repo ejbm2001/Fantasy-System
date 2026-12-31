@@ -28,10 +28,14 @@ def _as_of_eligible_injuries(events: Iterable[dict], as_of: str) -> dict[str, di
             or event.get("status") not in CONFIRMED_ABSENCE_STATUSES
         ):
             continue
-        observed = datetime.fromisoformat(event["retrieved_at"].replace("Z", "+00:00"))
-        if observed.tzinfo is None:
-            raise ValueError("Injury retrieved_at must include a timezone.")
-        if observed <= cutoff:
+        source_observed_at = event.get("observed_at")
+        if not source_observed_at:
+            continue
+        observed = datetime.fromisoformat(source_observed_at.replace("Z", "+00:00"))
+        retrieved = datetime.fromisoformat(event["retrieved_at"].replace("Z", "+00:00"))
+        if observed.tzinfo is None or retrieved.tzinfo is None:
+            raise ValueError("Injury observation and retrieval timestamps must include timezones.")
+        if observed <= retrieved <= cutoff:
             eligible[event["entity_id"]] = event
     return eligible
 
@@ -143,6 +147,7 @@ def build_injury_domino_report(
         "limitations": [
             "Caller-supplied cascade links must be independently sourced or explicitly labeled as assumptions/projections.",
             "The adapter does not fetch live injury, depth-chart, usage, weather, market or opponent data.",
+            "Injury roots without explicit source-observation timestamps are excluded; retrieval timestamps do not prove when the source observed the event.",
             "Magnitude, timing, role competition and alternative explanations require separate analysis.",
         ],
     }

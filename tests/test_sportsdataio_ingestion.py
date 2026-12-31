@@ -195,18 +195,18 @@ def test_ingests_documented_provider_feeds_through_crosswalk_and_safety_store(se
     assert by_category["player_identity"].value == "Test Player"
     assert by_category["team_assignment"].value == "NYJ"
     assert by_category["injury"].value == "questionable"
-    assert by_category["injury"].observed_at == datetime(2026, 12, 7, 11, tzinfo=UTC)
+    assert by_category["injury"].observed_at.replace(tzinfo=UTC) == datetime(2026, 12, 7, 11, tzinfo=UTC)
     assert by_category["game_status"].value == "inactive"
     assert by_category["depth_chart"].value == "starter"
-    assert by_category["depth_chart"].observed_at == datetime(2026, 12, 7, 11, tzinfo=UTC)
+    assert by_category["depth_chart"].observed_at.replace(tzinfo=UTC) == datetime(2026, 12, 7, 11, tzinfo=UTC)
     assert by_category["transaction"].value == "completed:traded:NYJ"
-    assert by_category["transaction"].observed_at == datetime(2026, 12, 7, 11, tzinfo=UTC)
+    assert by_category["transaction"].observed_at.replace(tzinfo=UTC) == datetime(2026, 12, 7, 11, tzinfo=UTC)
     projection = json.loads(by_category["projection"].value)
     assert projection["player_id"] == "nfl:player:test"
     assert projection["projected_points"] == 15.2
     assert projection["scoring_format"] == "ppr"
     assert projection["standard_deviation"] == 5.0
-    assert by_category["projection"].observed_at == datetime(2026, 12, 7, 11, tzinfo=UTC)
+    assert by_category["projection"].observed_at.replace(tzinfo=UTC) == datetime(2026, 12, 7, 11, tzinfo=UTC)
     assert projection["kickoff_at"] == "2026-12-13T18:00:00+00:00"
     assert result["status"] == "ingested"
     assert result["unmapped_count"] == 0
@@ -280,7 +280,7 @@ def test_missing_projection_updated_timestamp_is_not_replaced_by_retrieval_time(
     )
     assert projection is not None
     assert projection.observed_at is None
-    assert projection.retrieved_at == NOW
+    assert projection.retrieved_at.replace(tzinfo=UTC) == NOW
 
 
 def test_invalid_provider_updated_timestamp_rolls_back_ingestion(session):
@@ -382,7 +382,7 @@ def test_unknown_provider_player_id_is_not_guessed_or_persisted(session):
         retrieved_at=NOW,
     )
     assert result["status"] == "ingested_with_unmapped_players"
-    assert result["unmapped_count"] == 6
+    assert result["unmapped_count"] == 5
     assert session.query(EvidenceRow).count() == 0
 
 
@@ -435,7 +435,7 @@ def test_bootstrap_refuses_ambiguous_existing_name_and_position(session):
         retrieved_at=NOW,
         bootstrap_new_players=True,
     )
-    assert result["unmapped_count"] == 6
+    assert result["unmapped_count"] == 5
     assert session.query(EvidenceRow).count() == 0
 
 

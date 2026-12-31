@@ -38,6 +38,13 @@ jobs:
           python scripts/build_historical_evidence.py \
             --input artifacts/dna-2016-2026-input.json \
             --output artifacts/dna-2016-2026-evidence-audit.json
+      - name: Validate nested chronological D/ST parameter selection
+        run: pytest -q tests/test_defense_parameter_sweep.py
+      - name: Run unseen-season D/ST parameter sweep
+        run: |
+          python scripts/run_defense_parameter_sweep.py \
+            --input artifacts/dna-2016-2026-input.json \
+            --output artifacts/dna-dst-parameter-sweep.json
       - name: Replay each season independently and aggregate positions
         run: |
           python scripts/run_ten_year_backtest.py \
@@ -50,6 +57,6 @@ jobs:
           path: |
             artifacts/dna-2016-2026-input.json
             artifacts/dna-2016-2026-report.json
-            artifacts/dna-2016-2026-evidence-audit.json
+            artifacts/dna-2016-2026-evidence-audit.json\n            artifacts/dna-dst-parameter-sweep.json
           if-no-files-found: error
           retention-days: 90

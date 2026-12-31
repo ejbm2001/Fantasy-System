@@ -147,7 +147,8 @@ def run(payload: dict) -> dict:
                 scoring_format=scoring_format, prior_points=history,
                 prior_errors_by_position=specialist_errors,
                 shrinkage=0.25, min_bias_samples=20,
-                defense_weight_cap=0.30, defense_prior_smoothing=8.0,
+                defense_weight_cap=float(payload.get("defense_weight_cap", 0.30)),
+                defense_prior_smoothing=float(payload.get("defense_prior_smoothing", 8.0)),
             ),
         }
         kickoff_by_player = {

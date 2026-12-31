@@ -2,7 +2,7 @@
 
 ## Run provenance and scope
 
-The corrected chronological workflow completed successfully on 2026-12-31. It evaluated ten completed regular seasons (2016-2025) plus the 16 completed 2026 regular-season weeks available in the source snapshot. The 2015 season was prior-only input. The replay produced 145,342 scored recommendations per model across QB, RB, WR, TE, K, DEF and pooled RB/WR/TE FLEX. FLEX overlaps the individual skill positions and must not be added to the total as an independent player cohort.
+The corrected chronological workflow completed successfully on 2026-12-31. It evaluated ten completed regular seasons (2016-2025) plus the 16 completed 2026 regular-season weeks available in the source snapshot. The 2015 season was prior-only input. The replay produced 144,822 position-specific player-week records across QB, RB, WR, TE, K and DEF. It separately scored 113,569 pooled RB/WR/TE FLEX player-week records; FLEX overlaps those position cohorts and must not be added to the distinct-player total.
 
 The replay used the Return of the Masters scoring profile. The source manifest and point-in-time proxy audit are retained in the workflow artifact. The corrected historical franchise aliases restored Oakland Raiders and San Diego/Los Angeles Chargers defense mapping; missing defense outcomes were not imputed as zero.
 
@@ -20,7 +20,7 @@ The position-specialist challenger reduced mean absolute error (MAE) versus the 
 | DEF | 5.542 | 5.460 | -0.082 |
 | FLEX | 5.059 | 3.046 | -2.012 |
 
-The specialist beat the preseason baseline in all 11 season slices for QB, RB, WR, TE, K and FLEX, and in 10 of 11 season slices for DEF. These are player-point projection results, not matchup win-probability results.
+The specialist beat the preseason baseline in all 11 season slices for QB, RB, WR, TE, K and FLEX, and in 10 of 11 season slices for DEF. Its pooled 80%-interval coverage was only 52.8% QB, 59.1% RB, 59.4% WR, 65.7% TE, 44.2% K, 65.6% DEF and 60.8% FLEX. The intervals therefore materially under-cover the nominal target and must not be presented as reliable 80% ranges. These are player-point projection results, not matchup win-probability results.
 
 ## Model promotion decision
 
@@ -33,7 +33,7 @@ Do not promote the newer meta-ensemble or position-champion challenger based on 
 
 ## Uncertainty calibration
 
-The 2026 position-champion intervals approached the nominal 80% coverage target across several positions (approximately 76%-82%), but widths were materially wider than the uncalibrated specialist intervals. Coverage alone is not sufficient: report interval width and proper scoring rules together, and continue calibration on untouched future weeks. Do not claim the full 2016-2026 interval calibration is established by this 2026 challenger report.
+The pooled specialist intervals are under-dispersed: their observed coverage is materially below the nominal 80% target at every position. The 2026 position-champion intervals approached the nominal target across several positions (approximately 75%-82%), but widths were materially wider. This is a trade-off, not a complete calibration solution. Report interval width and proper scoring rules together, evaluate calibration on untouched future weeks, and do not claim the full 2016-2026 interval calibration is established by the 2026 challenger report.
 
 ## Remaining evidence limits
 

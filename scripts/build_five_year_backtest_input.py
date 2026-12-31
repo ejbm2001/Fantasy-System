@@ -375,9 +375,39 @@ def build_season_payload(
                 "source": "nflverse:weekly_roster_no_player_stats_row;zero_inferred",
                 "final": True,
             })
+        game_context = []
+        for game in games:
+            game_context.append({
+                "game_id": str(game.get("game_id") or ""),
+                "old_game_id": str(game.get("old_game_id") or ""),
+                "home_team": str(game.get("home_team") or ""),
+                "away_team": str(game.get("away_team") or ""),
+                "kickoff_at": kickoff_for(game).isoformat(),
+                "stadium": game.get("stadium"),
+                "roof": game.get("roof"),
+                "surface": game.get("surface"),
+                "temperature_f": number(game, "temp", default=None) if game.get("temp") not in (None, "") else None,
+                "wind_mph": number(game, "wind", default=None) if game.get("wind") not in (None, "") else None,
+                "home_rest_days": number(game, "home_rest", default=None) if game.get("home_rest") not in (None, "") else None,
+                "away_rest_days": number(game, "away_rest", default=None) if game.get("away_rest") not in (None, "") else None,
+                "closing_spread_line": number(game, "spread_line", default=None) if game.get("spread_line") not in (None, "") else None,
+                "closing_total_line": number(game, "total_line", default=None) if game.get("total_line") not in (None, "") else None,
+                "home_moneyline": number(game, "home_moneyline", default=None) if game.get("home_moneyline") not in (None, "") else None,
+                "away_moneyline": number(game, "away_moneyline", default=None) if game.get("away_moneyline") not in (None, "") else None,
+                "home_coach": game.get("home_coach"),
+                "away_coach": game.get("away_coach"),
+                "referee": game.get("referee"),
+                "timing_policy": {
+                    "temperature_wind": "game-time observation; postgame explanatory only",
+                    "closing_lines": "closing market values; benchmark only, not a pre-cutoff feature",
+                    "rest_days": "schedule-derived; candidate pregame feature pending source timestamp audit",
+                    "coach_referee": "historical schedule metadata; not admitted as feature without as-of provenance",
+                },
+            })
         weeks_input.append({
             "week": week, "issued_at": issued_at.isoformat(),
             "players": player_list,
+            "game_context": game_context,
             "eligibility_source": (
                 f"nflverse weekly roster snapshot {season}; exact capture timestamp unavailable"
             ),

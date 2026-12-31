@@ -122,11 +122,6 @@ def evaluate_persisted_player_evidence(
             EvidenceRow.entity_id.in_(normalized_ids),
         )
     ).all()
-    source_rows = session.scalars(
-        select(SourceRegistryRow).where(
-            SourceRegistryRow.provider_key.in_({row.provider.strip().lower() for row in rows})
-        )
-    ).all()
     records = []
     policy_rejections: dict[str, list[str]] = {}
     checked_at = now or datetime.now(UTC)
@@ -196,11 +191,6 @@ def evaluate_persisted_team_evidence(
         select(EvidenceRow).where(
             EvidenceRow.entity_type == "team",
             EvidenceRow.entity_id.in_(normalized_codes),
-        )
-    ).all()
-    source_rows = session.scalars(
-        select(SourceRegistryRow).where(
-            SourceRegistryRow.provider_key.in_({row.provider.strip().lower() for row in rows})
         )
     ).all()
     records = []

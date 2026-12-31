@@ -13,6 +13,7 @@ from app.db.models import (
     LeagueProfileRow,
     OAuthTokenRow,
     SourceClaimRow,
+    SourceGovernanceEventRow,
     SourceGovernanceRow,
     SourceRegistryRow,
 )
@@ -205,6 +206,7 @@ def upsert_source_governance(
     policy = session.get(SourceGovernanceRow, normalized_key)
     if policy is not None and policy.policy_version == payload.policy_version:
         raise HTTPException(status_code=409, detail="Policy revisions require a new policy_version")
+    action = "revised" if policy is not None else "created"
     values = payload.model_dump()
     values["provider_key"] = normalized_key
     if policy is None:
@@ -214,6 +216,15 @@ def upsert_source_governance(
         for key, value in values.items():
             if key != "provider_key":
                 setattr(policy, key, value)
+    session.add(SourceGovernanceEventRow(
+        provider_key=normalized_key,
+        policy_version=payload.policy_version,
+        action=action,
+        policy_snapshot=payload.model_dump(mode="json"),
+        reviewed_by=payload.reviewed_by,
+        review_reference=payload.review_reference,
+        recorded_at=datetime.now(UTC),
+    ))
     try:
         session.commit()
     except Exception:

@@ -7,7 +7,7 @@ from verified, point-in-time player outcome distributions.
 """
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from itertools import combinations
 from math import comb, isfinite
 from typing import Literal
@@ -82,6 +82,10 @@ class MatchupLineupOptimizationRequest(BaseModel):
     scoring_configuration_hash: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
     as_of: datetime
     lineup_lock_at: datetime
+    scenario_generated_at: datetime
+    scenario_model_version: str = Field(min_length=1, max_length=160)
+    scenario_source_snapshot_sha256: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
+    scenario_source_record_ids: list[str] = Field(min_length=1, max_length=100)
     slot_counts: dict[str, int] = Field(min_length=1)
     roster: list[CandidatePlayer] = Field(min_length=1, max_length=24)
     opponent_lineup: dict[str, str] = Field(min_length=1, max_length=20)
@@ -90,7 +94,7 @@ class MatchupLineupOptimizationRequest(BaseModel):
     scenarios: list[MatchupOutcomeScenario] = Field(min_length=2, max_length=10000)
     max_candidate_sets: int = Field(default=50000, ge=1, le=500000)
 
-    @field_validator("as_of", "lineup_lock_at")
+    @field_validator("as_of", "lineup_lock_at", "scenario_generated_at")
     @classmethod
     def aware_times(cls, value: datetime) -> datetime:
         if value.tzinfo is None or value.utcoffset() is None:
@@ -123,6 +127,14 @@ class MatchupLineupOptimizationRequest(BaseModel):
             raise ValueError("user and opponent team identities must differ")
         if self.as_of >= self.lineup_lock_at:
             raise ValueError("optimization must be issued before lineup lock")
+        if self.scenario_generated_at > self.as_of:
+            raise ValueError("scenario distribution cannot be generated after decision cutoff")
+        if self.as_of - self.scenario_generated_at > timedelta(minutes=15):
+            raise ValueError("scenario distribution is stale at decision cutoff")
+        if len(set(self.scenario_source_record_ids)) != len(self.scenario_source_record_ids) or any(
+            not record_id.strip() for record_id in self.scenario_source_record_ids
+        ):
+            raise ValueError("scenario source record IDs must be unique and nonblank")
         ids = [player.player_id for player in self.roster]
         if len(ids) != len(set(ids)):
             raise ValueError("roster player IDs must be unique")
@@ -285,6 +297,10 @@ def optimize_matchup_lineup(
         "week": payload.week,
         "scoring_configuration_hash": payload.scoring_configuration_hash.lower(),
         "as_of": payload.as_of.isoformat(),
+        "scenario_generated_at": payload.scenario_generated_at.isoformat(),
+        "scenario_model_version": payload.scenario_model_version,
+        "scenario_source_snapshot_sha256": payload.scenario_source_snapshot_sha256.lower(),
+        "scenario_source_record_ids": payload.scenario_source_record_ids,
         "objective": "maximize_scenario_weighted_matchup_win_probability",
         "probability_basis": "supplied_joint_player_outcomes",
         "is_calibrated": False,

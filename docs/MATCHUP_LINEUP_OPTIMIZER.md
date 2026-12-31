@@ -39,7 +39,7 @@ Tests cover:
 - Out/bye exclusion and unique-player assignment.
 - Complete joint scenario identity coverage and normalized probabilities.
 - FLEX/SUPERFLEX eligibility and fail-closed candidate-set and scenario-evaluation limits.
-- Negative fantasy scores, already-played player locks, and scenario provenance freshness.
+- Negative fantasy scores, fractional-scoring tie tolerance, already-played player locks, and scenario provenance freshness.
 
 ## Promotion criteria
 

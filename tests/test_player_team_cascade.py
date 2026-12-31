@@ -75,14 +75,23 @@ class PlayerTeamCascadeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_cascade_report(assessment)
 
-    def test_verified_edge_requires_source(self):
+    def test_verified_edge_requires_source_and_observation_timestamp(self):
         assessment = CascadeAssessment(
             root_entity_id="a", event="Uncited edge", event_at="2026-12-17T12:00:00Z",
             nodes=(CascadeNode("a", "A", "player", "T"), CascadeNode("b", "B", "player", "T")),
-            links=(CascadeLink("a", "b", "A affects B", "positive", "verified"),),
+            links=(CascadeLink("a", "b", "A affects B", "positive", "verified", source="official report"),),
         )
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "observed_at"):
             build_cascade_report(assessment)
+
+    def test_verified_edge_must_be_observed_by_as_of_cutoff(self):
+        assessment = CascadeAssessment(
+            root_entity_id="a", event="Evidence after cutoff", event_at="2026-12-17T12:00:00Z",
+            nodes=(CascadeNode("a", "A", "player", "T"), CascadeNode("b", "B", "player", "T")),
+            links=(CascadeLink("a", "b", "A affects B", "positive", "verified", source="official report", observed_at="2026-12-17T21:00:00Z"),),
+        )
+        with self.assertRaisesRegex(ValueError, "after the as-of cutoff"):
+            build_cascade_report(assessment, as_of="2026-12-17T20:00:00Z")
 
     def test_main_decision_report_includes_cascade_and_gates_empty_cascade(self):
         assessment = CascadeAssessment(

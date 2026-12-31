@@ -14,6 +14,7 @@ from pathlib import Path
 from dna.blind_backtest import (
     ActualResult,
     generate_adaptive_recommendations,
+    generate_ewma_recommendations,
     generate_calibrated_recommendations,
     generate_position_specialist_recommendations,
     generate_simple_recommendations,
@@ -90,6 +91,7 @@ def run(payload: dict) -> dict:
         "preseason_only": [],
         "rolling_mean": [],
         "dna_adaptive": [],
+        "dna_ewma": [],
         "dna_calibrated": [],
         "dna_position_specialist": [],
     }
@@ -128,6 +130,11 @@ def run(payload: dict) -> dict:
                 players, week=week, issued_at=issued_at,
                 model_version="transparent-rolling-mean-v1", scoring_format=scoring_format,
                 prior_points=history,
+            ),
+            "dna_ewma": generate_ewma_recommendations(
+                players, week=week, issued_at=issued_at,
+                model_version="dna-ewma-recency-v1", scoring_format=scoring_format,
+                prior_points=history, decay=0.70, prior_strength=5.0,
             ),
             "dna_adaptive": generate_adaptive_recommendations(
                 players, week=week, issued_at=issued_at,
@@ -177,12 +184,26 @@ def run(payload: dict) -> dict:
     for position in ("QB", "RB", "WR", "TE", "K", "DEF", "FLEX"):
         preseason = scorecards["preseason_only"][position]
         adaptive = scorecards["dna_adaptive"][position]
+        ewma = scorecards["dna_ewma"][position]
         calibrated = scorecards["dna_calibrated"][position]
         specialist = scorecards["dna_position_specialist"][position]
         rolling = scorecards["rolling_mean"][position]
         comparison[position] = {
             "sample_size_matches": (
-                preseason["n"] == adaptive["n"] == rolling["n"] == calibrated["n"] == specialist["n"]
+                preseason["n"] == adaptive["n"] == ewma["n"] == rolling["n"] == calibrated["n"] == specialist["n"]
+            ),
+            "ewma_mae_delta_vs_preseason": (
+                ewma["mae"] - preseason["mae"]
+                if ewma["mae"] is not None and preseason["mae"] is not None else None
+            ),
+            "ewma_mae_delta_vs_adaptive": (
+                ewma["mae"] - adaptive["mae"]
+                if ewma["mae"] is not None and adaptive["mae"] is not None else None
+            ),
+            "ewma_top12_hit_rate_delta_vs_adaptive": (
+                ewma["top_12_actual_top_12_hit_rate"] - adaptive["top_12_actual_top_12_hit_rate"]
+                if ewma["top_12_actual_top_12_hit_rate"] is not None
+                and adaptive["top_12_actual_top_12_hit_rate"] is not None else None
             ),
             "adaptive_mae_delta_vs_preseason": (
                 adaptive["mae"] - preseason["mae"]

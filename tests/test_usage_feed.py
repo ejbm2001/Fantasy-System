@@ -17,6 +17,7 @@ class UsageFeedTests(unittest.TestCase):
             team_path=("team", "name"),
             game_id_path=("game", "id"),
             occurred_at_path=("game", "played_at"),
+            observed_at_path=("record", "updated_at"),
             metric_paths={
                 "snap_share": ("usage", "snap_share"),
                 "target_share": ("usage", "target_share"),
@@ -29,7 +30,7 @@ class UsageFeedTests(unittest.TestCase):
     def record(self, record_id="r1", *, played_at="2026-12-10T20:00:00Z",
                snap=0.7, target=0.2, carries=14):
         return {
-            "record": {"id": record_id},
+            "record": {"id": record_id, "updated_at": "2026-12-10T21:00:00Z"},
             "player": {"name": "Example Back"},
             "team": {"name": "Example Team"},
             "game": {"id": "game-17", "played_at": played_at},
@@ -75,7 +76,7 @@ class UsageFeedTests(unittest.TestCase):
             source_name="fixture", records_path=("missing",),
             record_id_path=("id",), player_name_path=("name",), team_path=("team",),
             game_id_path=("game",), occurred_at_path=("date",),
-            metric_paths={"snap_share": ("snap",)},
+            observed_at_path=("updated",), metric_paths={"snap_share": ("snap",)},
             licensed_access_confirmed=True, schema_reviewed=True)
         with self.assertRaisesRegex(ValueError, "records_path did not resolve"):
             normalize_usage_payload({}, contract=bad_contract,
@@ -95,6 +96,16 @@ class UsageFeedTests(unittest.TestCase):
         future = self.record("future", played_at="2026-12-17T20:00:00Z")
         nonfinite = self.record("nan", snap=float("nan"))
         result = normalize_usage_payload(self.payload(future, nonfinite),
+            contract=self.contract, retrieved_at=self.now, now=self.now)
+        self.assertEqual(len(result.observations), 0)
+        self.assertEqual(len(result.rejected), 2)
+
+    def test_missing_or_late_observed_timestamp_is_rejected(self):
+        missing = self.record("missing")
+        del missing["record"]["updated_at"]
+        future = self.record("future-observed")
+        future["record"]["updated_at"] = "2026-12-16T12:01:00Z"
+        result = normalize_usage_payload(self.payload(missing, future),
             contract=self.contract, retrieved_at=self.now, now=self.now)
         self.assertEqual(len(result.observations), 0)
         self.assertEqual(len(result.rejected), 2)

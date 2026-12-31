@@ -31,9 +31,9 @@ def payload(**overrides):
         "locked_assignments": {"QB1": "qb"},
         "scenarios": [
             {"label": "boom-game", "probability": 0.6,
-             "player_points": {"qb": 15, "safe": 5, "boom": 20, "out": 0, "bye": 0, "opp": 30, "opp-rb": 0, "opp-flex": 0}},
+             "player_points": {"qb": 15, "safe": 5, "boom": 20, "out": 0, "bye": 0, "opp": 30, "opp-flex": 0}},
             {"label": "safe-game", "probability": 0.4,
-             "player_points": {"qb": 15, "safe": 30, "boom": 0, "out": 0, "bye": 0, "opp": 25, "opp-rb": 0, "opp-flex": 0}},
+             "player_points": {"qb": 15, "safe": 30, "boom": 0, "out": 0, "bye": 0, "opp": 25, "opp-flex": 0}},
         ],
     }
     value.update(overrides)
@@ -109,6 +109,7 @@ def test_optimizer_uses_flex_eligibility_without_double_starting_players():
     })
     for scenario in data["scenarios"]:
         scenario["player_points"]["rb2"] = 12
+        scenario["player_points"]["opp-rb"] = 0
     result = optimize_matchup_lineup(data)
     player_ids = [row["player_id"] for row in result["starters"]]
     assert len(player_ids) == len(set(player_ids)) == 3

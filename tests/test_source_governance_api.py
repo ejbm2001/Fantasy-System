@@ -87,6 +87,11 @@ def test_operator_can_register_and_revise_reviewed_source_policy(client, databas
     assert [event.action for event in events] == ["created", "revised"]
     assert [event.policy_version for event in events] == ["test-policy-v1", "test-policy-v2"]
     assert events[0].policy_snapshot["license_status"] == "confirmed"
+    reused = client.put(url, headers=headers, json=payload(
+        policy_version="test-policy-v1",
+        review_reference="reused-old-review",
+    ))
+    assert reused.status_code == 409
 
 
 def test_source_policy_cannot_claim_unregistered_coverage(client):

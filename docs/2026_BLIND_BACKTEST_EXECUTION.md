@@ -43,7 +43,7 @@ The 40+ TD bonuses are derived from play-by-play, not inferred from long-play ya
 - The public 2026 injury release does not expose a per-row modification timestamp in its published schema, so injury report statuses are excluded from this blind replay rather than risk using post-cutoff information.
 - Only complete regular-season weeks are included. Future or partially completed weeks are excluded.
 - The model is a reproducible adaptive baseline, not the full D.N.A. production ensemble. It does not yet include timestamped historical betting-market, weather, full depth-chart, waiver availability, or league-specific opponent roster snapshots.
-- Prediction-interval coverage and width are descriptive diagnostics; the current intervals are not yet calibrated to a formal probability level. They must not be described as 80% or 90% confidence intervals until calibrated on held-out data.
+- Position-champion prediction intervals now use the nearest-rank 80th percentile of absolute forecast errors from earlier finalized weeks, with a 30-result minimum and the original model interval as the small-sample fallback. This is a walk-forward calibration target, not a guarantee of 80% future coverage; held-out future weeks must verify actual coverage and interval width. Other model intervals remain descriptive and uncalibrated.
 - Player-level scorecards do not prove lineup win probability, waiver value, trade value, or matchup decision value. Those require historical league roster/opponent snapshots and the production decision engine.
 
 ## Run locally

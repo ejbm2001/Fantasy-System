@@ -33,7 +33,7 @@ Do not promote the newer meta-ensemble or position-champion challenger based on 
 
 ## Uncertainty calibration
 
-The pooled specialist intervals are under-dispersed: their observed coverage is materially below the nominal 80% target at every position. The 2026 position-champion intervals approached the nominal target across several positions (approximately 75%-82%), but widths were materially wider. This is a trade-off, not a complete calibration solution. Report interval width and proper scoring rules together, evaluate calibration on untouched future weeks, and do not claim the full 2016-2026 interval calibration is established by the 2026 challenger report.
+The original specialist intervals are under-dispersed. The separately scored conformal interval challenger preserves the specialist point forecast and learns a finite-sample 80% split-conformal radius only from earlier finalized errors. Across 2016-2026 it achieved 76.7%-81.8% coverage by position, with the widest intervals for QB and DEF. This is a material calibration improvement, not a guarantee of exact coverage under future distribution shift. Keep reporting coverage and width together, and continue prospective validation on untouched future weeks.
 
 ## Remaining evidence limits
 
@@ -54,7 +54,7 @@ A challenger may replace the specialist only after it improves the relevant held
 
 ## Workflow references
 
-- 2016-2026 chronological replay: https://github.com/ejbm2001/Fantasy-System/actions/runs/52971318192
+- 2016-2026 chronological replay with specialist conformal intervals: https://github.com/ejbm2001/Fantasy-System/actions/runs/52975769614
 - Five-season replay: https://github.com/ejbm2001/Fantasy-System/actions/runs/52971309194
 - 2026 blind replay: https://github.com/ejbm2001/Fantasy-System/actions/runs/52971309125
 - Full quality checks: https://github.com/ejbm2001/Fantasy-System/actions/runs/52971318225

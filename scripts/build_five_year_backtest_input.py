@@ -11,12 +11,12 @@ import argparse
 import hashlib
 import json
 from collections import defaultdict
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
-from scripts.build_2026_backtest_input import (
-    BASE, SCORING_FORMAT, SKILL_POSITIONS, POSITION_MAP, EASTERN,
-    fetch, csv_rows, number, truth, kickoff_for, completed,
+from build_2026_backtest_input import (
+    BASE, SCORING_FORMAT, SKILL_POSITIONS, POSITION_MAP,
+    fetch, csv_rows, number, kickoff_for, completed,
     load_long_td_counts, player_points, defense_points, index_games,
     season_scores,
 )
@@ -339,7 +339,6 @@ def build_season_payload(
             if candidate["position"] == "DEF" or player_id in player_actuals[week]:
                 continue
             kickoff = candidate["kickoff_at"]
-            from datetime import datetime
             actual_results.append({
                 "player_id": player_id, "position": candidate["position"],
                 "week": week, "actual_points": 0.0,

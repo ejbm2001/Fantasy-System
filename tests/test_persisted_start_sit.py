@@ -5,7 +5,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
-from app.db.models import EvidenceRow, PlayerCrosswalkRow, SourceRegistryRow
+from app.db.models import EvidenceRow, PlayerCrosswalkRow, SourceGovernanceRow, SourceRegistryRow
 from app.services.persisted_start_sit import (
     PersistedStartSitInput,
     compare_persisted_start_sit,
@@ -29,6 +29,14 @@ def session():
                 enabled=True,
             )
         )
+        db.add(SourceGovernanceRow(
+            provider_key="sportsdataio", trust_tier="primary_authorized",
+            license_status="confirmed", timestamp_semantics="source_observed_at",
+            supported_entity_types=["player"], freshness_seconds={"projection": 21600},
+            policy_version="test-v1", reviewed_by="test-operator",
+            review_reference="test://source-approval",
+            reviewed_at=NOW - timedelta(days=1), active=True,
+        ))
         for canonical, provider_id in (("player-a", "provider-a"), ("player-b", "provider-b")):
             db.add(
                 PlayerCrosswalkRow(
@@ -56,6 +64,7 @@ def session():
                     provider_record_id=f"projection:2026REG:14:provider-{canonical[-1]}",
                     state="verified",
                     retrieved_at=NOW - timedelta(minutes=10),
+                    observed_at=NOW - timedelta(minutes=11),
                     source_url="https://provider.example/projections",
                     payload_sha256="a" * 64,
                 )

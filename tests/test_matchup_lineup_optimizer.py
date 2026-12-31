@@ -14,6 +14,10 @@ NOW = datetime(2026, 12, 31, 12, tzinfo=UTC)
 def payload(**overrides):
     value = {
         "league_id": "league-1",
+        "team_id": "team-1",
+        "opponent_team_id": "team-2",
+        "season": 2026,
+        "week": 17,
         "league_truth_verified": True,
         "scoring_configuration_hash": "a" * 64,
         "as_of": NOW,
@@ -161,3 +165,8 @@ def test_optimizer_rejects_locked_unavailable_player():
     next(player for player in data["roster"] if player["player_id"] == "qb")["availability_status"] = "out"
     with pytest.raises(ValidationError, match="available roster"):
         optimize_matchup_lineup(data)
+
+
+def test_optimizer_rejects_same_user_and_opponent_team_identity():
+    with pytest.raises(ValidationError, match="identities must differ"):
+        optimize_matchup_lineup(payload(opponent_team_id="team-1"))

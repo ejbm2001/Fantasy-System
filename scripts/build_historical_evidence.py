@@ -152,9 +152,26 @@ def build_audit(backtest_input: dict) -> dict:
                 and int(row.get("week") or 0) < week
             ]
             injury_has_timestamp = "date_modified" in source_manifest[f"injuries_{season}"]["columns"]
+            game_context = week_payload.get("game_context", [])
             weekly.append({
                 "week": week,
                 "forecast_cutoff": cutoff.isoformat(),
+                "schedule_market_weather_context": {
+                    "games": len(game_context),
+                    "games_with_closing_total": sum(
+                        row.get("closing_total_line") is not None for row in game_context
+                    ),
+                    "games_with_closing_spread": sum(
+                        row.get("closing_spread_line") is not None for row in game_context
+                    ),
+                    "games_with_observed_temperature": sum(
+                        row.get("temperature_f") is not None for row in game_context
+                    ),
+                    "games_with_observed_wind": sum(
+                        row.get("wind_mph") is not None for row in game_context
+                    ),
+                    "policy": "closing market lines and game-time weather are audit/benchmark context only; not pre-cutoff forecast features",
+                },
                 "injury_reports": {
                     "eligible_rows": len(injury_rows),
                     "status": (

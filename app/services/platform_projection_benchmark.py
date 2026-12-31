@@ -88,7 +88,7 @@ def platform_projection_comparison_report(
     Each row is (PredictionRow, PredictionOutcomeRow | None). Only immutable platform
     snapshots that match player identity, position and scoring are admitted.
     """
-    by_platform: dict[str, list[dict]] = defaultdict(list)
+    by_platform: dict[tuple[str, str], list[dict]] = defaultdict(list)
     captured_count = 0
     unresolved_count = 0
     excluded_mismatch_count = 0
@@ -114,7 +114,7 @@ def platform_projection_comparison_report(
         except (KeyError, TypeError, ValueError):
             excluded_mismatch_count += 1
             continue
-        by_platform[snapshot["platform_name"]].append(
+        by_platform[(snapshot["platform_name"], snapshot["scoring_format"])].append(
             {
                 "position": prediction.position or "UNKNOWN",
                 "dna": dna_points,
@@ -124,7 +124,7 @@ def platform_projection_comparison_report(
         )
 
     results = {}
-    for platform_name, records in sorted(by_platform.items()):
+    for (platform_name, scoring_format), records in sorted(by_platform.items()):
         dna_pairs = [(row["dna"], row["actual"]) for row in records]
         platform_pairs = [(row["platform"], row["actual"]) for row in records]
         dna_abs = [abs(dna - actual) for dna, actual in dna_pairs]
@@ -142,7 +142,7 @@ def platform_projection_comparison_report(
             }
         dna_metrics = _metrics(dna_pairs)
         platform_metrics = _metrics(platform_pairs)
-        results[platform_name] = {
+        results.setdefault(platform_name, {})[scoring_format] = {
             "paired_count": len(records),
             "dna": dna_metrics,
             "platform": platform_metrics,
@@ -161,6 +161,7 @@ def platform_projection_comparison_report(
         "status": "paired_diagnostic" if results else "awaiting_paired_outcomes",
         "baseline": "user_selected_fantasy_platform",
         "comparison_rule": "same player, position, scoring format, league configuration and actual outcome",
+        "grouping": "platform and scoring_format",
         "platforms": results,
         "captured_platform_baselines": captured_count,
         "unresolved_platform_baselines": unresolved_count,

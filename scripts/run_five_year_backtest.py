@@ -39,8 +39,12 @@ def combine_years(year_reports: list[dict]) -> dict:
         for name in model_names:
             for row in report["ledgers"][name]:
                 copy = dict(row)
-                copy["week"] = season * 100 + int(copy["week"])
-                copy["prediction_key"] = f"{season}:{copy['prediction_key']}"
+                raw_week = int(copy["week"])
+                prediction_key = copy.get("prediction_key") or (
+                    f"{raw_week}:{copy['position']}:{copy['player_id']}:{name}"
+                )
+                copy["week"] = season * 100 + raw_week
+                copy["prediction_key"] = f"{season}:{prediction_key}"
                 combined_ledgers[name].append(copy)
 
     scorecards = {

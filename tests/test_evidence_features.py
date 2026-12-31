@@ -31,7 +31,7 @@ def row(**changes):
 def test_materializer_keeps_only_governed_timestamped_evidence_available_by_cutoff():
     result = materialize_point_in_time_features([
         row(),
-        row(player_id="p2", observed_at="2026-09-10T12:01:00Z"),
+        row(player_id="p2", observed_at="2026-09-10T12:01:00Z", retrieved_at="2026-09-10T12:02:00Z"),
         row(player_id="p3", retrieved_at="2026-09-10T12:01:00Z"),
         row(player_id="p4", license_status="unconfirmed"),
         row(player_id="p5", trust_tier="unreviewed"),

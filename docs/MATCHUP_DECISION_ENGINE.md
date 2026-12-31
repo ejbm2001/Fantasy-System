@@ -1,8 +1,21 @@
 # D.N.A. matchup decision and evidence feature layers
 
-## Matchup simulation
+## Existing integrated matchup forecast path
 
-`dna.matchup_simulator.simulate_matchup_decisions` evaluates multiple already-legal candidate lineups against a weighted distribution of opponent lineups. It estimates win, tie and loss probabilities, expected points, expected margin, margin volatility and a Wilson 95% interval for each candidate. It separately identifies the expected-points-optimal lineup and reports the win-probability lift from choosing a different lineup.
+The repository already has an authenticated matchup-forecast path:
+
+1. `app.services.dna_orchestrator.orchestrate_matchup_win_forecast` verifies tenant, exact Yahoo league/team scope, current authenticated roster snapshots, both sides' roster completeness, slot eligibility, scoring configuration and pre-lock timing.
+2. `app.services.joint_scenario_generator.generate_joint_matchup_scenarios` builds complete weighted outcomes for both lineups. When empirical joint player samples are supplied, it samples complete rows and preserves their represented cross-player dependence. Its fallback samples player outcomes conditionally independently within explicit environment regimes.
+3. `app.services.matchup_scenarios.analyze_matchup_scenarios` scores the complete lineups and separates win, tie and loss probabilities.
+4. The orchestrator persists the event probability in the append-only forecast ledger before lineup lock. It never writes to a fantasy roster.
+
+The matchup analyzer now normalizes scenario weights within the accepted tolerance and reports a weighted effective scenario sample size plus 95% Wilson-style Monte Carlo sampling intervals for win/tie/loss probabilities. Those intervals quantify sampling error only. They do not account for source error, model misspecification, opponent behavior or uncertainty in the supplied scenario distributions.
+
+This path remains explicitly uncalibrated until enough representative pre-kickoff matchup forecasts have verified final outcomes and pass time-separated Brier/log-loss and reliability analysis.
+
+## Experimental candidate-lineup simulator
+
+`dna.matchup_simulator.simulate_matchup_decisions` is a separate research utility that evaluates multiple already-legal candidate lineups against a weighted distribution of opponent lineups. It uses normal marginal approximations and one-factor game correlations; it is not wired into the authenticated Yahoo path and must not replace the empirical joint-scenario path without comparative backtesting. It estimates win, tie and loss probabilities, expected points, expected margin, margin volatility and a Wilson 95% interval for each candidate. It separately identifies the expected-points-optimal lineup and reports the win-probability lift from choosing a different lineup.
 
 The simulator requires:
 - an explicit `evidence_status="verified"`;
@@ -39,7 +52,18 @@ Neither module is production-ready based on unit tests. Before promotion:
 
 ## Current implementation status
 
-- Implemented: Monte Carlo evaluation for supplied candidate lineups and opponent lineup mixtures.
+- Implemented: authenticated, league-scoped joint-scenario matchup forecast path with immutable pre-lock probability persistence.
+- Implemented: normalized scenario weights, effective sample size and sampling-only confidence intervals.
+- Experimental: normal-marginal Monte Carlo evaluation for supplied candidate lineups and opponent lineup mixtures.
 - Implemented: strict source provenance/time/license/trust materialization gate.
-- Unit tests authored: deterministic simulation, high-variance decision case, shared-game factor path, invalid evidence, duplicate player identity and point-in-time exclusion cases.
+- Unit tests authored and CI-verified: deterministic simulation, high-variance decision case, shared-game factor path, invalid evidence, duplicate player identity, scenario-weight normalization and point-in-time exclusion cases.
 - Not yet proven: production integration, learned player outcome distributions, calibrated correlations, historical matchup replay, Yahoo live end-to-end flow or prospective performance.
+
+
+## Latest verification
+
+The commit containing these changes passed the GitHub Actions Python quality workflow on Python 3.11 and 3.12, including the full test suite, migrations, live API health/OpenAPI smoke checks, Ruff lint/format checks, dependency audit, PostgreSQL immutability tests and backup/restore verification.
+
+- Push quality: https://github.com/ejbm2001/Fantasy-System/actions/runs/52979302650
+- Pull-request quality: https://github.com/ejbm2001/Fantasy-System/actions/runs/52979310342
+- Test suite result: 1,646 passed, 9 skipped (database-specific tests run in the dedicated PostgreSQL job), 44 subtests passed.

@@ -1,9 +1,9 @@
 """Explicit, auditable source policy for point-in-time D.N.A. evidence."""
 from __future__ import annotations
 from dataclasses import dataclass
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Sequence
 from .feature_quality import FeatureEvidence, FeatureGateReport, FeatureRejection, validate_feature_evidence
 
 class TrustTier(StrEnum):

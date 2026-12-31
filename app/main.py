@@ -226,15 +226,17 @@ def upsert_source_governance(
         for key, value in values.items():
             if key != "provider_key":
                 setattr(policy, key, value)
-    session.add(SourceGovernanceEventRow(
-        provider_key=normalized_key,
-        policy_version=payload.policy_version,
-        action=action,
-        policy_snapshot=payload.model_dump(mode="json"),
-        reviewed_by=payload.reviewed_by,
-        review_reference=payload.review_reference,
-        recorded_at=datetime.now(UTC),
-    ))
+    session.add(
+        SourceGovernanceEventRow(
+            provider_key=normalized_key,
+            policy_version=payload.policy_version,
+            action=action,
+            policy_snapshot=payload.model_dump(mode="json"),
+            reviewed_by=payload.reviewed_by,
+            review_reference=payload.review_reference,
+            recorded_at=datetime.now(UTC),
+        )
+    )
     try:
         session.commit()
     except Exception:

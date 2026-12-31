@@ -93,11 +93,26 @@ class SourceGovernanceCreate(BaseModel):
             raise ValueError("policy version and review provenance must not be blank")
         return value
 
+    @field_validator("freshness_seconds", mode="before")
+    @classmethod
+    def normalize_freshness_policy(cls, value):
+        if not isinstance(value, dict):
+            raise ValueError("freshness_seconds must be a category-to-age mapping")
+        normalized = {}
+        for category, age in value.items():
+            key = str(category).strip().lower()
+            if not key or isinstance(age, bool) or not isinstance(age, int) or age <= 0:
+                raise ValueError("freshness limits require nonblank categories and positive integer ages")
+            normalized[key] = age
+        return normalized
+
     @field_validator("reviewed_at")
     @classmethod
     def require_aware_review_time(cls, value: datetime) -> datetime:
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("reviewed_at must include a timezone")
+        if value.astimezone(UTC) > datetime.now(UTC):
+            raise ValueError("reviewed_at cannot be in the future")
         return value.astimezone(UTC)
 
     @model_validator(mode="after")

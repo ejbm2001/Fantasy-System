@@ -35,7 +35,7 @@ def payload():
         "player_distributions": {
             "qb-a": dist(20), "rb-a": dist(10),
             "qb-b": dist(15), "rb-b": dist(10),
-            "opp-qb": dist(20), "opp-rb": dist(10),
+            "opp-qb": dist(18), "opp-rb": dist(10),
         },
     }
 
@@ -64,14 +64,14 @@ def test_matchup_simulator_can_choose_lower_expected_points_for_higher_win_odds(
     ]
     data["opponent_lineups"] = [{"QB": "opp-qb", "RB": "opp-rb"}]
     data["player_distributions"] = {
-        "safe-qb": dist(17, 1), "safe-rb": dist(10, 1),
-        "boom-qb": dist(20, 12), "boom-rb": dist(10, 1),
-        "opp-qb": dist(28, 1), "opp-rb": dist(1, 1),
+        "safe-qb": dist(30, 1), "safe-rb": dist(0, 0),
+        "boom-qb": dist(25, 15), "boom-rb": dist(0, 0),
+        "opp-qb": dist(35, 0), "opp-rb": dist(0, 0),
     }
     result = simulate_matchup_decisions(data)
     rows = {row["lineup_index"]: row for row in result["candidate_results"]}
-    assert rows[0]["expected_points"] < rows[1]["expected_points"]
-    assert rows[0]["win_probability"] > rows[1]["win_probability"]
+    assert rows[0]["expected_points"] > rows[1]["expected_points"]
+    assert rows[0]["win_probability"] < rows[1]["win_probability"]
 
 
 def test_matchup_simulator_models_shared_game_correlation():

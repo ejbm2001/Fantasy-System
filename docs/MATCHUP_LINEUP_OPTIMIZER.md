@@ -22,7 +22,7 @@ The optimizer enumerates distinct starter sets, then finds a legal one-to-one sl
 
 Primary objective: maximize probability of a strict win. Ties are separate and do not count as wins. Ties in win probability are resolved by expected point margin, then expected user points. The response also reports the expected-points-optimal alternative so decision value can be compared directly.
 
-The search is exhaustive up to a configurable candidate-set limit. If the limit is exceeded, it fails closed and returns no possibly suboptimal answer. It never silently truncates the search.
+The search is exhaustive up to configurable candidate-set and total scenario-evaluation budgets. If either limit is exceeded, it fails closed and returns no possibly suboptimal answer. It never silently truncates the search.
 
 ## Evidence and calibration limits
 
@@ -38,7 +38,8 @@ Tests cover:
 - Verified league truth and player availability.
 - Out/bye exclusion and unique-player assignment.
 - Complete joint scenario identity coverage and normalized probabilities.
-- FLEX eligibility and fail-closed search limits.
+- FLEX eligibility and fail-closed candidate-set and scenario-evaluation limits.
+- Negative fantasy scores, already-played player locks, and scenario provenance freshness.
 
 ## Promotion criteria
 

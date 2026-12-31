@@ -74,6 +74,10 @@ class MatchupOutcomeScenario(BaseModel):
 class MatchupLineupOptimizationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     league_id: str = Field(min_length=1, max_length=160)
+    team_id: str = Field(min_length=1, max_length=160)
+    opponent_team_id: str = Field(min_length=1, max_length=160)
+    season: int = Field(ge=2000, le=2100)
+    week: int = Field(ge=1, le=22)
     league_truth_verified: bool
     scoring_configuration_hash: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
     as_of: datetime
@@ -115,6 +119,8 @@ class MatchupLineupOptimizationRequest(BaseModel):
     def validate_scope(self):
         if not self.league_truth_verified:
             raise ValueError("verified league truth is required")
+        if self.team_id == self.opponent_team_id:
+            raise ValueError("user and opponent team identities must differ")
         if self.as_of >= self.lineup_lock_at:
             raise ValueError("optimization must be issued before lineup lock")
         ids = [player.player_id for player in self.roster]
@@ -273,6 +279,10 @@ def optimize_matchup_lineup(
     return {
         "model_version": MODEL_VERSION,
         "league_id": payload.league_id,
+        "team_id": payload.team_id,
+        "opponent_team_id": payload.opponent_team_id,
+        "season": payload.season,
+        "week": payload.week,
         "scoring_configuration_hash": payload.scoring_configuration_hash.lower(),
         "as_of": payload.as_of.isoformat(),
         "objective": "maximize_scenario_weighted_matchup_win_probability",

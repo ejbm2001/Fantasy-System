@@ -111,6 +111,29 @@ class SourceGovernanceRow(Base):
     )
 
 
+
+class SourceGovernanceEventRow(Base):
+    """Append-only history of operator-approved source policy revisions."""
+
+    __tablename__ = "source_governance_events"
+    __table_args__ = (
+        UniqueConstraint("provider_key", "policy_version", name="uq_source_governance_event_version"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    provider_key: Mapped[str] = mapped_column(
+        String(80), ForeignKey("source_registry.provider_key"), nullable=False
+    )
+    policy_version: Mapped[str] = mapped_column(String(40), nullable=False)
+    action: Mapped[str] = mapped_column(String(16), nullable=False)
+    policy_snapshot: Mapped[dict] = mapped_column(JSON, nullable=False)
+    reviewed_by: Mapped[str] = mapped_column(String(160), nullable=False)
+    review_reference: Mapped[str] = mapped_column(String(500), nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+
+
 class NFLPlayerRow(Base):
     __tablename__ = "nfl_players"
 

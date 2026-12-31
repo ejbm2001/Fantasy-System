@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from itertools import combinations
-from math import isfinite
+from math import comb, isfinite
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -66,6 +66,7 @@ class MatchupLineupOptimizationRequest(BaseModel):
     slot_counts: dict[str, int] = Field(min_length=1)
     roster: list[CandidatePlayer] = Field(min_length=1, max_length=24)
     opponent_lineup: dict[str, str] = Field(min_length=1, max_length=20)
+    opponent_eligible_positions: dict[str, list[str]] = Field(min_length=1, max_length=20)
     locked_assignments: dict[str, str] = Field(default_factory=dict)
     scenarios: list[MatchupOutcomeScenario] = Field(min_length=2, max_length=10000)
     max_candidate_sets: int = Field(default=50000, ge=1, le=500000)
@@ -109,12 +110,19 @@ class MatchupLineupOptimizationRequest(BaseModel):
         slots = [f"{pos}{index + 1}" for pos, count in self.slot_counts.items() for index in range(count)]
         if not slots:
             raise ValueError("at least one active lineup slot is required")
-        if len(self.opponent_lineup) != len(set(self.opponent_lineup)):
-            raise ValueError("opponent lineup slots must be unique")
+        if set(self.opponent_lineup) != set(slots):
+            raise ValueError("opponent lineup must fill the exact configured slot set")
         if len(set(self.opponent_lineup.values())) != len(self.opponent_lineup):
             raise ValueError("opponent lineup cannot use a player more than once")
         if any(not player_id.strip() for player_id in self.opponent_lineup.values()):
             raise ValueError("opponent player IDs must be nonblank")
+        if set(self.opponent_eligible_positions) != set(self.opponent_lineup.values()):
+            raise ValueError("opponent eligibility must cover every opponent starter exactly")
+        for slot, player_id in self.opponent_lineup.items():
+            eligible = {value.strip().upper() for value in self.opponent_eligible_positions[player_id]}
+            position = _slot_position(slot)
+            if not eligible or not (bool(_FLEX.intersection(eligible)) if position == "FLEX" else position in eligible):
+                raise ValueError("opponent starter is not verified eligible for its slot")
         if set(self.locked_assignments) - set(slots):
             raise ValueError("locked assignment references an undefined lineup slot")
         if len(set(self.locked_assignments.values())) != len(self.locked_assignments):
@@ -193,7 +201,7 @@ def optimize_matchup_lineup(
     locked_ids = set(payload.locked_assignments.values())
     if len(available) < starter_count:
         raise ValueError("not enough available roster players to fill lineup")
-    eligible_count = sum(1 for _ in combinations(available, starter_count))
+    eligible_count = comb(len(available), starter_count)
     if eligible_count > payload.max_candidate_sets:
         raise ValueError("candidate-set cap exceeded; no potentially suboptimal lineup returned")
 

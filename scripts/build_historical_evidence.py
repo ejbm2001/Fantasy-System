@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -95,7 +96,7 @@ def transactions_before_cutoff(rows: list[dict], cutoff: datetime) -> list[dict]
 
 def read_parquet(payload: bytes, label: str) -> tuple[list[dict], list[str]]:
     try:
-        table = pq.read_table(payload)
+        table = pq.read_table(io.BytesIO(payload))
     except Exception as exc:
         raise RuntimeError(f"invalid Parquet source {label}") from exc
     return table.to_pylist(), list(table.column_names)

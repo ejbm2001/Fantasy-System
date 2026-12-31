@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import math
 from collections import defaultdict
 from collections.abc import Iterable
@@ -62,6 +64,70 @@ def build_platform_projection_snapshot(
         "comparison_status": "paired_same_player_same_scoring",
     }
 
+
+
+def parse_platform_projection_csv(
+    csv_text: str,
+    *,
+    expected_league_configuration_hash: str,
+    expected_scoring_format: str,
+    issued_at: datetime,
+) -> list[dict]:
+    """Parse a strict, auditable CSV export; no platform values are inferred.
+
+    Required columns:
+    platform_name, source_record_id, player_id, position, projected_points,
+    scoring_format, league_configuration_hash, observed_at, retrieved_at.
+    """
+    if issued_at.tzinfo is None or issued_at.utcoffset() is None:
+        raise ValueError("issued_at must include a timezone")
+    if not expected_league_configuration_hash or not expected_scoring_format:
+        raise ValueError("verified league configuration and scoring format are required")
+    reader = csv.DictReader(io.StringIO(csv_text))
+    required = {
+        "platform_name", "source_record_id", "player_id", "position",
+        "projected_points", "scoring_format", "league_configuration_hash",
+        "observed_at", "retrieved_at",
+    }
+    if reader.fieldnames is None or not required.issubset(set(reader.fieldnames)):
+        missing = sorted(required - set(reader.fieldnames or []))
+        raise ValueError(f"platform projection CSV is missing required columns: {', '.join(missing)}")
+    snapshots = []
+    seen = set()
+    for line_number, row in enumerate(reader, start=2):
+        if not row or not any((value or "").strip() for value in row.values()):
+            continue
+        try:
+            player_id = (row.get("player_id") or "").strip()
+            if not player_id or player_id in seen:
+                raise ValueError("player_id must be present and unique in the import")
+            seen.add(player_id)
+            scoring_format = (row.get("scoring_format") or "").strip().lower()
+            if scoring_format != expected_scoring_format:
+                raise ValueError("row scoring format does not match the verified league")
+            if (row.get("league_configuration_hash") or "").strip() != expected_league_configuration_hash:
+                raise ValueError("row league configuration does not match verified league truth")
+            observed_at = datetime.fromisoformat((row.get("observed_at") or "").strip())
+            retrieved_at = datetime.fromisoformat((row.get("retrieved_at") or "").strip())
+            snapshots.append(
+                build_platform_projection_snapshot(
+                    platform_name=row.get("platform_name") or "",
+                    source_record_id=row.get("source_record_id") or "",
+                    player_id=player_id,
+                    position=row.get("position") or "",
+                    projected_points=_number(row.get("projected_points", ""), "platform projected_points"),
+                    scoring_format=scoring_format,
+                    league_configuration_hash=expected_league_configuration_hash,
+                    observed_at=observed_at,
+                    retrieved_at=retrieved_at,
+                    issued_at=issued_at,
+                )
+            )
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"invalid platform projection CSV row {line_number}: {exc}") from exc
+    if not snapshots:
+        raise ValueError("platform projection CSV contains no player rows")
+    return snapshots
 
 def _metrics(pairs: list[tuple[float, float]]) -> dict:
     if not pairs:

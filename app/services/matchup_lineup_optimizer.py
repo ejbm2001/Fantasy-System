@@ -93,6 +93,7 @@ class MatchupLineupOptimizationRequest(BaseModel):
     locked_assignments: dict[str, str] = Field(default_factory=dict)
     scenarios: list[MatchupOutcomeScenario] = Field(min_length=2, max_length=10000)
     max_candidate_sets: int = Field(default=50000, ge=1, le=500000)
+    max_candidate_scenario_evaluations: int = Field(default=20000000, ge=1, le=100000000)
 
     @field_validator("as_of", "lineup_lock_at", "scenario_generated_at")
     @classmethod
@@ -244,6 +245,8 @@ def optimize_matchup_lineup(
     eligible_count = comb(len(available), starter_count)
     if eligible_count > payload.max_candidate_sets:
         raise ValueError("candidate-set cap exceeded; no potentially suboptimal lineup returned")
+    if eligible_count * len(payload.scenarios) > payload.max_candidate_scenario_evaluations:
+        raise ValueError("scenario evaluation budget exceeded; no potentially suboptimal lineup returned")
 
     opponent_ids = tuple(payload.opponent_lineup.values())
     scenario_rows = payload.scenarios

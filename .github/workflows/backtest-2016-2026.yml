@@ -1,0 +1,49 @@
+name: D.N.A. 2016-2026 chronological backtest
+
+on:
+  push:
+    branches: ["dna/2026-blind-season-backtest"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dna-2016-2026-backtest
+  cancel-in-progress: false
+
+jobs:
+  eleven-season-replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install project dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: Verify 2016-2026 window and runner guards
+        run: pytest -q tests/test_ten_year_backtest.py tests/test_five_year_backtest.py
+      - name: Acquire hashed season-by-season point-in-time proxy inputs
+        run: |
+          mkdir -p artifacts
+          python scripts/build_ten_year_backtest_input.py --output artifacts/dna-2016-2026-input.json
+      - name: Replay each season independently and aggregate positions
+        run: |
+          python scripts/run_ten_year_backtest.py \
+            --input artifacts/dna-2016-2026-input.json \
+            --output artifacts/dna-2016-2026-report.json
+      - name: Upload immutable source manifest, weekly ledgers and scorecards
+        uses: actions/upload-artifact@v4
+        with:
+          name: dna-2016-2026-walk-forward-backtest
+          path: |
+            artifacts/dna-2016-2026-input.json
+            artifacts/dna-2016-2026-report.json
+          if-no-files-found: error
+          retention-days: 90

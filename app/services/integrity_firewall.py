@@ -93,7 +93,7 @@ class EvidenceRecord(BaseModel):
         return value.astimezone(UTC)
 
     @model_validator(mode="after")
-    def validate_observation_chronology(self) -> "EvidenceRecord":
+    def validate_observation_chronology(self) -> EvidenceRecord:
         if self.observed_at is not None and self.observed_at > self.retrieved_at:
             raise ValueError("observed_at cannot follow retrieved_at")
         return self

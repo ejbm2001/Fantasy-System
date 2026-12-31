@@ -107,3 +107,10 @@ def test_matchup_simulator_requires_every_player_distribution():
     del data["player_distributions"]["opp-rb"]
     with pytest.raises(ValueError, match="every lineup player"):
         simulate_matchup_decisions(data)
+
+
+def test_matchup_simulator_rejects_same_player_on_both_teams():
+    data = payload()
+    data["opponent_lineups"][0]["RB"] = "qb-a"
+    with pytest.raises(ValueError, match="both teams"):
+        simulate_matchup_decisions(data)

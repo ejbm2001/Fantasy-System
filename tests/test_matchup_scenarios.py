@@ -47,6 +47,10 @@ def test_joint_scenarios_produce_full_matchup_win_tie_loss_probabilities():
     assert result["tie_probability"] == 0
     assert result["expected_point_margin"] == pytest.approx(0.6)
     assert result["is_calibrated"] is False
+    assert result["effective_scenario_sample_size"] == pytest.approx(1.9231)
+    low, high = result["user_win_probability_sampling_95ci"]
+    assert 0 <= low < result["user_win_probability"] < high <= 1
+    assert "Monte Carlo sampling error only" in result["sampling_interval_scope"]
 
 
 def test_ties_are_reported_separately_not_as_wins():

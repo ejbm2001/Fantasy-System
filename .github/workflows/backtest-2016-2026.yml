@@ -35,6 +35,11 @@ jobs:
         run: |
           mkdir -p artifacts
           python scripts/build_ten_year_backtest_input.py --output artifacts/dna-2016-2026-input.json
+      - name: Acquire and audit historical injury, depth, transaction, snap and participation evidence
+        run: |
+          python scripts/build_historical_evidence.py \
+            --input artifacts/dna-2016-2026-input.json \
+            --output artifacts/dna-2016-2026-evidence-audit.json
       - name: Replay each season independently and aggregate positions
         run: |
           python scripts/run_ten_year_backtest.py \
@@ -47,5 +52,6 @@ jobs:
           path: |
             artifacts/dna-2016-2026-input.json
             artifacts/dna-2016-2026-report.json
+            artifacts/dna-2016-2026-evidence-audit.json
           if-no-files-found: error
           retention-days: 90

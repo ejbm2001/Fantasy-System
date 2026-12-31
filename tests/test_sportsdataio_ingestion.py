@@ -1073,6 +1073,29 @@ def test_sportsdataio_projection_without_source_observation_metadata_is_blocked(
         retrieved_at=NOW,
     )
 
+    with pytest.raises(ValueError, match="no current, verified, authorized projection"):
+        load_verified_player_projection(
+            session,
+            player_id="nfl:player:test",
+            season=2026,
+            week=14,
+            season_type="REG",
+            scoring_format=ScoringFormat.PPR,
+            now=NOW,
+        )
+    """Retrieval time alone cannot promote a provider projection to governed evidence."""
+    from app.services.decision_engine import ScoringFormat
+    from app.services.projection_evidence import load_verified_player_projection
+
+    ingest_sportsdataio_feeds(
+        session,
+        FakeSportsDataIO(),
+        season="2026REG",
+        week=14,
+        transaction_date=date(2026, 12, 7),
+        retrieved_at=NOW,
+    )
+
     projection = load_verified_player_projection(
         session,
         player_id="nfl:player:test",

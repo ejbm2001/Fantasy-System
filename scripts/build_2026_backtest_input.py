@@ -267,10 +267,12 @@ def canonical_team(team: object, season: int) -> str:
     year = int(season)
     if year <= 2019 and value == "LV":
         return "OAK"
-    # The Chargers moved from San Diego to Los Angeles for the 2017 season.
-    # nflverse's modern LAC abbreviation must map to SD only for 2016.
+    # Historical team-stat releases retain the San Diego code through 2019,
+    # while schedules use LAC from the 2017 relocation onward.
     if year == 2016 and value == "LAC":
         return "SD"
+    if 2017 <= year <= 2019 and value == "SD":
+        return "LAC"
     return value
 
 

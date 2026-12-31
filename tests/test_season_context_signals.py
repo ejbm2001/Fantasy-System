@@ -20,7 +20,7 @@ class PlaycallerContextFeatureTests(unittest.TestCase):
     def test_same_playcaller_exposes_prior_tendencies_and_deltas(self):
         result = self._build()
         self.assertTrue(result["same_playcaller"])
-        self.assertEqual(result["tendency_deltas"]["pass_rate_over_expected"], 0.03)
+        self.assertAlmostEqual(result["tendency_deltas"]["pass_rate_over_expected"], 0.03)
         self.assertAlmostEqual(result["tendency_deltas"]["no_huddle_rate"], -0.02)
 
     def test_new_playcaller_does_not_inherit_prior_team_tendencies(self):
@@ -30,16 +30,12 @@ class PlaycallerContextFeatureTests(unittest.TestCase):
         self.assertEqual(result["tendency_deltas"], {})
 
     def test_future_or_undated_evidence_is_excluded(self):
-        result = self._build(
-            previous_observed_at="2026-12-11T12:00:00+00:00"
-        )
+        result = self._build(previous_observed_at="2026-12-11T12:00:00+00:00")
         self.assertFalse(result["previous_tendencies_eligible"])
         self.assertNotIn("prior_tendencies", result)
 
     def test_current_tendency_after_cutoff_is_not_used_for_delta(self):
-        result = self._build(
-            current_observed_at="2026-12-11T12:00:00+00:00"
-        )
+        result = self._build(current_observed_at="2026-12-11T12:00:00+00:00")
         self.assertEqual(result["tendency_deltas"], {})
 
     def test_naive_timestamps_are_rejected(self):
@@ -51,7 +47,8 @@ class PlaycallerContextFeatureTests(unittest.TestCase):
             previous_tendencies={"valid": 0.2, "bad": float("nan"), "flag": True},
             current_tendencies={"valid": 0.3, "bad": 0.4, "flag": 0.8},
         )
-        self.assertEqual(result["tendency_deltas"], {"valid": 0.1})
+        self.assertEqual(set(result["tendency_deltas"]), {"valid"})
+        self.assertAlmostEqual(result["tendency_deltas"]["valid"], 0.1)
 
 
 if __name__ == "__main__":

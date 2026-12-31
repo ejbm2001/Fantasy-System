@@ -120,7 +120,7 @@ def materialize_point_in_time_features(
         "proxy_count": sum(row["evidence_status"] == "proxy" for row in eligible),
         "excluded_counts": dict(sorted(excluded.items())),
         "features": eligible,
-        "model_consumption_allowed": all(
+        "model_consumption_allowed": bool(eligible) and all(
             row["evidence_status"] == "verified" for row in eligible
         ),
         "limitations": [

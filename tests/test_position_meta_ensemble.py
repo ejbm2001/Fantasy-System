@@ -128,3 +128,62 @@ def test_point_and_ranking_champions_are_selected_from_prior_weeks_only():
     week_two = [row for row in ledger if row["week"] == 2]
     assert len(week_two) == 25
     assert all(row["model_version"] == "dna-position-champion-v1" for row in week_two)
+
+
+def test_champion_requires_every_model_to_clear_point_and_rank_sample_gates():
+    ledgers = {model: [] for model in BASE_MODELS}
+    actuals = []
+    players = [f"rb-{i}" for i in range(20)]
+    for week in (1, 2):
+        for i, player in enumerate(players):
+            actuals.append(
+                ActualResult(player, "RB", week, float(20 - i),
+                             f"2026-09-{12 + week:02d}T01:00:00Z", "final")
+            )
+            for model in BASE_MODELS:
+                # One model has a missing historical forecast; it must not be
+                # silently treated as having the same evidence as its peers.
+                if model == "preseason_only" and week == 2 and i == 19:
+                    continue
+                ledgers[model].append(_row(model, week, player, float(20 - i), rank=i + 1))
+    for model in BASE_MODELS:
+        for i, player in enumerate(players):
+            ledgers[model].append(_row(model, 3, player, 10.0, rank=i + 1))
+    _, choices = build_position_champion_ledger(
+        ledgers, actuals,
+        [{"week": 1, "issued_at": "2026-09-11T00:00:00Z"},
+         {"week": 2, "issued_at": "2026-09-13T00:00:00Z"},
+         {"week": 3, "issued_at": "2026-09-15T00:00:00Z"}],
+        min_point_samples=40, min_rank_weeks=3,
+    )
+    assert choices["3:RB"]["point_model"] == "dna_position_specialist"
+    assert choices["3:RB"]["ranking_model"] == "dna_adaptive"
+
+
+def test_meta_ensemble_specialist_ranks_are_position_local():
+    ledgers = {model: [] for model in BASE_MODELS}
+    players = [
+        ("rb-a", "RB", 10.0, 3),
+        ("rb-b", "RB", 9.0, 1),
+        ("rb-c", "RB", 8.0, 2),
+    ]
+    players += [(f"qb-{i}", "QB", 9.9 - i * 0.1, 1) for i in range(8)]
+    for model in BASE_MODELS:
+        for player, position, points, adaptive_rank in players:
+            rank = adaptive_rank if model == "dna_adaptive" else 1
+            specialist_points = points
+            if model == "dna_position_specialist":
+                specialist_points = points
+            ledgers[model].append({
+                **_row(model, 1, player, specialist_points, rank=rank),
+                "position": position,
+            })
+    ledger, _ = build_meta_ensemble_ledger(
+        ledgers, [], [{"week": 1, "issued_at": "2026-09-10T12:00:00Z"}],
+        min_samples=20,
+    )
+    rb = {row["player_id"]: row["rank"] for row in ledger if row["position"] == "RB"}
+    # The adaptive model's first-ranked RB remains ahead once the specialist
+    # signal is ranked within RB rather than against unrelated QB projections.
+    assert rb["rb-b"] == 1
+    assert rb["rb-a"] > rb["rb-b"]

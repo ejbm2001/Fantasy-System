@@ -24,8 +24,13 @@ def test_source_claim_and_fetch_audit_migrations_are_immutable(tmp_path, monkeyp
         "source_forecast_evaluations",
         "forecast_adjudication_events",
         "feed_fetch_audits",
+        "source_governance",
     }.issubset(tables)
     assert "feed_urls" in {column["name"] for column in inspector.get_columns("source_registry")}
+    assert "observed_at" in {column["name"] for column in inspector.get_columns("evidence_records")}
+    governance_columns = {column["name"] for column in inspector.get_columns("source_governance")}
+    assert {"trust_tier", "license_status", "timestamp_semantics", "freshness_seconds",
+            "review_reference", "reviewed_at", "active"}.issubset(governance_columns)
 
     now = datetime.now(UTC).isoformat()
     with engine.begin() as connection:

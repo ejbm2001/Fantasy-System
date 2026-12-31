@@ -31,7 +31,7 @@ def payload(**overrides):
             {"label": "boom-game", "probability": 0.6,
              "player_points": {"qb": 15, "safe": 5, "boom": 20, "out": 0, "opp": 30}},
             {"label": "safe-game", "probability": 0.4,
-             "player_points": {"qb": 15, "safe": 20, "boom": 0, "out": 0, "opp": 25}},
+             "player_points": {"qb": 15, "safe": 30, "boom": 0, "out": 0, "opp": 25}},
         ],
     }
     value.update(overrides)

@@ -80,12 +80,14 @@ def combine_years(year_reports: list[dict]) -> dict:
     for position in positions:
         annual[position] = {}
         for name in model_names:
-            deltas = [
-                row["comparison_vs_preseason"][name][position]["mae_delta"]
-                for row in year_reports
-                if name != "preseason_only"
-                and row["comparison_vs_preseason"][name][position]["mae_delta"] is not None
-            ] if name != "preseason_only" else []
+            deltas = []
+            if name != "preseason_only":
+                for row in year_reports:
+                    model_comparisons = row.get("comparison_vs_preseason", {})
+                    position_comparison = model_comparisons.get(name, {}).get(position, {})
+                    delta = position_comparison.get("mae_delta")
+                    if delta is not None:
+                        deltas.append(delta)
             annual[position][name] = {
                 "seasons_with_lower_mae_than_preseason": sum(value < 0 for value in deltas),
                 "seasons_tested": len(deltas),

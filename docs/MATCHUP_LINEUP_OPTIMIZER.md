@@ -1,0 +1,45 @@
+# D.N.A. scenario-based lineup optimizer
+
+## Purpose
+
+`app.services.matchup_lineup_optimizer.optimize_matchup_lineup` selects a legal lineup by maximizing scenario-weighted head-to-head win probability, not expected fantasy points. It is separate from the legal expected-points assignment optimizer.
+
+## Required inputs
+
+- Exact league ID and SHA-256 scoring-configuration hash.
+- Verified league-truth flag and timezone-aware issue/lineup-lock timestamps.
+- Exact active roster-slot counts.
+- Every roster candidate with canonical player ID, verified eligible positions, and verified availability.
+- The complete opponent starting lineup.
+- Joint player-outcome scenarios containing every user-roster candidate and every opponent starter, with finite nonnegative points and probabilities summing to one.
+- Explicit locked slot-to-player assignments.
+
+Out, bye and unknown-status candidates cannot start. Questionable and doubtful players may be considered only when availability is verified; their risk must be represented in the supplied outcome scenarios. Locked players are preserved.
+
+## Search and objective
+
+The optimizer enumerates distinct starter sets, then finds a legal one-to-one slot assignment for each set. Slot assignment does not change player points; eligibility only determines whether the set can legally fill every configured slot. Each feasible lineup is evaluated against the opponent in every supplied joint scenario.
+
+Primary objective: maximize probability of a strict win. Ties are separate and do not count as wins. Ties in win probability are resolved by expected point margin, then expected user points. The response also reports the expected-points-optimal alternative so decision value can be compared directly.
+
+The search is exhaustive up to a configurable candidate-set limit. If the limit is exceeded, it fails closed and returns no possibly suboptimal answer. It never silently truncates the search.
+
+## Evidence and calibration limits
+
+This component does not fetch league data, authenticate player status, build player distributions, or calibrate win odds. It consumes supplied scenarios and labels the result uncalibrated. Joint scenarios must preserve shared game-script and player correlations upstream; the quality of the optimizer cannot exceed the quality of those distributions.
+
+The output is a research/decision-engine component, not yet a production recommendation route. No Yahoo lineup or roster write is performed.
+
+## Acceptance coverage
+
+Tests cover:
+- A case where win-probability-optimal and expected-points-optimal choices differ.
+- Locked-player preservation and slot eligibility.
+- Verified league truth and player availability.
+- Out/bye exclusion and unique-player assignment.
+- Complete joint scenario identity coverage and normalized probabilities.
+- FLEX eligibility and fail-closed search limits.
+
+## Promotion criteria
+
+Before enabling live recommendations, connect the optimizer only after authenticated League Truth, governed source evidence and a validated joint outcome generator are enforced in the central orchestrator. Evaluate chronological matchup Brier score, log loss, reliability, expected calibration error, decision regret and paired win-rate lift against rolling-score, expected-points and market/consensus baselines. Use full regular-season and playoff paths with untouched future weeks. A successful unit test or player-projection backtest is not proof of calibrated matchup odds.

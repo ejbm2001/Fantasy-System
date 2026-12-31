@@ -88,3 +88,11 @@ def test_input_is_not_mutated():
     original = copy.deepcopy(evidence)
     materialize_point_in_time_features(evidence, cutoff=CUTOFF)
     assert evidence == original
+
+
+def test_empty_or_fully_excluded_evidence_cannot_feed_a_model():
+    result = materialize_point_in_time_features(
+        [row(retrieved_at="2026-09-10T12:01:00Z")], cutoff=CUTOFF
+    )
+    assert result["eligible_count"] == 0
+    assert result["model_consumption_allowed"] is False

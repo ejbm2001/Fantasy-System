@@ -278,3 +278,21 @@ def test_scorecard_reports_prediction_interval_coverage_and_width():
     report = score_locked_recommendations(locked, [result])["RB"]
     assert report["prediction_interval_coverage"] == 0.0
     assert report["mean_prediction_interval_width"] == 6.0
+
+
+def test_flex_scorecard_reports_uncertainty_coverage_and_width():
+    from scripts.run_blind_backtest import score_flex_pool
+
+    ledger = [
+        {"player_id": "rb1", "position": "RB", "week": 1,
+         "projected_points": 15.0, "lower_points": 10.0, "upper_points": 20.0},
+        {"player_id": "wr1", "position": "WR", "week": 1,
+         "projected_points": 12.0, "lower_points": 10.0, "upper_points": 14.0},
+    ]
+    actuals = [
+        ActualResult("rb1", "RB", 1, 18.0, "2026-09-12T01:00:00Z", "final"),
+        ActualResult("wr1", "WR", 1, 18.0, "2026-09-12T01:00:00Z", "final"),
+    ]
+    report = score_flex_pool(ledger, actuals)
+    assert report["prediction_interval_coverage"] == 0.5
+    assert report["mean_prediction_interval_width"] == 7.0

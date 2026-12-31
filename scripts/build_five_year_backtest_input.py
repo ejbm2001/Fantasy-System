@@ -361,7 +361,7 @@ def build_season_payload(
     if len(weeks_input) != len(completed_weeks):
         raise RuntimeError(
             f"{season}: candidate pools missing for completed weeks "
-            f"{sorted(set(completed_weeks) - {set(int(w['week']) for w in weeks_input))}"
+            f"{sorted(set(completed_weeks) - set(int(w['week']) for w in weeks_input))}"
         )
     return {
         "season": season,

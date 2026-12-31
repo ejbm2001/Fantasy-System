@@ -17,7 +17,7 @@ def test_five_year_pool_uses_disjoint_season_week_keys_and_keeps_yearly_comparis
         "dna_calibrated", "dna_position_specialist",
     )
     reports = []
-    for season, base_mae, challenger_mae in ((2021, 10.0, 9.0), (2022, 10.0, 11.0)):
+    for season, base_mae, challenger_mae in ((2021, 11.0, 10.0), (2022, 10.0, 11.0)):
         ledgers = {}
         for model in model_names:
             value = base_mae if model == "preseason_only" else challenger_mae

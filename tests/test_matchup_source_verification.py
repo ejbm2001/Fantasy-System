@@ -145,3 +145,61 @@ def test_disabled_distribution_source_is_rejected(session):
         verify_joint_environment_claims(
             session, request, matchup_subject_id=SUBJECT, now=NOW
         )
+
+
+
+def test_empirical_joint_samples_require_and_verify_their_own_digest(session):
+    request = setup_claim(session)
+    rows = [
+        {"p1": -2.0, "p2": 10.0, "p3": 18.0, "p4": -1.0},
+        {"p1": 20.0, "p2": -3.0, "p3": -2.0, "p4": 15.0},
+    ]
+    environment = request.environments[0].model_copy(update={
+        "player_outcomes": {},
+        "joint_outcome_samples": rows,
+    })
+    request = request.model_copy(update={"environments": [environment]})
+    digest = hashlib.sha256(
+        json.dumps(rows, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    ).hexdigest()
+    claim = session.get(SourceClaimRow, "distribution-claim")
+    claim.metadata_json = {
+        **claim.metadata_json,
+        "distribution_sha256": None,
+        "joint_distribution_sha256": digest,
+    }
+    verified = verify_joint_environment_claims(
+        session, request, matchup_subject_id=SUBJECT, now=NOW
+    )
+    assert verified[0]["joint_distribution_sha256"] == digest
+    assert verified[0]["distribution_sha256"] is None
+
+
+def test_tampered_empirical_joint_samples_are_rejected(session):
+    request = setup_claim(session)
+    rows = [
+        {"p1": 10.0, "p2": 12.0, "p3": 18.0, "p4": 9.0},
+        {"p1": 20.0, "p2": 15.0, "p3": 8.0, "p4": 14.0},
+    ]
+    environment = request.environments[0].model_copy(update={
+        "player_outcomes": {},
+        "joint_outcome_samples": rows,
+    })
+    request = request.model_copy(update={"environments": [environment]})
+    digest = hashlib.sha256(
+        json.dumps(rows, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    ).hexdigest()
+    claim = session.get(SourceClaimRow, "distribution-claim")
+    claim.metadata_json = {
+        **claim.metadata_json,
+        "distribution_sha256": None,
+        "joint_distribution_sha256": digest,
+    }
+    changed = [dict(rows[0]), dict(rows[1])]
+    changed[0]["p1"] = 999.0
+    tampered = environment.model_copy(update={"joint_outcome_samples": changed})
+    invalid = request.model_copy(update={"environments": [tampered]})
+    with pytest.raises(PermissionError, match="joint player outcome samples"):
+        verify_joint_environment_claims(
+            session, invalid, matchup_subject_id=SUBJECT, now=NOW
+        )

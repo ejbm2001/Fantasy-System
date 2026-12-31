@@ -141,3 +141,28 @@ def test_scenario_probabilities_within_tolerance_are_normalized_before_scoring()
     assert result["opponent_win_probability"] == 0.5
     assert sum(row["probability"] for row in result["scenario_results"]) == pytest.approx(1.0)
     assert result["effective_scenario_sample_size"] == pytest.approx(2.0)
+
+
+
+def test_negative_fantasy_outcomes_are_valid_and_scored():
+    data = payload(scenarios=[
+        {"label": "turnover-loss", "probability": 0.5,
+         "player_points": {"u-qb": -4.0, "o-qb": 2.0}},
+        {"label": "bounce-back", "probability": 0.5,
+         "player_points": {"u-qb": 20.0, "o-qb": 10.0}},
+    ])
+    result = analyze_matchup_scenarios(data, now=NOW)
+    assert result["user_win_probability"] == 0.5
+    assert result["opponent_win_probability"] == 0.5
+    assert result["expected_point_margin"] == 2.0
+
+
+def test_non_finite_fantasy_outcomes_are_still_rejected():
+    data = payload(scenarios=[
+        {"label": "invalid", "probability": 0.5,
+         "player_points": {"u-qb": float("nan"), "o-qb": 10.0}},
+        {"label": "valid", "probability": 0.5,
+         "player_points": {"u-qb": 20.0, "o-qb": 10.0}},
+    ])
+    with pytest.raises(ValueError, match="finite and keyed by player"):
+        MatchupScenarioInput.model_validate(data)

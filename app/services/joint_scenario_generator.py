@@ -53,10 +53,10 @@ class GameEnvironmentDistribution(BaseModel):
         if any(
             not player_id.strip()
             or len(outcomes) < 2
-            or any(not isfinite(float(points)) or float(points) < 0 for points in outcomes)
+            or any(not isfinite(float(points)) for points in outcomes)
             for player_id, outcomes in values.items()
         ):
-            raise ValueError("each player requires at least two finite, nonnegative outcome samples")
+            raise ValueError("each player requires at least two finite outcome samples")
         return values
 
     @field_validator("joint_outcome_samples")
@@ -71,12 +71,11 @@ class GameEnvironmentDistribution(BaseModel):
             or any(
                 not player_id.strip()
                 or not isfinite(float(points))
-                or float(points) < 0
                 for player_id, points in row.items()
             )
             for row in samples
         ):
-            raise ValueError("joint outcome samples require at least two complete finite nonnegative rows")
+            raise ValueError("joint outcome samples require at least two complete finite rows")
         expected = set(samples[0])
         if any(set(row) != expected for row in samples):
             raise ValueError("every joint outcome sample must contain the same player identities")

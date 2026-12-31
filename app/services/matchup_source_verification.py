@@ -71,16 +71,32 @@ def verify_joint_environment_claims(
             or abs(float(recorded_probability) - environment.probability) > 1e-6
         ):
             raise PermissionError("joint environment probability does not match its source claim")
-        digest = hashlib.sha256(
-            json.dumps(
-                environment.player_outcomes,
-                sort_keys=True,
-                separators=(",", ":"),
-                allow_nan=False,
-            ).encode("utf-8")
-        ).hexdigest()
-        if metadata.get("distribution_sha256") != digest:
-            raise PermissionError("joint player outcome distribution does not match its source claim")
+        digest = None
+        joint_digest = None
+        if environment.player_outcomes:
+            digest = hashlib.sha256(
+                json.dumps(
+                    environment.player_outcomes,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    allow_nan=False,
+                ).encode("utf-8")
+            ).hexdigest()
+            if metadata.get("distribution_sha256") != digest:
+                raise PermissionError("joint player outcome distribution does not match its source claim")
+        if environment.joint_outcome_samples:
+            joint_digest = hashlib.sha256(
+                json.dumps(
+                    environment.joint_outcome_samples,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    allow_nan=False,
+                ).encode("utf-8")
+            ).hexdigest()
+            if metadata.get("joint_distribution_sha256") != joint_digest:
+                raise PermissionError("joint player outcome samples do not match their source claim")
+        if digest is None and joint_digest is None:
+            raise PermissionError("joint environment claim has no verifiable outcome distribution")
         verified.append({
             "source": claim.source_key,
             "source_record_id": claim.id,
@@ -88,5 +104,6 @@ def verify_joint_environment_claims(
             "retrieved_at": captured_at.isoformat(),
             "environment_probability": environment.probability,
             "distribution_sha256": digest,
+            "joint_distribution_sha256": joint_digest,
         })
     return verified

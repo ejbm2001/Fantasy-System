@@ -47,6 +47,15 @@ Workflow evidence:
 - The optimizer is currently a standalone research component. It is not yet wired into the authenticated Yahoo forecast route or backed by a validated full-roster joint distribution claim. The five-season conformal-interval replay passed and produced a pooled scorecard.
 - Its tests passed in the Python 3.11 and 3.12 quality workflows; the complete Python 3.11 suite reported 1,609 passed, 9 skipped, and 44 subtests passed. PostgreSQL immutability, dependency audit, API smoke, lint and formatting checks also passed.
 
+## Joint distribution integrity hardening (Dec 31, 2026)
+
+A follow-on research branch adds three narrowly scoped safeguards:
+- Negative fantasy point outcomes are accepted in both independent player samples and empirical joint rows; finite-value validation remains enforced.
+- Registered source claims now verify empirical joint-row payloads using a dedicated `joint_distribution_sha256`, while preserving the existing `distribution_sha256` contract for independent per-player samples.
+- Tests cover signed outcomes, joint-row digest acceptance, and tamper rejection.
+
+This hardening does not create historical joint samples, estimate missing covariance, calibrate matchup odds, connect the lineup optimizer to the authenticated route, or establish live Yahoo acceptance. The code and regression tests passed Python 3.11/3.12, API smoke, lint/format, dependency audit, PostgreSQL immutability, and backup/restore CI on commit `23b10b32d1adca78dba64dc3762586058eee2600` (workflow run `53007960154`). Review and integration into the parent research branch remain open.
+
 ## Remaining hard acceptance requirements
 
 1. Integrate strict point-in-time historical contextual evidence into position models only where source timestamps, coverage, licensing and identity are defensible. Keep proxy-only data separate and run feature ablation.

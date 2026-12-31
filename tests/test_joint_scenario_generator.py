@@ -148,3 +148,39 @@ def test_joint_outcome_samples_reject_incomplete_or_inconsistent_player_rows():
     ]
     with pytest.raises(ValidationError, match="same player identities"):
         request(environments=[base])
+
+
+
+def test_joint_generator_accepts_negative_fantasy_outcomes():
+    base = request().environments[0].model_dump()
+    base["probability"] = 1.0
+    base["player_outcomes"] = {
+        "qb-a": [-2.0, 18.0], "wr-a": [-1.5, 12.0],
+        "qb-b": [-3.0, 16.0], "wr-b": [-2.0, 11.0],
+    }
+    result = generate_joint_matchup_scenarios(
+        request(environments=[base], samples_per_environment=20), now=NOW
+    )
+    assert any(
+        points < 0
+        for scenario in result["matchup"].scenarios
+        for points in scenario.player_points.values()
+    )
+
+
+def test_joint_sample_rows_accept_negative_fantasy_outcomes():
+    base = request().environments[0].model_dump()
+    base["probability"] = 1.0
+    base["player_outcomes"] = {}
+    base["joint_outcome_samples"] = [
+        {"qb-a": -2.0, "wr-a": 10.0, "qb-b": 12.0, "wr-b": -1.0},
+        {"qb-a": 20.0, "wr-a": -3.0, "qb-b": -2.0, "wr-b": 15.0},
+    ]
+    result = generate_joint_matchup_scenarios(
+        request(environments=[base], samples_per_environment=20), now=NOW
+    )
+    assert any(
+        points < 0
+        for scenario in result["matchup"].scenarios
+        for points in scenario.player_points.values()
+    )

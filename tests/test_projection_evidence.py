@@ -40,6 +40,7 @@ def session():
                 enabled=True,
             )
         )
+        approve_governance(db, "sportsdataio")
         db.add(
             PlayerCrosswalkRow(
                 provider="sportsdataio",
@@ -83,6 +84,7 @@ def add_projection(
             provider_record_id=record_id or "projection:2026REG:14:provider-123",
             state=state,
             retrieved_at=retrieved_at or NOW - timedelta(minutes=10),
+            observed_at=(retrieved_at or NOW - timedelta(minutes=10)) - timedelta(seconds=30),
             source_url="https://provider.example/projections",
             payload_sha256="a" * 64,
         )
@@ -182,6 +184,7 @@ def test_rejects_player_identity_mismatch_and_conflicting_sources(session):
             enabled=True,
         )
     )
+    approve_governance(session, "other-provider")
     session.add(
         PlayerCrosswalkRow(
             provider="other-provider",

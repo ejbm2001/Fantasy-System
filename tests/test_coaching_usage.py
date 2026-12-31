@@ -13,8 +13,9 @@ class CoachingUsageTests(unittest.TestCase):
         self.now = datetime(2026, 12, 15, 20, tzinfo=UTC)
 
     def evidence(self, key, status=EvidenceStatus.VERIFIED, age_hours=0):
+        retrieved = self.now - timedelta(hours=age_hours)
         return EvidenceRecord(key, status, "official/stat feed",
-            self.now - timedelta(hours=age_hours), f"Evidence {key}")
+            retrieved, f"Evidence {key}", observed_at=retrieved - timedelta(minutes=5))
 
     def rows(self, prefix, values, age_hours=0, status=EvidenceStatus.VERIFIED):
         return tuple(UsageObservation(
@@ -113,7 +114,8 @@ class CoachingUsageTests(unittest.TestCase):
         recent = list(self.rows("recent", [0.6, 0.62]))
         row = recent[0]
         future_evidence = EvidenceRecord("future", EvidenceStatus.VERIFIED,
-            "official/stat feed", self.now + timedelta(minutes=1), "Future retrieval")
+            "official/stat feed", self.now + timedelta(minutes=1), "Future retrieval",
+            observed_at=self.now)
         recent[0] = UsageObservation(row.player_name, row.team, row.game_id,
             row.occurred_at, row.metrics, future_evidence)
         result = analyze_usage_change(baseline, recent, now=self.now)

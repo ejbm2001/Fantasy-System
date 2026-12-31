@@ -33,6 +33,31 @@ governance record after migration. They therefore cannot satisfy governed
 forecast evidence until source owners are reviewed and ingestion adapters store
 real source-observation/publication timestamps.
 
+## SportsDataIO timestamp mapping
+
+The NFL data dictionary documents record-level `Updated` timestamps for
+injury records, depth-chart records, transaction records, and player-game
+projection records. The adapter maps those per-record values to
+`evidence_records.observed_at`, interpreting naive timestamps as US Eastern
+Time as specified by the provider and normalizing them to UTC. The transaction
+`Date` field is the time the transaction took place, not the record's update
+time; the projection `GameDate` field is scheduled kickoff, not the projection
+update time. Neither is substituted for `Updated`.
+
+The PlayerDetail feed's current injury status has no documented record-level
+`Updated` field in the NFL data dictionary. The adapter therefore no longer
+persists PlayerDetail injury statuses or infers `not_reported` from that
+snapshot. Player profile identity/team claims likewise remain without
+observation timestamps and cannot pass governed forecast evidence. If a
+documented `Updated` value is absent, the adapter stores a null observation
+timestamp; malformed values fail the feed batch. Governance continues to block
+all records without a real observation timestamp.
+
+Provider documentation references:
+- NFL data dictionary: https://sportsdata.io/developers/data-dictionary/nfl
+- NFL API documentation: https://sportsdata.io/developers/api-documentation/nfl
+- NFL workflow guide: https://sportsdata.io/developers/workflow-guide/nfl
+
 ## Important limitation
 
 This migration does not approve any commercial provider, grant license rights,

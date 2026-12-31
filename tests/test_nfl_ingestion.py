@@ -398,6 +398,7 @@ def test_scenario_evidence_loader_uses_only_verified_persisted_player_and_team_c
             provider_record_id="opponent-loader-1",
             state=EvidenceState.VERIFIED,
             retrieved_at=NOW,
+            observed_at=NOW - timedelta(seconds=30),
         ),
         now=NOW,
     )

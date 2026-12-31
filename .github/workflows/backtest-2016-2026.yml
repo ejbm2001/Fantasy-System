@@ -28,7 +28,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
       - name: Verify 2016-2026 window and runner guards
-        run: pytest -q tests/test_ten_year_backtest.py tests/test_five_year_backtest.py tests/test_historical_evidence.py tests/test_historical_team_aliases.py
+        run: pytest -q tests/test_ten_year_backtest.py tests/test_five_year_backtest.py tests/test_historical_evidence.py tests/test_historical_team_aliases.py tests/test_season_context_signals.py tests/test_position_signal_evaluation.py
       - name: Acquire hashed season-by-season point-in-time proxy inputs
         run: |
           mkdir -p artifacts

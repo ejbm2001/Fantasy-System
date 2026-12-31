@@ -26,7 +26,7 @@ The search is exhaustive up to a configurable candidate-set limit. If the limit 
 
 ## Evidence and calibration limits
 
-This component does not fetch league data, authenticate player status, build player distributions, or calibrate win odds. It consumes supplied scenarios and labels the result uncalibrated. Joint scenarios must preserve shared game-script and player correlations upstream; the quality of the optimizer cannot exceed the quality of those distributions.
+This component does not fetch league data, authenticate player status, build player distributions, or calibrate win odds. The scenario hash, model version and source record IDs are caller-supplied audit metadata here; they do not authenticate the payload or replace registered source-claim verification. It consumes supplied scenarios and labels the result uncalibrated. Joint scenarios must preserve shared game-script and player correlations upstream; the quality of the optimizer cannot exceed the quality of those distributions.
 
 The output is a research/decision-engine component, not yet a production recommendation route. No Yahoo lineup or roster write is performed.
 

@@ -26,14 +26,14 @@ def payload(**overrides):
             {"player_id": "out", "eligible_positions": ["RB"], "availability_status": "out", "availability_verified": True},
             {"player_id": "bye", "eligible_positions": ["RB"], "availability_status": "bye", "availability_verified": True},
         ],
-        "opponent_lineup": {"QB1": "opp"},
-        "opponent_eligible_positions": {"opp": ["QB"]},
+        "opponent_lineup": {"QB1": "opp", "FLEX1": "opp-flex"},
+        "opponent_eligible_positions": {"opp": ["QB"], "opp-flex": ["WR"]},
         "locked_assignments": {"QB1": "qb"},
         "scenarios": [
             {"label": "boom-game", "probability": 0.6,
-             "player_points": {"qb": 15, "safe": 5, "boom": 20, "out": 0, "bye": 0, "opp": 30}},
+             "player_points": {"qb": 15, "safe": 5, "boom": 20, "out": 0, "bye": 0, "opp": 30, "opp-rb": 0, "opp-flex": 0}},
             {"label": "safe-game", "probability": 0.4,
-             "player_points": {"qb": 15, "safe": 30, "boom": 0, "out": 0, "bye": 0, "opp": 25}},
+             "player_points": {"qb": 15, "safe": 30, "boom": 0, "out": 0, "bye": 0, "opp": 25, "opp-rb": 0, "opp-flex": 0}},
         ],
     }
     value.update(overrides)
@@ -100,7 +100,9 @@ def test_optimizer_rejects_probabilities_that_do_not_sum_to_one():
 
 
 def test_optimizer_uses_flex_eligibility_without_double_starting_players():
-    data = payload(slot_counts={"QB": 1, "RB": 1, "FLEX": 1})
+    data = payload(slot_counts={"QB": 1, "RB": 1, "FLEX": 1},
+                  opponent_lineup={"QB1": "opp", "RB1": "opp-rb", "FLEX1": "opp-flex"},
+                  opponent_eligible_positions={"opp": ["QB"], "opp-rb": ["RB"], "opp-flex": ["WR"]})
     data["roster"].append({
         "player_id": "rb2", "eligible_positions": ["RB"], "availability_status": "active",
         "availability_verified": True,
@@ -114,9 +116,9 @@ def test_optimizer_uses_flex_eligibility_without_double_starting_players():
 
 def test_optimizer_rejects_opponent_lineup_slot_or_eligibility_mismatch():
     with pytest.raises(ValidationError, match="exact configured slot set"):
-        optimize_matchup_lineup(payload(opponent_lineup={"BENCH": "opp"}))
+        optimize_matchup_lineup(payload(opponent_lineup={"QB1": "opp", "BENCH": "opp-flex"}))
     with pytest.raises(ValidationError, match="not verified eligible"):
-        optimize_matchup_lineup(payload(opponent_eligible_positions={"opp": ["WR"]}))
+        optimize_matchup_lineup(payload(opponent_eligible_positions={"opp": ["WR"], "opp-flex": ["WR"]}))
 
 
 def test_optimizer_rejects_missing_opponent_eligibility_evidence():

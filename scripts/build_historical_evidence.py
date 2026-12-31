@@ -11,7 +11,7 @@ import argparse
 import hashlib
 import io
 import json
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -39,7 +39,7 @@ def parse_datetime(value: object) -> datetime | None:
         return None
     if parsed.tzinfo is None:
         return None
-    return parsed.astimezone(timezone.utc)
+    return parsed.astimezone(UTC)
 
 
 def parse_date(value: object) -> date | None:
@@ -75,7 +75,7 @@ def depth_chart_as_of(rows: list[dict], cutoff: datetime) -> list[dict]:
     for row in eligible:
         team = str(row.get("team") or "").upper()
         observed = parse_datetime(row.get("dt"))
-        if team and observed and observed > latest_by_team.get(team, datetime.min.replace(tzinfo=timezone.utc)):
+        if team and observed and observed > latest_by_team.get(team, datetime.min.replace(tzinfo=UTC)):
             latest_by_team[team] = observed
     return [
         row for row in eligible

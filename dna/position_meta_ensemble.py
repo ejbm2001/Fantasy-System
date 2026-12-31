@@ -21,6 +21,14 @@ def _timestamp(value: str) -> datetime:
     return parsed
 
 
+def _nearest_rank(values: Sequence[float], probability: float) -> float:
+    if not values or not 0 < probability <= 1:
+        raise ValueError("nearest-rank quantile requires values and probability in (0, 1]")
+    ordered = sorted(float(value) for value in values)
+    index = max(0, min(len(ordered) - 1, int((probability * len(ordered) + 0.999999999) - 1)))
+    return ordered[index]
+
+
 def walk_forward_model_weights(
     ledgers: Mapping[str, Sequence[Mapping]],
     actual_results: Sequence[ActualResult],
@@ -169,10 +177,14 @@ def build_position_champion_ledger(
     min_point_samples: int = 20,
     min_rank_weeks: int = 4,
     top_k: int = 12,
+    min_interval_samples: int = 30,
+    interval_coverage: float = 0.80,
 ) -> tuple[list[dict], dict[str, dict[str, str]]]:
-    """Select point and ranking champions independently using prior finalized weeks only."""
-    if min_point_samples < 1 or min_rank_weeks < 1 or top_k < 1:
+    """Select point/ranking champions and calibrate uncertainty from prior errors only."""
+    if min_point_samples < 1 or min_rank_weeks < 1 or top_k < 1 or min_interval_samples < 1:
         raise ValueError("sample gates and top_k must be positive")
+    if not 0 < interval_coverage < 1:
+        raise ValueError("interval_coverage must be between zero and one")
     actuals = {(row.player_id, row.week): row for row in actual_results if row.final}
     indexed = {
         model: {
@@ -243,10 +255,17 @@ def build_position_champion_ledger(
                 )
             else:
                 rank_model = "dna_adaptive"
-            selected_by_position[pos] = (point_model, rank_model)
+            interval_radius = (
+                _nearest_rank(point_mae[point_model], interval_coverage)
+                if len(point_mae[point_model]) >= min_interval_samples else None
+            )
+            selected_by_position[pos] = (point_model, rank_model, interval_radius)
             choices[f"{week}:{pos}"] = {
                 "point_model": point_model,
                 "ranking_model": rank_model,
+                "interval_model": point_model if interval_radius is not None else "existing_model_interval",
+                "interval_coverage_target": interval_coverage if interval_radius is not None else None,
+                "interval_sample_count": len(point_mae[point_model]),
             }
 
         player_ids = sorted({
@@ -254,7 +273,7 @@ def build_position_champion_ledger(
             for forecast_week, player_id in indexed[model] if forecast_week == week
         })
         for pos in POSITIONS:
-            point_model, rank_model = selected_by_position[pos]
+            point_model, rank_model, interval_radius = selected_by_position[pos]
             cohort = []
             for player_id in player_ids:
                 point_row = indexed[point_model].get((week, player_id))
@@ -267,7 +286,7 @@ def build_position_champion_ledger(
                 cohort.append((int(rank_row["rank"]), player_id, point_row))
             cohort.sort(key=lambda row: (row[0], row[1]))
             for rank, (_, player_id, point_row) in enumerate(cohort, start=1):
-                output.append({
+                locked_row = {
                     **dict(point_row),
                     "rank": rank,
                     "model_version": "dna-position-champion-v1",
@@ -275,7 +294,15 @@ def build_position_champion_ledger(
                     "locked": True,
                     "point_model": point_model,
                     "ranking_model": rank_model,
-                })
+                }
+                if interval_radius is not None:
+                    center = float(point_row["projected_points"])
+                    locked_row["lower_points"] = center - interval_radius
+                    locked_row["upper_points"] = center + interval_radius
+                    locked_row["interval_calibration"] = f"walk_forward_abs_error_{interval_coverage:.0%}"
+                else:
+                    locked_row["interval_calibration"] = "uncalibrated_fallback"
+                output.append(locked_row)
     return output, choices
 
 

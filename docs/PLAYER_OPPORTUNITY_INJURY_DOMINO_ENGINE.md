@@ -8,8 +8,10 @@
 - Replacement must have a `depth_chart_change` event with a promoted/elevated status.
 - The promotion must explicitly reference the unavailable player's ID through `related_entity_id`.
 - Both events must share team identity and the same normalized position.
-- Only records retrieved by the requested `as_of` time are eligible.
-- Historical usage is summarized over at most three games. Missing metrics remain unknown, never zero.
+- Both the underlying event time and the system retrieval time must be no later than the requested `as_of` cutoff. If a source-observation timestamp is available, it must also be no later than the cutoff.
+- Historical usage is summarized over at most three games. Both game event time and system retrieval/observation time must precede the cutoff.
+- Conflicting duplicate values for the same player/game/metric fail closed. Non-finite and negative usage values are rejected.
+- Missing metrics remain unknown, never zero.
 
 ## Opportunity and risk review
 The report identifies a candidate for human review, not a guaranteed beneficiary. It highlights pass protection, route participation, goal-line usage, competition, current availability, opponent matchup, game script, offensive-line health and league-specific waiver alternatives as required follow-up evidence.

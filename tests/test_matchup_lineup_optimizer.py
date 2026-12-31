@@ -25,15 +25,16 @@ def payload(**overrides):
             {"player_id": "boom", "eligible_positions": ["WR"], "availability_status": "active", "availability_verified": True},
             {"player_id": "out", "eligible_positions": ["RB"], "availability_status": "out", "availability_verified": True},
             {"player_id": "bye", "eligible_positions": ["RB"], "availability_status": "bye", "availability_verified": True},
+            {"player_id": "played", "eligible_positions": ["RB"], "availability_status": "played", "availability_verified": True},
         ],
         "opponent_lineup": {"QB1": "opp", "FLEX1": "opp-flex"},
         "opponent_eligible_positions": {"opp": ["QB"], "opp-flex": ["WR"]},
         "locked_assignments": {"QB1": "qb"},
         "scenarios": [
             {"label": "boom-game", "probability": 0.6,
-             "player_points": {"qb": 15, "safe": 5, "boom": 20, "out": 0, "bye": 0, "opp": 30, "opp-flex": 0}},
+             "player_points": {"qb": 15, "safe": 5, "boom": 20, "out": 0, "bye": 0, "played": 0, "opp": 30, "opp-flex": 0}},
             {"label": "safe-game", "probability": 0.4,
-             "player_points": {"qb": 15, "safe": 30, "boom": 0, "out": 0, "bye": 0, "opp": 25, "opp-flex": 0}},
+             "player_points": {"qb": 15, "safe": 30, "boom": 0, "out": 0, "bye": 0, "played": 0, "opp": 25, "opp-flex": 0}},
         ],
     }
     value.update(overrides)
@@ -54,7 +55,7 @@ def test_optimizer_maximizes_matchup_win_probability_not_expected_points():
 
 def test_optimizer_excludes_out_and_bye_players():
     result = optimize_matchup_lineup(payload())
-    assert not {"out", "bye"}.intersection(row["player_id"] for row in result["starters"])
+    assert not {"out", "bye", "played"}.intersection(row["player_id"] for row in result["starters"])
 
 
 def test_optimizer_rejects_unverified_league_truth():
@@ -145,3 +146,18 @@ def test_optimizer_rejects_boolean_probability_or_point_values():
     scenarios[0]["player_points"]["safe"] = True
     with pytest.raises(ValidationError, match="not boolean"):
         optimize_matchup_lineup(payload(scenarios=scenarios))
+
+
+def test_optimizer_preserves_already_played_player_only_when_slot_is_locked():
+    data = payload()
+    next(player for player in data["roster"] if player["player_id"] == "qb")["availability_status"] = "played"
+    result = optimize_matchup_lineup(data)
+    assert result["starters"][0]["player_id"] == "qb"
+    assert result["starters"][0]["locked"] is True
+
+
+def test_optimizer_rejects_locked_unavailable_player():
+    data = payload()
+    next(player for player in data["roster"] if player["player_id"] == "qb")["availability_status"] = "out"
+    with pytest.raises(ValidationError, match="available roster"):
+        optimize_matchup_lineup(data)

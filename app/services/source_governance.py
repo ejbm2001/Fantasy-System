@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import SourceGovernanceRow, SourceRegistryRow
@@ -58,7 +59,7 @@ def evaluate_source_eligibility(
     if retrieved > checked or observed > checked:
         return SourceEligibility(False, "source_evidence_future_dated")
 
-    source = session.get(SourceRegistryRow, provider)
+    source = session.scalar(select(SourceRegistryRow).where(SourceRegistryRow.provider_key == provider))
     if source is None or not source.enabled:
         return SourceEligibility(False, "source_not_enabled")
     if category not in (source.supported_categories or []):

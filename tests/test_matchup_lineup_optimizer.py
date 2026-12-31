@@ -1,0 +1,110 @@
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from pydantic import ValidationError
+
+from app.services.matchup_lineup_optimizer import (
+    MODEL_VERSION,
+    optimize_matchup_lineup,
+)
+
+NOW = datetime(2026, 12, 31, 12, tzinfo=UTC)
+
+
+def payload(**overrides):
+    value = {
+        "league_id": "league-1",
+        "league_truth_verified": True,
+        "scoring_configuration_hash": "a" * 64,
+        "as_of": NOW,
+        "lineup_lock_at": NOW + timedelta(hours=1),
+        "slot_counts": {"QB": 1, "FLEX": 1},
+        "roster": [
+            {"player_id": "qb", "eligible_positions": ["QB"], "availability_status": "active", "availability_verified": True},
+            {"player_id": "safe", "eligible_positions": ["RB"], "availability_status": "active", "availability_verified": True},
+            {"player_id": "boom", "eligible_positions": ["WR"], "availability_status": "active", "availability_verified": True},
+            {"player_id": "out", "eligible_positions": ["RB"], "availability_status": "out", "availability_verified": True},
+        ],
+        "opponent_lineup": {"QB1": "opp"},
+        "locked_assignments": {"QB1": "qb"},
+        "scenarios": [
+            {"label": "boom-game", "probability": 0.6,
+             "player_points": {"qb": 15, "safe": 5, "boom": 20, "out": 0, "opp": 30}},
+            {"label": "safe-game", "probability": 0.4,
+             "player_points": {"qb": 15, "safe": 20, "boom": 0, "out": 0, "opp": 25}},
+        ],
+    }
+    value.update(overrides)
+    return value
+
+
+def test_optimizer_maximizes_matchup_win_probability_not_expected_points():
+    result = optimize_matchup_lineup(payload())
+    assert result["model_version"] == MODEL_VERSION
+    assert result["objective"] == "maximize_scenario_weighted_matchup_win_probability"
+    assert result["user_win_probability"] == pytest.approx(0.6)
+    assert result["starters"] == [
+        {"slot": "QB1", "player_id": "qb", "locked": True},
+        {"slot": "FLEX1", "player_id": "boom", "locked": False},
+    ]
+    assert result["expected_points_optimal_alternative"]["player_ids"] == ["qb", "safe"]
+
+
+def test_optimizer_excludes_out_and_bye_players():
+    result = optimize_matchup_lineup(payload())
+    assert "out" not in {row["player_id"] for row in result["starters"]}
+
+
+def test_optimizer_rejects_unverified_league_truth():
+    with pytest.raises(ValidationError, match="verified league truth"):
+        optimize_matchup_lineup(payload(league_truth_verified=False))
+
+
+def test_optimizer_rejects_unverified_or_unknown_availability():
+    roster = payload()["roster"]
+    roster[1]["availability_verified"] = False
+    with pytest.raises(ValidationError, match="verified availability"):
+        optimize_matchup_lineup(payload(roster=roster))
+    roster[1]["availability_verified"] = True
+    roster[1]["availability_status"] = "unknown"
+    with pytest.raises(ValidationError, match="verified availability"):
+        optimize_matchup_lineup(payload(roster=roster))
+
+
+def test_optimizer_preserves_locked_players_and_rejects_invalid_locked_slots():
+    result = optimize_matchup_lineup(payload())
+    assert result["starters"][0]["player_id"] == "qb"
+    with pytest.raises(ValidationError, match="not eligible"):
+        optimize_matchup_lineup(payload(locked_assignments={"QB1": "safe"}))
+
+
+def test_optimizer_fails_closed_when_candidate_search_cap_is_exceeded():
+    with pytest.raises(ValueError, match="candidate-set cap exceeded"):
+        optimize_matchup_lineup(payload(max_candidate_sets=1))
+
+
+def test_optimizer_rejects_incomplete_joint_player_distributions():
+    scenarios = payload()["scenarios"]
+    scenarios[0]["player_points"].pop("boom")
+    with pytest.raises(ValidationError, match="every scenario"):
+        optimize_matchup_lineup(payload(scenarios=scenarios))
+
+
+def test_optimizer_rejects_probabilities_that_do_not_sum_to_one():
+    scenarios = payload()["scenarios"]
+    scenarios[0]["probability"] = 0.5
+    with pytest.raises(ValidationError, match="sum to one"):
+        optimize_matchup_lineup(payload(scenarios=scenarios))
+
+
+def test_optimizer_uses_flex_eligibility_without_double_starting_players():
+    data = payload(slot_counts={"QB": 1, "RB": 1, "FLEX": 1})
+    data["roster"].append({
+        "player_id": "rb2", "eligible_positions": ["RB"], "availability_status": "active",
+        "availability_verified": True,
+    })
+    for scenario in data["scenarios"]:
+        scenario["player_points"]["rb2"] = 12
+    result = optimize_matchup_lineup(data)
+    player_ids = [row["player_id"] for row in result["starters"]]
+    assert len(player_ids) == len(set(player_ids)) == 3

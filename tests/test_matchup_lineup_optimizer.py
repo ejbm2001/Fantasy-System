@@ -195,3 +195,8 @@ def test_optimizer_rejects_blank_identity_fields():
         optimize_matchup_lineup(payload(scenario_model_version=" "))
     with pytest.raises(ValidationError, match="identities must be nonblank"):
         optimize_matchup_lineup(payload(team_id=" "))
+
+
+def test_optimizer_fails_closed_when_scenario_evaluation_budget_is_exceeded():
+    with pytest.raises(ValueError, match="scenario evaluation budget exceeded"):
+        optimize_matchup_lineup(payload(max_candidate_scenario_evaluations=1))

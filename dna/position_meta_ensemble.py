@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import datetime
+from math import ceil
 from statistics import mean
 
 from dna.blind_backtest import ActualResult, score_locked_recommendations
@@ -25,7 +26,7 @@ def _nearest_rank(values: Sequence[float], probability: float) -> float:
     if not values or not 0 < probability <= 1:
         raise ValueError("nearest-rank quantile requires values and probability in (0, 1]")
     ordered = sorted(float(value) for value in values)
-    index = max(0, min(len(ordered) - 1, int((probability * len(ordered) + 0.999999999) - 1)))
+    index = max(0, min(len(ordered) - 1, ceil(probability * len(ordered)) - 1))
     return ordered[index]
 
 
@@ -179,7 +180,7 @@ def build_position_champion_ledger(
     top_k: int = 12,
     min_interval_samples: int = 30,
     interval_coverage: float = 0.80,
-) -> tuple[list[dict], dict[str, dict[str, str]]]:
+) -> tuple[list[dict], dict[str, dict[str, object]]]:
     """Select point/ranking champions and calibrate uncertainty from prior errors only."""
     if min_point_samples < 1 or min_rank_weeks < 1 or top_k < 1 or min_interval_samples < 1:
         raise ValueError("sample gates and top_k must be positive")
@@ -194,11 +195,11 @@ def build_position_champion_ledger(
         for model in BASE_MODELS
     }
     output: list[dict] = []
-    choices: dict[str, dict[str, str]] = {}
+    choices: dict[str, dict[str, object]] = {}
     for entry in sorted(week_entries, key=lambda row: int(row["week"])):
         week = int(entry["week"])
         cutoff = _timestamp(str(entry["issued_at"]))
-        selected_by_position: dict[str, tuple[str, str]] = {}
+        selected_by_position: dict[str, tuple[str, str, float | None]] = {}
         for pos in POSITIONS:
             point_mae = {model: [] for model in BASE_MODELS}
             rank_hits = {model: 0 for model in BASE_MODELS}

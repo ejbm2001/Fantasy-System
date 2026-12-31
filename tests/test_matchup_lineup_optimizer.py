@@ -134,3 +134,14 @@ def test_optimizer_accepts_negative_fantasy_points_from_turnovers_or_defense_sco
         scenario["player_points"]["opp"] = -2.0
     result = optimize_matchup_lineup(data)
     assert result["scenario_count"] == 2
+
+
+def test_optimizer_rejects_boolean_probability_or_point_values():
+    scenarios = payload()["scenarios"]
+    scenarios[0]["probability"] = True
+    with pytest.raises(ValidationError, match="not boolean"):
+        optimize_matchup_lineup(payload(scenarios=scenarios))
+    scenarios = payload()["scenarios"]
+    scenarios[0]["player_points"]["safe"] = True
+    with pytest.raises(ValidationError, match="not boolean"):
+        optimize_matchup_lineup(payload(scenarios=scenarios))

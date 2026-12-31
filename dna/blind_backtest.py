@@ -430,3 +430,46 @@ def generate_position_specialist_recommendations(
             source_snapshot=row.source_snapshot,
         ))
     return tuple(projections)
+
+
+def generate_ewma_recommendations(
+    players: Sequence[Mapping], *, week: int, issued_at: str, model_version: str,
+    scoring_format: str = "PPR",
+    prior_points: Mapping[str, Sequence[float]] | None = None,
+    decay: float = 0.70,
+    prior_strength: float = 5.0,
+) -> tuple[PregameProjection, ...]:
+    """Recency-weighted challenger with preseason shrinkage and bounded learning.
+
+    Only caller-supplied prior-week outcomes are used. Newer observations receive
+    geometrically greater weight; preseason prior strength limits small-sample swings.
+    """
+    if not 0 < decay < 1:
+        raise ValueError("decay must be in (0, 1)")
+    if prior_strength <= 0:
+        raise ValueError("prior_strength must be positive")
+    prior_points = prior_points or {}
+    projections = []
+    for player in players:
+        history = [float(value) for value in prior_points.get(str(player["player_id"]), ())]
+        preseason = float(player.get("preseason_prior", 0.0))
+        if history:
+            weights = [decay ** (len(history) - index - 1) for index in range(len(history))]
+            weighted_recent = sum(value * weight for value, weight in zip(history, weights, strict=True)) / sum(weights)
+            effective_weight = min(0.80, len(history) / (len(history) + prior_strength))
+            estimate = preseason * (1.0 - effective_weight) + weighted_recent * effective_weight
+            residuals = [value - weighted_recent for value in history]
+            variance = sum(error * error for error in residuals) / len(residuals)
+            spread = max(2.0, sqrt(variance) * 1.28, abs(estimate) * 0.15)
+        else:
+            estimate = preseason
+            spread = max(2.0, abs(estimate) * 0.35)
+        projections.append(PregameProjection(
+            player_id=str(player["player_id"]), position=str(player["position"]),
+            name=str(player["name"]), week=week, projected_points=estimate,
+            lower_points=estimate - spread, upper_points=estimate + spread,
+            issued_at=issued_at, model_version=model_version,
+            scoring_format=scoring_format,
+            source_snapshot=str(player.get("source_snapshot", "nflverse-weekly-roster-snapshot")),
+        ))
+    return tuple(projections)

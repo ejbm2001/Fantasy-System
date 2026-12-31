@@ -165,7 +165,7 @@ def normalize_usage_payload(
             evidence_id = "usage-" + sha256(
                 f"{contract.source_name}\x1f{record_id}".encode()
             ).hexdigest()[:24]
-            stale = now_utc - retrieved_utc > max_age
+            stale = now_utc - observed > max_age
             evidence = EvidenceRecord(
                 evidence_id=evidence_id,
                 status=EvidenceStatus.UNKNOWN if stale else EvidenceStatus.VERIFIED,

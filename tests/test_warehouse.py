@@ -29,10 +29,20 @@ class WarehouseTests(unittest.TestCase):
             fact_id="f1", snapshot_id="s1", entity_type="player", entity_id="p1",
             entity_name="Player One", metric="targets", value=7, unit="count",
             event_at="2026-12-16T20:00:00Z", retrieved_at="2026-12-17T12:00:00Z",
-            season=2026, week=15)
+            observed_at="2026-12-17T08:00:00Z", season=2026, week=15)
         rows = self.store.list_facts(entity_id="p1", metric="targets")
         self.assertEqual(rows[0]["value"], 7)
         self.assertEqual(rows[0]["snapshot_id"], "s1")
+        self.assertEqual(rows[0]["observed_at"], "2026-12-17T08:00:00Z")
+
+    def test_fact_rejects_observation_after_retrieval(self):
+        self.snapshot()
+        with self.assertRaisesRegex(ValueError, "observed_at cannot be later"):
+            self.store.append_fact(
+                fact_id="late", snapshot_id="s1", entity_type="player", entity_id="p1",
+                entity_name="Player One", metric="targets", value=7, unit="count",
+                event_at="2026-12-16T20:00:00Z", retrieved_at="2026-12-17T12:00:00Z",
+                observed_at="2026-12-17T13:00:00Z")
 
     def test_fantasy_points_require_league_and_scoring_identity(self):
         self.snapshot()

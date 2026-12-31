@@ -61,7 +61,14 @@ class UsageFeedTests(unittest.TestCase):
         row = self.record()
         row["record"]["updated_at"] = "2026-11-25T20:00:00Z"
         result = normalize_usage_payload(self.payload(row),
-            contract=self.contract, retrieved_at=self.now - timedelta(days=20), now=self.now)
+            contract=self.contract, retrieved_at=self.now, now=self.now)
+        self.assertEqual(result.observations[0].evidence.status, EvidenceStatus.UNKNOWN)
+
+    def test_recently_retrieved_but_old_source_observation_is_stale(self):
+        row = self.record()
+        row["record"]["updated_at"] = "2026-11-25T20:00:00Z"
+        result = normalize_usage_payload(self.payload(row),
+            contract=self.contract, retrieved_at=self.now, now=self.now)
         self.assertEqual(result.observations[0].evidence.status, EvidenceStatus.UNKNOWN)
 
     def test_bad_row_is_rejected_without_discarding_valid_rows(self):

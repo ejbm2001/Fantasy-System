@@ -18,7 +18,7 @@ def sample(**overrides):
         player_name="Player One", team_id="t1", team_name="Team One",
         opponent_id="t2", opponent_name="Team Two", game_id="game1",
         event_at="2026-12-16T20:00:00Z", retrieved_at="2026-12-17T12:00:00Z",
-        season=2026, week=15,
+        observed_at="2026-12-17T08:00:00Z", season=2026, week=15,
         metrics=(("snap_count", 52), ("routes_run", 31), ("targets", 8),
                  ("carries", 4), ("red_zone_touches", 2)),
     )
@@ -52,6 +52,7 @@ class FootballIngestionTests(unittest.TestCase):
         self.assertEqual({r["metric"] for r in rows},
                          {"snap_count", "routes_run", "targets", "carries", "red_zone_touches"})
         self.assertTrue(all(r["snapshot_id"] for r in rows))
+        self.assertTrue(all(r["observed_at"] == "2026-12-17T08:00:00Z" for r in rows))
 
     def test_identical_provider_retry_is_idempotent(self):
         adapter = FakeAdapter([sample()])
@@ -76,6 +77,17 @@ class FootballIngestionTests(unittest.TestCase):
 
     def test_provider_identity_must_match_adapter(self):
         row = sample(provider_id="other_provider")
+        result = ingest_player_game_stats(FakeAdapter([row]), self.warehouse, as_of=NOW)
+        self.assertEqual(result["records_rejected"], 1)
+
+    def test_missing_source_observation_time_is_rejected(self):
+        row = sample(observed_at=None)
+        result = ingest_player_game_stats(FakeAdapter([row]), self.warehouse, as_of=NOW)
+        self.assertEqual(result["records_rejected"], 1)
+        self.assertIn("Source-observation timestamp is required", result["errors"][0]["reason"])
+
+    def test_future_source_observation_time_is_rejected(self):
+        row = sample(observed_at="2026-12-17T13:00:00Z")
         result = ingest_player_game_stats(FakeAdapter([row]), self.warehouse, as_of=NOW)
         self.assertEqual(result["records_rejected"], 1)
 

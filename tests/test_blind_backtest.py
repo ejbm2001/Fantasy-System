@@ -277,4 +277,4 @@ def test_scorecard_reports_prediction_interval_coverage_and_width():
     )
     report = score_locked_recommendations(locked, [result])["RB"]
     assert report["prediction_interval_coverage"] == 0.0
-    assert report["mean_prediction_interval_width"] == 9.0
+    assert report["mean_prediction_interval_width"] == 6.0

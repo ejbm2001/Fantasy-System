@@ -6,6 +6,7 @@ import pytest
 from app.services.platform_projection_benchmark import (
     build_platform_projection_snapshot,
     platform_projection_comparison_report,
+    parse_platform_projection_csv,
 )
 
 NOW = datetime(2026, 12, 1, 12, tzinfo=UTC)
@@ -104,3 +105,63 @@ def test_report_never_pools_different_scoring_formats():
     ])
     assert report["platforms"]["Yahoo"]["ppr"]["paired_count"] == 1
     assert report["platforms"]["Yahoo"]["half_ppr"]["paired_count"] == 1
+
+
+
+CSV_HEADER = (
+    "platform_name,source_record_id,player_id,position,projected_points,"
+    "scoring_format,league_configuration_hash,observed_at,retrieved_at"
+)
+
+
+def test_csv_import_parses_only_same_league_and_scoring_pre_kickoff_snapshots():
+    row = (
+        f"Yahoo,yahoo-1,player-1,RB,17.4,ppr,{HASH},"
+        "2026-12-01T10:00:00+00:00,2026-12-01T10:01:00+00:00"
+    )
+    snapshots = parse_platform_projection_csv(
+        CSV_HEADER + "\\n" + row,
+        expected_league_configuration_hash=HASH,
+        expected_scoring_format="ppr",
+        issued_at=NOW,
+    )
+    assert len(snapshots) == 1
+    assert snapshots[0]["player_id"] == "player-1"
+    assert snapshots[0]["projected_points"] == 17.4
+    assert snapshots[0]["comparison_status"] == "paired_same_player_same_scoring"
+
+
+def test_csv_import_rejects_wrong_scoring_or_league_configuration():
+    row = (
+        f"Yahoo,yahoo-1,player-1,RB,17.4,half_ppr,{HASH},"
+        "2026-12-01T10:00:00+00:00,2026-12-01T10:01:00+00:00"
+    )
+    with pytest.raises(ValueError, match="scoring format"):
+        parse_platform_projection_csv(
+            CSV_HEADER + "\\n" + row,
+            expected_league_configuration_hash=HASH,
+            expected_scoring_format="ppr",
+            issued_at=NOW,
+        )
+
+
+def test_csv_import_rejects_duplicate_players_and_post_cutoff_values():
+    row = (
+        f"Yahoo,yahoo-1,player-1,RB,17.4,ppr,{HASH},"
+        "2026-12-01T10:00:00+00:00,2026-12-01T10:01:00+00:00"
+    )
+    with pytest.raises(ValueError, match="unique"):
+        parse_platform_projection_csv(
+            CSV_HEADER + "\\n" + row + "\\n" + row,
+            expected_league_configuration_hash=HASH,
+            expected_scoring_format="ppr",
+            issued_at=NOW,
+        )
+    late_row = row.replace("10:01:00", "13:01:00")
+    with pytest.raises(ValueError, match="forecast cutoff"):
+        parse_platform_projection_csv(
+            CSV_HEADER + "\\n" + late_row,
+            expected_league_configuration_hash=HASH,
+            expected_scoring_format="ppr",
+            issued_at=NOW,
+        )

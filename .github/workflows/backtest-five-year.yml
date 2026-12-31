@@ -1,0 +1,46 @@
+name: D.N.A. five-season blind backtest
+
+on:
+  push:
+    branches: ["dna/2026-blind-season-backtest"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dna-five-season-backtest
+  cancel-in-progress: false
+
+jobs:
+  five-season-replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install project dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: Build five-season point-in-time inputs
+        run: |
+          python scripts/build_five_year_backtest_input.py --output artifacts/five-year-input.json
+      - name: Run independent annual models and pooled five-year analysis
+        run: |
+          python scripts/run_five_year_backtest.py --input artifacts/five-year-input.json --output artifacts/five-year-report.json
+      - name: Run five-year aggregation regression tests
+        run: pytest -q tests/test_five_year_backtest.py
+      - name: Upload immutable inputs, manifest and report
+        uses: actions/upload-artifact@v4
+        with:
+          name: dna-five-season-blind-backtest
+          path: |
+            artifacts/five-year-input.json
+            artifacts/five-year-report.json
+          if-no-files-found: error
+          retention-days: 90

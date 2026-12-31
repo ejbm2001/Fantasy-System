@@ -78,11 +78,40 @@ class OpportunityEngineTests(unittest.TestCase):
             [injury(), promotion(retrieved_at="2026-12-17T21:00:00Z")], [], as_of=AS_OF)
         self.assertEqual(report["replacement_candidates"], [])
 
-    def test_usage_after_cutoff_is_excluded(self):
+    def test_future_event_is_excluded_even_if_ingested_early(self):
+        report = build_opportunity_report(
+            [injury(), promotion(event_at="2026-12-17T21:00:00Z")], [], as_of=AS_OF)
+        self.assertEqual(report["replacement_candidates"], [])
+
+    def test_usage_after_cutoff_is_excluded_by_retrieval_time(self):
         facts = [fact("carries", 20, 15)]
         facts[0]["retrieved_at"] = "2026-12-17T21:00:00Z"
         report = build_opportunity_report([injury(), promotion()], facts, as_of=AS_OF)
         self.assertEqual(report["replacement_candidates"][0]["historical_usage"]["games_observed"], 0)
+
+    def test_usage_from_future_game_is_excluded_even_if_retrieved_early(self):
+        facts = [fact("carries", 20, 15)]
+        facts[0]["event_at"] = "2026-12-17T21:00:00Z"
+        report = build_opportunity_report([injury(), promotion()], facts, as_of=AS_OF)
+        self.assertEqual(report["replacement_candidates"][0]["historical_usage"]["games_observed"], 0)
+
+    def test_observation_timestamp_after_cutoff_is_excluded(self):
+        facts = [fact("carries", 20, 15)]
+        facts[0]["observed_at"] = "2026-12-17T21:00:00Z"
+        report = build_opportunity_report([injury(), promotion()], facts, as_of=AS_OF)
+        self.assertEqual(report["replacement_candidates"][0]["historical_usage"]["games_observed"], 0)
+
+    def test_conflicting_duplicate_usage_values_fail_closed(self):
+        facts = [fact("carries", 8, 15), fact("carries", 12, 15)]
+        with self.assertRaisesRegex(ValueError, "conflicting usage values"):
+            build_opportunity_report([injury(), promotion()], facts, as_of=AS_OF)
+
+    def test_non_finite_or_negative_usage_values_fail_closed(self):
+        for value in (float("nan"), float("inf"), -1):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, "finite and non-negative"):
+                    build_opportunity_report(
+                        [injury(), promotion()], [fact("carries", value, 15)], as_of=AS_OF)
 
     def test_unknown_missing_metrics_are_not_zero(self):
         report = build_opportunity_report([injury(), promotion()], [], as_of=AS_OF)

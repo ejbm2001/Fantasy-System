@@ -188,3 +188,10 @@ def test_optimizer_requires_unique_scenario_source_record_provenance():
         optimize_matchup_lineup(payload(scenario_source_record_ids=["same", "same"]))
     with pytest.raises(ValidationError, match="unique and nonblank"):
         optimize_matchup_lineup(payload(scenario_source_record_ids=[""]))
+
+
+def test_optimizer_rejects_blank_identity_fields():
+    with pytest.raises(ValidationError, match="identities must be nonblank"):
+        optimize_matchup_lineup(payload(scenario_model_version=" "))
+    with pytest.raises(ValidationError, match="identities must be nonblank"):
+        optimize_matchup_lineup(payload(team_id=" "))

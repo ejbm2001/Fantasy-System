@@ -261,6 +261,14 @@ def index_games(rows: list[dict]) -> tuple[dict, dict]:
     return by_game, team_week
 
 
+def canonical_team(team: object, season: int) -> str:
+    """Normalize historical franchise abbreviations to that season's schedule IDs."""
+    value = str(team or "").strip().upper()
+    if int(season) <= 2019:
+        return {"LV": "OAK", "LAC": "SD"}.get(value, value)
+    return value
+
+
 def season_scores(
     player_rows: list[dict], team_rows: list[dict], games_by_id: dict,
     long_tds: dict, season: int,
@@ -287,7 +295,7 @@ def season_scores(
         game = games_by_id.get(str(row.get("game_id") or ""))
         if not game or not completed(game):
             continue
-        team = str(row.get("team") or "").upper()
+        team = canonical_team(row.get("team"), season)
         if team == str(game.get("home_team") or "").upper():
             allowed = number(game, "away_score")
         elif team == str(game.get("away_team") or "").upper():

@@ -9,7 +9,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.db.models import LeagueProfileRow, OAuthTokenRow, SourceClaimRow, SourceRegistryRow
+from app.db.models import (
+    LeagueProfileRow,
+    OAuthTokenRow,
+    SourceClaimRow,
+    SourceGovernanceRow,
+    SourceRegistryRow,
+)
 from app.db.predictions import PredictionOutcomeRow, PredictionRow, WaiverDecisionRow
 from app.db.repositories import get_league_profile
 from app.db.storyline_repositories import relate_source_claims
@@ -26,6 +32,7 @@ from app.schemas.source_intake import (
     SourceClaimCreate,
     SourceFeedConfiguration,
     SourceForecastOutcomeCreate,
+    SourceGovernanceCreate,
 )
 from app.schemas.waiver_ranking import WaiverRankingRequest
 from app.schemas.matchup_forecast import MatchupForecastRequest
@@ -169,6 +176,62 @@ def health_check() -> HealthResponse:
 @app.get("/", tags=["operations"])
 def root() -> dict[str, str]:
     return {"service": settings.app_name, "health": "/health"}
+
+
+@app.put("/v1/operations/sources/{source_key}/governance", tags=["operations"])
+def upsert_source_governance(
+    source_key: str,
+    payload: SourceGovernanceCreate,
+    operations_key: str | None = Header(default=None, alias="X-DNA-Operations-Key"),
+    session: Session = Depends(get_db_session),
+) -> dict:
+    """Create or revise one explicitly reviewed source policy; never auto-approves a provider."""
+    _authorize_operations_key(operations_key)
+    normalized_key = source_key.strip().lower()
+    source = session.scalar(
+        select(SourceRegistryRow).where(SourceRegistryRow.provider_key == normalized_key)
+    )
+    if source is None:
+        raise HTTPException(status_code=404, detail="Source is not registered")
+    if payload.active and not source.enabled:
+        raise HTTPException(status_code=409, detail="A disabled source cannot have active governance")
+    supported_categories = {item.strip().lower() for item in (source.supported_categories or [])}
+    requested_categories = {item.strip().lower() for item in payload.freshness_seconds}
+    if not requested_categories or not requested_categories.issubset(supported_categories):
+        raise HTTPException(
+            status_code=422,
+            detail="Freshness categories must be a non-empty subset of registered source coverage",
+        )
+    policy = session.get(SourceGovernanceRow, normalized_key)
+    if policy is not None and policy.policy_version == payload.policy_version:
+        raise HTTPException(status_code=409, detail="Policy revisions require a new policy_version")
+    values = payload.model_dump()
+    values["provider_key"] = normalized_key
+    if policy is None:
+        policy = SourceGovernanceRow(**values)
+        session.add(policy)
+    else:
+        for key, value in values.items():
+            if key != "provider_key":
+                setattr(policy, key, value)
+    try:
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
+    return {
+        "source_key": normalized_key,
+        "policy_version": policy.policy_version,
+        "active": policy.active,
+        "trust_tier": policy.trust_tier,
+        "license_status": policy.license_status,
+        "timestamp_semantics": policy.timestamp_semantics,
+        "supported_entity_types": policy.supported_entity_types,
+        "freshness_seconds": policy.freshness_seconds,
+        "reviewed_by": policy.reviewed_by,
+        "reviewed_at": policy.reviewed_at,
+        "status": "source_governance_saved",
+    }
 
 
 @app.put("/v1/operations/sources/{source_key}/feeds", tags=["operations"])

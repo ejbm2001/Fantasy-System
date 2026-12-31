@@ -19,6 +19,10 @@ GitHub Actions runs the acquisition, annual replay, regression guards and immuta
 
 The replay compares preseason-only, rolling mean, adaptive shrinkage, position calibration, position specialist, walk-forward position champion and meta-ensemble. Point accuracy, top-12 ranking, interval calibration and annual consistency remain separate metrics. No challenger is promoted merely because it wins a pooled average. Regressions by position or season remain visible.
 
+## Franchise identity and position coverage
+
+Historical franchise IDs are normalized before joining schedule and team-defense results: Las Vegas Raiders `LV` to `OAK` and Los Angeles Chargers `LAC` to `SD` for seasons through 2019. The mapping is covered by regression tests and is applied to both prior-season defense baselines and weekly defensive outcomes.
+
 ## Data integrity limits
 
 - nflverse weekly roster snapshots do not publish exact capture timestamps. Candidate eligibility is a labeled proxy, not an exact historical waiver/player pool.

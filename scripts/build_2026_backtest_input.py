@@ -276,6 +276,24 @@ def canonical_team(team: object, season: int) -> str:
     return value
 
 
+def team_id_for_target_season(
+    team: object, source_season: int, target_season: int
+) -> str:
+    """Translate a historical stats ID to the franchise ID used by target schedule."""
+    value = canonical_team(team, source_season)
+    source_year = int(source_season)
+    target_year = int(target_season)
+    if value == "SD" and target_year >= 2017:
+        return "LAC"
+    if value == "LAC" and target_year <= 2016:
+        return "SD"
+    if value == "OAK" and target_year >= 2020:
+        return "LV"
+    if value == "LV" and target_year <= 2019:
+        return "OAK"
+    return value
+
+
 def season_scores(
     player_rows: list[dict], team_rows: list[dict], games_by_id: dict,
     long_tds: dict, season: int,

@@ -216,3 +216,18 @@ def test_optimizer_supports_superflex_eligibility_for_qb_rb_wr_te():
 def test_optimizer_fails_closed_for_unsupported_idp_slots():
     with pytest.raises(ValidationError, match="supported positions"):
         optimize_matchup_lineup(payload(slot_counts={"IDP": 1}))
+
+
+def test_optimizer_treats_fractional_scoring_roundoff_as_a_tie():
+    data = payload()
+    data["scenarios"] = [{
+        "label": "fractional-tie",
+        "probability": 1.0,
+        "player_points": {
+            "qb": 0.1, "safe": 0.0, "boom": 0.2, "out": 0.0,
+            "bye": 0.0, "played": 0.0, "opp": 0.3, "opp-flex": 0.0,
+        },
+    }]
+    result = optimize_matchup_lineup(data)
+    assert result["user_win_probability"] == 0.0
+    assert result["tie_probability"] == 1.0

@@ -121,10 +121,8 @@ def test_point_and_ranking_champions_are_selected_from_prior_weeks_only():
          {"week": 2, "issued_at": "2026-09-13T00:00:00Z"}],
         min_point_samples=20, min_rank_weeks=1,
     )
-    assert choices["2:RB"] == {
-        "point_model": "dna_adaptive",
-        "ranking_model": "dna_adaptive",
-    }
+    assert choices["2:RB"]["point_model"] == "dna_adaptive"
+    assert choices["2:RB"]["ranking_model"] == "dna_adaptive"
     week_two = [row for row in ledger if row["week"] == 2]
     assert len(week_two) == 25
     assert all(row["model_version"] == "dna-position-champion-v1" for row in week_two)

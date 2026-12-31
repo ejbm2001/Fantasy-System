@@ -126,6 +126,7 @@ def test_legacy_numeric_projection_is_rejected_as_unqualified(session):
             provider_record_id="projection:2026REG:14:provider-123",
             state="verified",
             retrieved_at=NOW - timedelta(minutes=10),
+            observed_at=NOW - timedelta(minutes=11),
         )
     )
     session.flush()

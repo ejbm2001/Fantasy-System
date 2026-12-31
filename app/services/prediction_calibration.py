@@ -70,6 +70,27 @@ def prediction_calibration_report(
         statement = statement.where(PredictionRow.model_version == model_version)
 
     rows = session.execute(statement).all()
+    platform_statement = (
+        select(PredictionRow, PredictionOutcomeRow)
+        .outerjoin(PredictionOutcomeRow, PredictionOutcomeRow.prediction_id == PredictionRow.id)
+        .where(
+            PredictionRow.owner_id == owner_id,
+            PredictionRow.season == season,
+            PredictionRow.season_type == season_type,
+            PredictionRow.prediction_type == "projection",
+            PredictionRow.subject_type == "player",
+            PredictionRow.scoring_format.in_(("ppr", "half_ppr", "non_ppr", "custom")),
+        )
+    )
+    if week is not None:
+        platform_statement = platform_statement.where(PredictionRow.week == week)
+    if league_id is not None:
+        platform_statement = platform_statement.where(PredictionRow.league_id == league_id)
+    if position is not None:
+        platform_statement = platform_statement.where(PredictionRow.position == position.upper())
+    if model_version is not None:
+        platform_statement = platform_statement.where(PredictionRow.model_version == model_version)
+    platform_rows = session.execute(platform_statement).all()
     forecasts = []
     outcomes = []
     versions: dict[str, list[tuple[float, float]]] = {}
@@ -117,7 +138,7 @@ def prediction_calibration_report(
     )
     report.update(
         {
-            "platform_comparison": platform_projection_comparison_report(rows),
+            "platform_comparison": platform_projection_comparison_report(platform_rows),
             "owner_id": owner_id,
             "season": season,
             "week": week,

@@ -22,6 +22,10 @@ def payload(**overrides):
         "scoring_configuration_hash": "a" * 64,
         "as_of": NOW,
         "lineup_lock_at": NOW + timedelta(hours=1),
+        "scenario_generated_at": NOW - timedelta(minutes=1),
+        "scenario_model_version": "joint-outcome-test-v1",
+        "scenario_source_snapshot_sha256": "b" * 64,
+        "scenario_source_record_ids": ["scenario-set-1"],
         "slot_counts": {"QB": 1, "FLEX": 1},
         "roster": [
             {"player_id": "qb", "eligible_positions": ["QB"], "availability_status": "active", "availability_verified": True},
@@ -170,3 +174,17 @@ def test_optimizer_rejects_locked_unavailable_player():
 def test_optimizer_rejects_same_user_and_opponent_team_identity():
     with pytest.raises(ValidationError, match="identities must differ"):
         optimize_matchup_lineup(payload(opponent_team_id="team-1"))
+
+
+def test_optimizer_rejects_future_or_stale_scenario_distribution():
+    with pytest.raises(ValidationError, match="generated after decision cutoff"):
+        optimize_matchup_lineup(payload(scenario_generated_at=NOW + timedelta(seconds=1)))
+    with pytest.raises(ValidationError, match="scenario distribution is stale"):
+        optimize_matchup_lineup(payload(scenario_generated_at=NOW - timedelta(minutes=16)))
+
+
+def test_optimizer_requires_unique_scenario_source_record_provenance():
+    with pytest.raises(ValidationError, match="unique and nonblank"):
+        optimize_matchup_lineup(payload(scenario_source_record_ids=["same", "same"]))
+    with pytest.raises(ValidationError, match="unique and nonblank"):
+        optimize_matchup_lineup(payload(scenario_source_record_ids=[""]))

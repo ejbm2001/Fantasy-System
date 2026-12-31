@@ -14,7 +14,7 @@ This ledger distinguishes documented requirements, implemented code, executed te
 | 1 | Data Integrity Firewall | Implemented with schema, tenant-scope and immutable-ledger protections; Python/PostgreSQL CI previously passed. |
 | 2 | League Truth Lock | Authenticated Yahoo roster/settings/schedule/player-status verification implemented; real Yahoo OAuth acceptance remains unverified. |
 | 3 | Decision Safety Gate | Fail-closed evidence, freshness, source-governance, availability and decision gates implemented and unit-tested. |
-| 4 | Regression Lab | Corrected 2016-2026 player-projection walk-forward replay completed; five-season and 2026 blind replays completed. Historical playoffs and league-level decision replay remain absent. |
+| 4 | Regression Lab | Corrected 2016-2026 player-projection walk-forward replay completed; five-season and 2026 blind replays completed. NFL regular-season player outcomes include fantasy playoff weeks when present; historical fantasy playoff brackets, conditional advancement and league-level playoff decision replay remain absent. |
 | 5 | Integration Resilience | Provider ingestion, source governance, idempotency, tenant isolation, backup/restore and PostgreSQL immutability checks exist; live provider acceptance remains unverified. |
 | 6 | Prediction Proof and Calibration | Immutable prediction/outcome ledger and diagnostic calibration reports exist. Specialist prediction intervals materially under-cover the nominal 80% target; calibrated matchup odds are not established. |
 | 7 | Autonomous Remediation | CI-driven regression detection and correction workflow exists in part; automated production model promotion is intentionally gated. |

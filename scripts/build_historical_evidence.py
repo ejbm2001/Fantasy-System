@@ -224,10 +224,35 @@ def build_audit(backtest_input: dict) -> dict:
         "seasons": seasons_report,
         "external_source_catalog": [
             {
-                "source": "NOAA/NCEI and historical stadium weather archives",
+                "source": "NOAA NCEP GFS 0.25-degree historical forecast archive (UCAR dataset d084001)",
+                "coverage": "2015-01-15 through 2027-01-14 in the published archive; forecast cycles 00/06/12/18 UTC with 3-hourly lead times through 240 hours",
+                "use": "reconstruct stadium weather forecasts by selecting an initialization time <= forecast cutoff and interpolating forecast lead-time fields at stadium coordinates",
+                "status": "identified; GRIB2 extraction, stadium-coordinate validation and point-in-time tests not yet automated",
+            },
+            {
+                "source": "NOAA/NCEI National Digital Forecast Database (NDFD)",
+                "coverage": "historical forecast products from 2004; online archive availability varies by product and is described as approximately ten years",
+                "use": "candidate independent point-forecast weather source when original issue time and valid time can be retained",
+                "status": "identified; product-specific archive completeness and extraction not yet verified",
+            },
+            {
+                "source": "NOAA/NCEI and historical stadium weather observation archives",
                 "use": "observed game-time conditions for postgame explanatory analysis only",
                 "not_allowed": "observed game-time weather is not a pregame forecast",
-                "status": "not_downloaded_pending source-specific license and provenance review",
+                "status": "not downloaded pending source-specific license and provenance review",
+            },
+            {
+                "source": "SportsDataIO historical Vault",
+                "coverage": "10+ years of NFL data, subject to licensed coverage",
+                "use": "independent outcome/statistics cross-check only",
+                "not_allowed": "provider states historical archive stores final revisions, not point-in-time revision trails; injury feed is game-start status and depth charts are current-state only",
+                "status": "commercial access; not a solution for historical pregame injury/depth snapshots",
+            },
+            {
+                "source": "Sportradar NFL Weekly Injuries",
+                "coverage": "season/week endpoint; access level and historical availability depend on contract",
+                "use": "candidate official injury-report corroboration when source timestamps and historical archive rights are confirmed",
+                "status": "commercial access; no historical snapshot/revision guarantees verified",
             },
             {
                 "source": "The Odds API historical NFL snapshots",

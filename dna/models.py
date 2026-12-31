@@ -34,6 +34,7 @@ class EvidenceRecord:
     retrieved_at: datetime
     statement: str
     source_url: str | None = None
+    observed_at: datetime | None = None
 
     def __post_init__(self) -> None:
         if not self.evidence_id.strip():
@@ -44,6 +45,11 @@ class EvidenceRecord:
             raise ValueError("statement must not be empty")
         if self.retrieved_at.tzinfo is None or self.retrieved_at.utcoffset() is None:
             raise ValueError("retrieved_at must be timezone-aware")
+        if self.observed_at is not None:
+            if self.observed_at.tzinfo is None or self.observed_at.utcoffset() is None:
+                raise ValueError("observed_at must be timezone-aware")
+            if self.observed_at > self.retrieved_at:
+                raise ValueError("observed_at cannot be later than retrieved_at")
 
 
 @dataclass(frozen=True)

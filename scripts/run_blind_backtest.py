@@ -30,6 +30,8 @@ def score_flex_pool(ledger, results, *, top_k=12):
     actuals = {(row.player_id, row.week): row for row in results if row.final}
     by_week = {}
     errors = []
+    interval_hits = []
+    interval_widths = []
     for forecast in ledger:
         if forecast["position"] not in {"RB", "WR", "TE"}:
             continue
@@ -41,6 +43,10 @@ def score_flex_pool(ledger, results, *, top_k=12):
             str(forecast["player_id"]),
         ))
         errors.append(float(forecast["projected_points"]) - actual.actual_points)
+        lower = float(forecast.get("lower_points", forecast["projected_points"]))
+        upper = float(forecast.get("upper_points", forecast["projected_points"]))
+        interval_hits.append(lower <= actual.actual_points <= upper)
+        interval_widths.append(upper - lower)
     selected = hits = 0
     for rows in by_week.values():
         take = min(top_k, len(rows))
@@ -53,6 +59,12 @@ def score_flex_pool(ledger, results, *, top_k=12):
         "mae": sum(abs(value) for value in errors) / len(errors) if errors else None,
         "rmse": (sum(value * value for value in errors) / len(errors)) ** 0.5 if errors else None,
         "bias": sum(errors) / len(errors) if errors else None,
+        "prediction_interval_coverage": (
+            sum(interval_hits) / len(interval_hits) if interval_hits else None
+        ),
+        "mean_prediction_interval_width": (
+            sum(interval_widths) / len(interval_widths) if interval_widths else None
+        ),
         "top_12_actual_top_12_hit_rate": hits / selected if selected else None,
         "weeks_scored": len(by_week),
         "scope": "pooled RB/WR/TE player ranking; not a roster-constrained lineup optimizer",

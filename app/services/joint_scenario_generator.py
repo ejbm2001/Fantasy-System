@@ -53,7 +53,7 @@ class GameEnvironmentDistribution(BaseModel):
         if any(
             not player_id.strip()
             or len(outcomes) < 2
-            or any(not isfinite(float(points)) or float(points) < 0 for points in outcomes)
+            or any(not isfinite(float(points)) for points in outcomes)
             for player_id, outcomes in values.items()
         ):
             raise ValueError("each player requires at least two finite, nonnegative outcome samples")
@@ -71,7 +71,6 @@ class GameEnvironmentDistribution(BaseModel):
             or any(
                 not player_id.strip()
                 or not isfinite(float(points))
-                or float(points) < 0
                 for player_id, points in row.items()
             )
             for row in samples

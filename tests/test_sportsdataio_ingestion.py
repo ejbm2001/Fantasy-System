@@ -570,7 +570,7 @@ def test_recorded_week_14_feed_replay_is_deterministic_and_safe(session):
 
 
 def test_sportsdataio_projection_without_active_source_governance_is_blocked(session):
-    """Retrieval time alone cannot promote a provider projection to governed evidence."""
+    """Provider projections remain blocked until an active source policy is reviewed."""
     from app.services.decision_engine import ScoringFormat
     from app.services.projection_evidence import load_verified_player_projection
 

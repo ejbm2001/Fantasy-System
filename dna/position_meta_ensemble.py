@@ -29,6 +29,14 @@ def _nearest_rank(values: Sequence[float], probability: float) -> float:
     index = max(0, min(len(ordered) - 1, ceil(probability * len(ordered)) - 1))
     return ordered[index]
 
+def _conformal_radius(values: Sequence[float], coverage: float) -> float:
+    """Finite-sample split-conformal absolute-error radius."""
+    if not values or not 0 < coverage < 1:
+        raise ValueError("conformal radius requires values and coverage in (0, 1)")
+    ordered = sorted(float(value) for value in values)
+    rank = min(len(ordered), ceil((len(ordered) + 1) * coverage))
+    return ordered[max(0, rank - 1)]
+
 
 def walk_forward_model_weights(
     ledgers: Mapping[str, Sequence[Mapping]],
@@ -83,8 +91,12 @@ def build_meta_ensemble_ledger(
     *,
     min_samples: int = 20,
     skill_share: float = 0.5,
+    min_interval_samples: int = 30,
+    interval_coverage: float = 0.80,
 ) -> tuple[list[dict], dict[str, dict[str, float]]]:
-    """Create point forecasts and blended rankings, calculating weights once per position/week."""
+    """Create point forecasts, rankings and leakage-safe calibrated intervals."""
+    if min_interval_samples < 1 or not 0 < interval_coverage < 1:
+        raise ValueError("invalid interval sample gate or coverage")
     indexed = {
         model: {
             (int(row["week"]), str(row["player_id"])): row
@@ -92,10 +104,34 @@ def build_meta_ensemble_ledger(
         }
         for model in BASE_MODELS
     }
+    actual_by_key = {
+        (row.player_id, row.week): row for row in actual_results if row.final
+    }
     ensemble: list[dict] = []
     weight_history: dict[str, dict[str, float]] = {}
     for entry in sorted(week_entries, key=lambda row: int(row["week"])):
         week, issued_at = int(entry["week"]), str(entry["issued_at"])
+        cutoff = _timestamp(issued_at)
+        interval_radii: dict[str, float | None] = {}
+        interval_counts: dict[str, int] = {}
+        for pos in POSITIONS:
+            prior_errors = []
+            for forecast in ensemble:
+                if forecast["position"] != pos or int(forecast["week"]) >= week:
+                    continue
+                actual = actual_by_key.get((str(forecast["player_id"]), int(forecast["week"])))
+                if (
+                    actual is not None and actual.position == pos
+                    and _timestamp(actual.finalized_at) <= cutoff
+                ):
+                    prior_errors.append(
+                        abs(float(forecast["projected_points"]) - actual.actual_points)
+                    )
+            interval_counts[pos] = len(prior_errors)
+            interval_radii[pos] = (
+                _conformal_radius(prior_errors, interval_coverage)
+                if len(prior_errors) >= min_interval_samples else None
+            )
         weights_by_position = {
             pos: walk_forward_model_weights(
                 model_ledgers, actual_results, position=pos, target_week=week,
@@ -136,6 +172,10 @@ def build_meta_ensemble_ledger(
             prediction = sum(weights[m] * float(available[m]["projected_points"]) for m in BASE_MODELS)
             lower = sum(weights[m] * float(available[m]["lower_points"]) for m in BASE_MODELS)
             upper = sum(weights[m] * float(available[m]["upper_points"]) for m in BASE_MODELS)
+            calibrated_radius = interval_radii[pos]
+            if calibrated_radius is not None:
+                lower = prediction - calibrated_radius
+                upper = prediction + calibrated_radius
             raw_rows.append({
                 "player_id": player_id,
                 "position": pos,
@@ -148,6 +188,11 @@ def build_meta_ensemble_ledger(
                 "model_version": "dna-position-meta-ensemble-v1",
                 "scoring_format": str(available["dna_adaptive"]["scoring_format"]),
                 "source_snapshot": str(available["dna_adaptive"]["source_snapshot"]),
+                "interval_calibration": (
+                    f"walk_forward_split_conformal_{interval_coverage:.0%}"
+                    if calibrated_radius is not None else "uncalibrated_model_interval_fallback"
+                ),
+                "interval_sample_count": interval_counts[pos],
                 "_adaptive_rank": int(available["dna_adaptive"]["rank"]),
                 "_specialist_rank": specialist_rank.get(player_id, int(available["dna_adaptive"]["rank"])),
                 "_weights": weights,
@@ -257,7 +302,7 @@ def build_position_champion_ledger(
             else:
                 rank_model = "dna_adaptive"
             interval_radius = (
-                _nearest_rank(point_mae[point_model], interval_coverage)
+                _conformal_radius(point_mae[point_model], interval_coverage)
                 if len(point_mae[point_model]) >= min_interval_samples else None
             )
             selected_by_position[pos] = (point_model, rank_model, interval_radius)

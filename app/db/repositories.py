@@ -32,6 +32,16 @@ def store_evidence(session: Session, record: EvidenceRecord) -> EvidenceRow:
             and existing.state == record.state.value
             and existing.source_url == record.source_url
             and existing.payload_sha256 == record.payload_sha256
+            and (
+                None
+                if existing.observed_at is None
+                else (
+                    existing.observed_at.replace(tzinfo=UTC)
+                    if existing.observed_at.tzinfo is None
+                    else existing.observed_at.astimezone(UTC)
+                )
+            )
+            == record.observed_at
         )
 
     existing = session.scalar(select(EvidenceRow).where(*identity))
@@ -49,6 +59,7 @@ def store_evidence(session: Session, record: EvidenceRecord) -> EvidenceRow:
         provider_record_id=record.provider_record_id,
         state=record.state.value,
         retrieved_at=record.retrieved_at,
+        observed_at=record.observed_at,
         source_url=record.source_url,
         payload_sha256=record.payload_sha256,
     )

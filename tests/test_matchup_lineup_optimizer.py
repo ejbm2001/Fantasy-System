@@ -211,3 +211,8 @@ def test_optimizer_supports_superflex_eligibility_for_qb_rb_wr_te():
     result = optimize_matchup_lineup(data)
     assert result["starters"][1]["slot"] == "SUPERFLEX1"
     assert result["starters"][1]["player_id"] == "boom"
+
+
+def test_optimizer_fails_closed_for_unsupported_idp_slots():
+    with pytest.raises(ValidationError, match="supported positions"):
+        optimize_matchup_lineup(payload(slot_counts={"IDP": 1}))

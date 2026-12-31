@@ -194,9 +194,11 @@ def normalize_usage_payload(
                 f"{contract.source_name}\x1f{record_id}".encode()
             ).hexdigest()[:24]
             stale = now_utc - observed > max_age
+            future_dated = observed > now_utc or retrieved_utc > now_utc
             evidence = EvidenceRecord(
                 evidence_id=evidence_id,
-                status=EvidenceStatus.UNKNOWN if stale else EvidenceStatus.VERIFIED,
+                status=(EvidenceStatus.UNKNOWN if stale or future_dated
+                        else EvidenceStatus.VERIFIED),
                 source=contract.source_name,
                 retrieved_at=retrieved_utc,
                 statement=f"Provider usage record {record_id} for {player} ({team})",

@@ -126,6 +126,15 @@ class UsageFeedTests(unittest.TestCase):
         self.assertEqual(len(result.observations), 0)
         self.assertEqual(len(result.rejected), 2)
 
+    def test_small_future_clock_skew_is_accepted_but_not_verified(self):
+        row = self.record("future-clock")
+        row["record"]["updated_at"] = "2026-12-16T12:05:00Z"
+        result = normalize_usage_payload(self.payload(row),
+            contract=self.contract,
+            retrieved_at=self.now + timedelta(minutes=5), now=self.now)
+        self.assertEqual(len(result.observations), 1)
+        self.assertEqual(result.observations[0].evidence.status, EvidenceStatus.UNKNOWN)
+
     def test_missing_or_late_observed_timestamp_is_rejected(self):
         missing = self.record("missing")
         del missing["record"]["updated_at"]

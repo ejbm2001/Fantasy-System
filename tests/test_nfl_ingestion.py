@@ -193,7 +193,10 @@ def test_stale_and_future_claims_are_rejected(session):
         ingest_nfl_claim(
             session,
             source_key="trusted-feed",
-            claim=claim(retrieved_at=NOW - timedelta(hours=5)),
+            claim=claim(
+                retrieved_at=NOW - timedelta(hours=5),
+                observed_at=NOW - timedelta(hours=5, minutes=1),
+            ),
             now=NOW,
         )
     with pytest.raises(ValueError, match="future"):

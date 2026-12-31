@@ -25,6 +25,7 @@ def test_source_claim_and_fetch_audit_migrations_are_immutable(tmp_path, monkeyp
         "forecast_adjudication_events",
         "feed_fetch_audits",
         "source_governance",
+        "source_governance_events",
     }.issubset(tables)
     assert "feed_urls" in {column["name"] for column in inspector.get_columns("source_registry")}
     assert "observed_at" in {column["name"] for column in inspector.get_columns("evidence_records")}
@@ -44,6 +45,15 @@ def test_source_claim_and_fetch_audit_migrations_are_immutable(tmp_path, monkeyp
             )
         """), {"now": now})
         connection.execute(text("""
+            INSERT INTO source_governance_events (
+                id, provider_key, policy_version, action, policy_snapshot,
+                reviewed_by, review_reference, recorded_at
+            ) VALUES (
+                'governance-event-1', 'official-example', 'v1', 'created', '{}',
+                'operator-1', 'review-ref-1', :now
+            )
+        """), {"now": now})
+        connection.execute(text("""
             INSERT INTO source_claims (
                 id, fingerprint, source_key, publisher_name, publisher_url,
                 subject_type, subject_id, claim_type, evidence_class, claim_text,
@@ -60,5 +70,9 @@ def test_source_claim_and_fetch_audit_migrations_are_immutable(tmp_path, monkeyp
             connection.execute(text("UPDATE source_claims SET claim_text='rewritten' WHERE id='claim-1'"))
         with pytest.raises(DBAPIError, match="append-only"):
             connection.execute(text("DELETE FROM source_claims WHERE id='claim-1'"))
+        with pytest.raises(DBAPIError, match="source governance history is immutable"):
+            connection.execute(text("UPDATE source_governance_events SET policy_version='v2' WHERE id='governance-event-1'"))
+        with pytest.raises(DBAPIError, match="source governance history is immutable"):
+            connection.execute(text("DELETE FROM source_governance_events WHERE id='governance-event-1'"))
     engine.dispose()
     get_settings.cache_clear()

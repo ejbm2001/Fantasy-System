@@ -5,7 +5,7 @@ def test_five_year_pool_uses_disjoint_season_week_keys_and_keeps_yearly_comparis
     model_names = (
         "preseason_only", "rolling_mean", "dna_adaptive",
         "dna_calibrated", "dna_position_specialist",
-        "dna_position_champion", "dna_meta_ensemble",
+        "dna_position_champion", "dna_meta_ensemble", "dna_position_specialist_conformal",
     )
     reports = []
     for season, base_mae, challenger_mae in ((2021, 11.0, 10.0), (2022, 10.0, 11.0)):
@@ -37,6 +37,7 @@ def test_five_year_pool_uses_disjoint_season_week_keys_and_keeps_yearly_comparis
     assert scorecards["dna_adaptive"]["RB"]["n"] == 2
     assert scorecards["dna_position_champion"]["RB"]["n"] == 2
     assert scorecards["dna_meta_ensemble"]["RB"]["n"] == 2
+    assert scorecards["dna_position_specialist_conformal"]["RB"]["n"] == 2
     assert result["year_to_year_consistency"]["RB"]["dna_adaptive"] == {
         "seasons_with_lower_mae_than_preseason": 1,
         "seasons_tested": 2,
@@ -55,6 +56,7 @@ def test_year_to_year_metrics_do_not_count_missing_baseline_samples():
             "dna_position_specialist": [],
             "dna_position_champion": [],
             "dna_meta_ensemble": [],
+            "dna_position_specialist_conformal": [],
         },
         "_actual_results": [],
     }]

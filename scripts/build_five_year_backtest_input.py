@@ -17,7 +17,7 @@ from pathlib import Path
 try:
     from .build_2026_backtest_input import (
         BASE, SCORING_FORMAT, SKILL_POSITIONS, POSITION_MAP,
-        fetch, csv_rows, number, kickoff_for, completed, canonical_team,
+        fetch, csv_rows, number, kickoff_for, completed, canonical_team, team_id_for_target_season,
         load_long_td_counts, player_points, defense_points, index_games,
         season_scores,
     )
@@ -187,7 +187,12 @@ def build_season_payload(
         long_prior, rookie_year,
     )
     player_scores, player_positions, position_prior, rookie_prior, defense_profile = prior
-    defense_prior = defense_profile["team"]
+    defense_prior = {
+        team_id_for_target_season(
+            str(team).removeprefix("DST:"), prior_season, season
+        ): value
+        for team, value in defense_profile["team"].items()
+    }
     league_defense_prior = defense_profile["league"]
 
     season_games = [

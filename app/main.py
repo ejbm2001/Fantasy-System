@@ -195,7 +195,9 @@ def upsert_source_governance(
     if source is None:
         raise HTTPException(status_code=404, detail="Source is not registered")
     if payload.active and not source.enabled:
-        raise HTTPException(status_code=409, detail="A disabled source cannot have active governance")
+        raise HTTPException(
+            status_code=409, detail="A disabled source cannot have active governance"
+        )
     supported_categories = {item.strip().lower() for item in (source.supported_categories or [])}
     requested_categories = {item.strip().lower() for item in payload.freshness_seconds}
     if not requested_categories or not requested_categories.issubset(supported_categories):

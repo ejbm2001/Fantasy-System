@@ -86,6 +86,7 @@ class FakeSportsDataIO:
                 "PlayerID": 123,
                 "InjuryID": 45,
                 "Status": "Questionable",
+                "Updated": "2026-12-07T06:00:00",
             }
         ]
 
@@ -100,6 +101,7 @@ class FakeSportsDataIO:
                         "PlayerID": 123,
                         "DepthOrder": 1,
                         "Position": "WR",
+                        "Updated": "2026-12-07T06:00:00",
                     }
                 ],
                 "Defense": [],
@@ -117,6 +119,7 @@ class FakeSportsDataIO:
                 "FormerTeam": "KC",
                 "Date": "2026-12-07T10:00:00",
                 "Note": "Test Player traded",
+                "Updated": "2026-12-07T06:00:00",
             }
         ]
 
@@ -127,6 +130,7 @@ class FakeSportsDataIO:
             "DeclaredInactive": self.declared_inactive,
             "ScoringFormat": "ppr",
             "StandardDeviation": 5.0,
+            "Updated": "2026-12-07T06:00:00",
         }
         if self.game_date is not None:
             row["GameDate"] = self.game_date
@@ -191,14 +195,18 @@ def test_ingests_documented_provider_feeds_through_crosswalk_and_safety_store(se
     assert by_category["player_identity"].value == "Test Player"
     assert by_category["team_assignment"].value == "NYJ"
     assert by_category["injury"].value == "questionable"
+    assert by_category["injury"].observed_at == datetime(2026, 12, 7, 11, tzinfo=UTC)
     assert by_category["game_status"].value == "inactive"
     assert by_category["depth_chart"].value == "starter"
+    assert by_category["depth_chart"].observed_at == datetime(2026, 12, 7, 11, tzinfo=UTC)
     assert by_category["transaction"].value == "completed:traded:NYJ"
+    assert by_category["transaction"].observed_at == datetime(2026, 12, 7, 11, tzinfo=UTC)
     projection = json.loads(by_category["projection"].value)
     assert projection["player_id"] == "nfl:player:test"
     assert projection["projected_points"] == 15.2
     assert projection["scoring_format"] == "ppr"
     assert projection["standard_deviation"] == 5.0
+    assert by_category["projection"].observed_at == datetime(2026, 12, 7, 11, tzinfo=UTC)
     assert projection["kickoff_at"] == "2026-12-13T18:00:00+00:00"
     assert result["status"] == "ingested"
     assert result["unmapped_count"] == 0
@@ -280,7 +288,7 @@ def test_inconsistent_profile_and_transaction_team_claims_create_conflict(sessio
     assert result["status"] == "ingested_with_conflicts"
 
 
-def test_no_injury_report_is_not_mislabeled_as_healthy(session):
+def test_missing_injury_feed_does_not_infer_not_reported_or_healthy(session):
     client = FakeSportsDataIO(injury_status=None, include_injury=False)
     ingest_sportsdataio_feeds(
         session,
@@ -291,9 +299,7 @@ def test_no_injury_report_is_not_mislabeled_as_healthy(session):
         retrieved_at=NOW,
     )
     injury = session.scalar(select(EvidenceRow).where(EvidenceRow.category == "injury"))
-    assert injury is not None
-    assert injury.value == "not_reported"
-    assert injury.state == EvidenceState.NOT_REPORTED.value
+    assert injury is None
 
 
 def test_not_declared_inactive_is_not_claimed_as_confirmed_active(session):

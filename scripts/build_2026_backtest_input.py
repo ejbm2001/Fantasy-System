@@ -281,7 +281,6 @@ def team_id_for_target_season(
 ) -> str:
     """Translate a historical stats ID to the franchise ID used by target schedule."""
     value = canonical_team(team, source_season)
-    source_year = int(source_season)
     target_year = int(target_season)
     if value == "SD" and target_year >= 2017:
         return "LAC"

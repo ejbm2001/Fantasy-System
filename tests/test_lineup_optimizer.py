@@ -35,9 +35,11 @@ def test_optimizer_fills_legal_slots_and_uses_flex_for_best_cross_position_value
     ], {"QB": 1, "RB": 2, "WR": 2, "TE": 1, "FLEX": 1, "K": 1, "DEF": 1})
     result = optimize_legal_lineup(data)
     assigned = {row["slot"]: row["player_id"] for row in result["starters"]}
-    assert assigned["FLEX1"] == "flex-wr"
+    # WR1/WR2/FLEX are interchangeable WR-eligible slots; assert the
+    # globally optimal player set rather than depending on tie-break ordering.
+    assert {assigned["WR1"], assigned["WR2"], assigned["FLEX1"]} == {"wr1", "wr2", "flex-wr"}
     assert assigned["TE1"] == "flex-te"
-    assert assigned["WR2"] == "wr2"
+    assert result["projected_starter_points"] == 108
     assert len(set(assigned.values())) == 9
     assert result["starter_count"] == 9
     assert result["is_matchup_win_probability_optimized"] is False

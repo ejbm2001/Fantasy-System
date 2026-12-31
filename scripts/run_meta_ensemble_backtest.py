@@ -10,6 +10,7 @@ from dna.blind_backtest import ActualResult, score_locked_recommendations
 from dna.position_meta_ensemble import (
     build_meta_ensemble_ledger,
     build_position_champion_ledger,
+    build_specialist_conformal_ledger,
 )
 from run_blind_backtest import run as run_base, score_flex_pool
 
@@ -48,6 +49,17 @@ def run(
     champion_scores = score_locked_recommendations(champion_ledger, actuals)
     champion_scores["FLEX"] = score_flex_pool(champion_ledger, actuals)
 
+    specialist_conformal_ledger = build_specialist_conformal_ledger(
+        base["ledgers"]["dna_position_specialist"], actuals, payload["weeks"],
+        min_interval_samples=30, interval_coverage=0.80,
+    )
+    specialist_conformal_scores = score_locked_recommendations(
+        specialist_conformal_ledger, actuals
+    )
+    specialist_conformal_scores["FLEX"] = score_flex_pool(
+        specialist_conformal_ledger, actuals
+    )
+
     comparison_ledgers = {
         **base["ledgers"],
         "dna_meta_ensemble": meta_ledger,
@@ -76,6 +88,9 @@ def run(
         "position_champion_model": "dna_position_champion_v1",
         "position_champion_scorecards": champion_scores,
         "position_champion_choices_by_week_and_position": champion_choices,
+        "specialist_conformal_interval_model": "dna-position-specialist-conformal-v1",
+        "specialist_conformal_interval_scorecards": specialist_conformal_scores,
+        "specialist_conformal_interval_ledger": specialist_conformal_ledger,
         "paired_week_cluster_bootstrap": statistical_comparison,
         "base_model_scorecards": base["model_scorecards"],
         "meta_ensemble_ledger": meta_ledger,
@@ -89,6 +104,7 @@ def run(
             "Point accuracy and ranking accuracy are scored separately.",
             "Paired week-cluster bootstrap compares models on the exact intersection of eligible players.",
             "The bootstrap resamples full weeks to preserve within-slate dependence.",
+            "The specialist conformal interval challenger preserves the specialist point forecast and calibrates only its intervals from prior finalized absolute errors.",
             "All challengers remain experimental; confidence intervals do not establish future performance.",
         ],
     }

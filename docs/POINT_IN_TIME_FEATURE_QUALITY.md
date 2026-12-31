@@ -24,8 +24,9 @@ For a specific forecast cutoff and league context, evidence is rejected when:
 - Season does not match or feature week is later than the target week.
 - The source is not in a configured allowlist.
 - A configured feature-specific freshness limit is exceeded.
+- A required feature is absent after validation.
 
-Freshness is calculated from observation time, not ingestion time. No configured maximum age means no age-based rejection; it does not mean the evidence is guaranteed fresh.
+Freshness is calculated from observation time, not ingestion time. No configured maximum age means no age-based rejection; it does not mean the evidence is guaranteed fresh. An empty evidence batch is never eligible. Callers must declare required features for each model/decision context; missing ones remain explicit and block eligibility.
 
 ## Conflict handling
 
@@ -43,12 +44,12 @@ Model adapters must call `validate_feature_evidence` before feature transformati
 - Exact single-league/single-scoring-context validation per call.
 - Conflict groups use entity ID + feature name; upstream callers must submit one forecast context at a time.
 - The gate does not fetch, authenticate or verify provider data itself.
-- It does not yet enforce feature-specific mandatory fields, source signatures, entity crosswalks, or database persistence.
+- It does not yet enforce source signatures, entity crosswalks, or database persistence.
 - It is not yet connected to the live production orchestrator.
 
 ## Acceptance tests
 
-Tests cover pre-cutoff observation and ingestion, timezone awareness, freshness, source allowlists, exact league/scoring scope, season/week boundaries, duplicate handling, conflicting sources, finite values and batch rejection reporting.
+Tests cover pre-cutoff observation and ingestion, timezone awareness, freshness, source allowlists, exact league/scoring scope, season/week boundaries, duplicate handling, conflicting sources, finite values, missing required features, empty batches and rejection reporting.
 
 ## Promotion rule
 

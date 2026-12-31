@@ -245,13 +245,32 @@ def build_season_payload(
         )
 
     actual_results = []
+    defense_coverage = {}
     for week in completed_weeks:
-        expected_defenses = len(games_by_week[week]) * 2
-        if len(defense_actuals[week]) != expected_defenses:
+        expected_teams = {
+            str(team or "").upper()
+            for game in games_by_week[week]
+            for team in (game.get("home_team"), game.get("away_team"))
+            if str(team or "").strip()
+        }
+        observed_teams = set(defense_actuals[week])
+        unexpected_teams = sorted(observed_teams - expected_teams)
+        if unexpected_teams:
             raise RuntimeError(
-                f"{season} week {week}: {len(defense_actuals[week])} DST rows; "
-                f"expected {expected_defenses}"
+                f"{season} week {week}: unexpected DST teams in source: {unexpected_teams}"
             )
+        missing_teams = sorted(expected_teams - observed_teams)
+        defense_coverage[str(week)] = {
+            "expected_teams": len(expected_teams),
+            "observed_teams": len(observed_teams),
+            "coverage_rate": (
+                round(len(observed_teams) / len(expected_teams), 4)
+                if expected_teams else None
+            ),
+            "missing_teams": missing_teams,
+            "status": "complete" if not missing_teams else "partial_source_coverage",
+            "policy": "missing team-defense outcomes remain missing; never impute zero",
+        }
         for player_id, (pos, points, final_at, source) in player_actuals[week].items():
             actual_results.append({
                 "player_id": player_id, "position": pos, "week": week,
@@ -383,6 +402,11 @@ def build_season_payload(
             "player_stat_rows": len(player_rows),
             "team_stat_rows": len(team_rows),
             "weekly_roster_rows": len(roster_rows),
+            "defense_coverage_by_week": defense_coverage,
+            "defense_weeks_with_missing_team_outcomes": [
+                int(week) for week, item in defense_coverage.items()
+                if item["status"] != "complete"
+            ],
         },
         "methodology_notes": [
             f"Season {season} preseason priors use {prior_season} data only.",

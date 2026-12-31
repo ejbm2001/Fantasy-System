@@ -10,7 +10,7 @@ from collections import Counter
 from datetime import datetime
 from math import isfinite
 import re
-from typing import Mapping, Sequence
+from collections.abc import Mapping, Sequence
 
 STRICT_TIMESTAMP_SEMANTICS = {"source_observed", "published"}
 AUTHORIZED_TRUST_TIERS = {"primary_authorized", "secondary_corroboration"}
@@ -52,6 +52,9 @@ def _validate_record(record: Mapping, index: int) -> dict:
     retrieved = _parse_timestamp(record["retrieved_at"], "retrieved_at")
     if observed > retrieved:
         raise ValueError("observed_at cannot be later than retrieved_at")
+    for field in ("timestamp_semantics", "trust_tier", "license_status"):
+        if not isinstance(record[field], str):
+            raise ValueError(f"{field} must be a string")
     if record["timestamp_semantics"] not in STRICT_TIMESTAMP_SEMANTICS | {"proxy", "unknown"}:
         raise ValueError("unsupported timestamp_semantics")
     if record["trust_tier"] not in AUTHORIZED_TRUST_TIERS | {"unreviewed", "untrusted"}:

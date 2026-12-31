@@ -7,6 +7,8 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.services.platform_projection_benchmark import platform_projection_comparison_report
+
 from app.db.predictions import PredictionOutcomeRow, PredictionRow
 from dna.calibration import ForecastRecord, OutcomeObservation, build_calibration_report
 
@@ -115,6 +117,7 @@ def prediction_calibration_report(
     )
     report.update(
         {
+            "platform_comparison": platform_projection_comparison_report(rows),
             "owner_id": owner_id,
             "season": season,
             "week": week,

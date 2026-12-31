@@ -185,3 +185,59 @@ def test_meta_ensemble_specialist_ranks_are_position_local():
     # signal is ranked within RB rather than against unrelated QB projections.
     assert rb["rb-b"] == 1
     assert rb["rb-a"] > rb["rb-b"]
+
+
+def test_champion_intervals_calibrate_from_prior_errors_only():
+    ledgers = {model: [] for model in BASE_MODELS}
+    actuals = []
+    for index in range(40):
+        player = f"p-{index}"
+        actuals.append(
+            ActualResult(player, "RB", 1, 10.0 + index,
+                         "2026-09-12T01:00:00Z", "final")
+        )
+        for model in BASE_MODELS:
+            ledgers[model].append(_row(model, 1, player, 10.0, rank=index + 1))
+            ledgers[model].append({
+                **_row(model, 2, player, 20.0, rank=index + 1),
+                "lower_points": 15.0,
+                "upper_points": 25.0,
+            })
+    ledger, choices = build_position_champion_ledger(
+        ledgers, actuals,
+        [{"week": 1, "issued_at": "2026-09-11T00:00:00Z"},
+         {"week": 2, "issued_at": "2026-09-13T00:00:00Z"}],
+        min_point_samples=20, min_rank_weeks=1, min_interval_samples=30,
+        interval_coverage=0.80,
+    )
+    week_two = [row for row in ledger if row["week"] == 2]
+    assert choices["2:RB"]["interval_model"] == "dna_adaptive"
+    assert choices["2:RB"]["interval_coverage_target"] == 0.80
+    assert all(row["interval_calibration"] == "walk_forward_abs_error_80%" for row in week_two)
+    assert all(row["lower_points"] == -12.0 for row in week_two)
+    assert all(row["upper_points"] == 52.0 for row in week_two)
+
+
+def test_champion_intervals_fall_back_when_prior_error_sample_is_small():
+    ledgers = {model: [] for model in BASE_MODELS}
+    actuals = []
+    for index in range(10):
+        player = f"p-{index}"
+        actuals.append(
+            ActualResult(player, "RB", 1, 12.0,
+                         "2026-09-12T01:00:00Z", "final")
+        )
+        for model in BASE_MODELS:
+            ledgers[model].append(_row(model, 1, player, 10.0, rank=index + 1))
+            ledgers[model].append(_row(model, 2, player, 20.0, rank=index + 1))
+    ledger, choices = build_position_champion_ledger(
+        ledgers, actuals,
+        [{"week": 1, "issued_at": "2026-09-11T00:00:00Z"},
+         {"week": 2, "issued_at": "2026-09-13T00:00:00Z"}],
+        min_point_samples=5, min_rank_weeks=1, min_interval_samples=30,
+    )
+    week_two = [row for row in ledger if row["week"] == 2]
+    assert choices["2:RB"]["interval_coverage_target"] is None
+    assert all(row["interval_calibration"] == "uncalibrated_fallback" for row in week_two)
+    assert all(row["lower_points"] == 18.0 for row in week_two)
+    assert all(row["upper_points"] == 22.0 for row in week_two)

@@ -68,7 +68,6 @@ from app.services.prediction_ledger import record_prediction
 from app.services.prediction_calibration import prediction_calibration_report
 from app.services.platform_projection_benchmark import (
     build_platform_projection_snapshot,
-    platform_projection_comparison_report,
 )
 from app.services.probability_forecasts import (
     probability_calibration_report,

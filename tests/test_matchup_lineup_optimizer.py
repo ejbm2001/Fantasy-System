@@ -200,3 +200,14 @@ def test_optimizer_rejects_blank_identity_fields():
 def test_optimizer_fails_closed_when_scenario_evaluation_budget_is_exceeded():
     with pytest.raises(ValueError, match="scenario evaluation budget exceeded"):
         optimize_matchup_lineup(payload(max_candidate_scenario_evaluations=1))
+
+
+def test_optimizer_supports_superflex_eligibility_for_qb_rb_wr_te():
+    data = payload(
+        slot_counts={"QB": 1, "SUPERFLEX": 1},
+        opponent_lineup={"QB1": "opp", "SUPERFLEX1": "opp-flex"},
+        opponent_eligible_positions={"opp": ["QB"], "opp-flex": ["WR"]},
+    )
+    result = optimize_matchup_lineup(data)
+    assert result["starters"][1]["slot"] == "SUPERFLEX1"
+    assert result["starters"][1]["player_id"] == "boom"

@@ -11,7 +11,10 @@ import argparse
 import json
 from pathlib import Path
 
-from scripts import build_five_year_backtest_input as source_builder
+try:
+    from scripts import build_five_year_backtest_input as source_builder
+except ModuleNotFoundError:  # direct script execution puts scripts/ on sys.path
+    import build_five_year_backtest_input as source_builder
 
 FIRST_TEST_SEASON = 2016
 LAST_TEST_SEASON = 2026

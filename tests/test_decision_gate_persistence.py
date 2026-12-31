@@ -107,8 +107,7 @@ def test_other_player_evidence_cannot_satisfy_target_player(session):
     result = evaluate_persisted_player_evidence(session, ["nfl:player:target"])["nfl:player:target"]
 
     assert result.status == GateStatus.BLOCK
-    assert len(result.reasons) == 2 * len(REQUIRED_PLAYER_DECISION_CATEGORIES)
-    assert any("source_not_enabled" in reason for reason in result.reasons)
+    assert len(result.reasons) == len(REQUIRED_PLAYER_DECISION_CATEGORIES)
 
 
 def test_persisted_gate_blocks_stale_and_unverified_evidence(session):
@@ -189,4 +188,5 @@ def test_disabled_or_unregistered_source_cannot_supply_verified_evidence(session
     result = evaluate_persisted_player_evidence(session, ["nfl:player:1"])["nfl:player:1"]
 
     assert result.status == GateStatus.BLOCK
-    assert len(result.reasons) == len(REQUIRED_PLAYER_DECISION_CATEGORIES)
+    assert len(result.reasons) == 2 * len(REQUIRED_PLAYER_DECISION_CATEGORIES)
+    assert any("source_not_enabled" in reason for reason in result.reasons)

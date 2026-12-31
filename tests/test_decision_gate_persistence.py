@@ -5,7 +5,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
-from app.db.models import EvidenceRow, SourceRegistryRow
+from app.db.models import EvidenceRow, SourceGovernanceRow, SourceRegistryRow
 from app.services.decision_gate import (
     REQUIRED_PLAYER_DECISION_CATEGORIES,
     GateStatus,
@@ -42,6 +42,17 @@ def add_complete_evidence(session, player_id, *, retrieved_at=None, prefix="feed
             )
         )
         session.flush()
+    if session.get(SourceGovernanceRow, "trusted-feed") is None:
+        session.add(SourceGovernanceRow(
+            provider_key="trusted-feed", trust_tier="primary_authorized",
+            license_status="confirmed", timestamp_semantics="source_observed_at",
+            supported_entity_types=["player"],
+            freshness_seconds={category.value: 86400 for category in REQUIRED_PLAYER_DECISION_CATEGORIES},
+            policy_version="test-v1", reviewed_by="test-operator",
+            review_reference="test://source-approval",
+            reviewed_at=datetime.now(UTC) - timedelta(days=1), active=True,
+        ))
+        session.flush()
     categories = sorted(REQUIRED_PLAYER_DECISION_CATEGORIES, key=lambda item: item.value)
     for index, category in enumerate(categories):
         session.add(
@@ -54,6 +65,7 @@ def add_complete_evidence(session, player_id, *, retrieved_at=None, prefix="feed
                 provider_record_id=f"{prefix}-{index}",
                 state="verified",
                 retrieved_at=timestamp,
+                observed_at=timestamp - timedelta(seconds=30),
             )
         )
     session.commit()
@@ -129,6 +141,14 @@ def test_persisted_gate_blocks_conflicting_verified_claims(session):
             enabled=True,
         )
     )
+    session.add(SourceGovernanceRow(
+        provider_key="second-trusted-feed", trust_tier="primary_authorized",
+        license_status="confirmed", timestamp_semantics="source_observed_at",
+        supported_entity_types=["player"], freshness_seconds={"team_assignment": 86400},
+        policy_version="test-v1", reviewed_by="test-operator",
+        review_reference="test://source-approval",
+        reviewed_at=datetime.now(UTC) - timedelta(days=1), active=True,
+    ))
     session.add(
         EvidenceRow(
             entity_type="player",
@@ -139,6 +159,7 @@ def test_persisted_gate_blocks_conflicting_verified_claims(session):
             provider_record_id="conflict-1",
             state="verified",
             retrieved_at=datetime.now(UTC),
+            observed_at=datetime.now(UTC) - timedelta(seconds=30),
         )
     )
     session.commit()

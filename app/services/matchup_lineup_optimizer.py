@@ -234,12 +234,12 @@ def optimize_matchup_lineup(
     payload = MatchupLineupOptimizationRequest.model_validate(request)
     slots = [f"{pos}{index + 1}" for pos, count in payload.slot_counts.items() for index in range(count)]
     starter_count = len(slots)
+    locked_ids = set(payload.locked_assignments.values())
     available = tuple(
         player for player in payload.roster
         if player.availability_status not in _UNAVAILABLE_STATUSES
         and (player.availability_status != "played" or player.player_id in locked_ids)
     )
-    locked_ids = set(payload.locked_assignments.values())
     if len(available) < starter_count:
         raise ValueError("not enough available roster players to fill lineup")
     eligible_count = comb(len(available), starter_count)

@@ -6,6 +6,7 @@ from dna.blind_backtest import (
     PregameProjection,
     eligible_features,
     generate_adaptive_recommendations,
+    generate_ewma_recommendations,
     generate_calibrated_recommendations,
     generate_position_specialist_recommendations,
     generate_simple_recommendations,
@@ -296,3 +297,41 @@ def test_flex_scorecard_reports_uncertainty_coverage_and_width():
     report = score_flex_pool(ledger, actuals)
     assert report["prediction_interval_coverage"] == 0.5
     assert report["mean_prediction_interval_width"] == 7.0
+
+
+
+def test_ewma_challenger_weights_recent_games_more_than_old_games():
+    players = [{"player_id": "p1", "position": "WR", "name": "Player",
+                "preseason_prior": 10.0}]
+    recent_up = generate_ewma_recommendations(
+        players, week=5, issued_at="2026-10-01T12:00:00Z",
+        model_version="dna-ewma-v1", prior_points={"p1": [5.0, 10.0, 20.0, 30.0]},
+    )[0]
+    reversed_history = generate_ewma_recommendations(
+        players, week=5, issued_at="2026-10-01T12:00:00Z",
+        model_version="dna-ewma-v1", prior_points={"p1": [30.0, 20.0, 10.0, 5.0]},
+    )[0]
+    assert recent_up.projected_points > reversed_history.projected_points
+
+
+def test_ewma_challenger_shrinks_small_samples_to_preseason_prior():
+    players = [{"player_id": "p1", "position": "RB", "name": "Player",
+                "preseason_prior": 12.0}]
+    row = generate_ewma_recommendations(
+        players, week=2, issued_at="2026-09-17T12:00:00Z",
+        model_version="dna-ewma-v1", prior_points={"p1": [40.0]},
+    )[0]
+    assert 12.0 < row.projected_points < 40.0
+    assert row.lower_points <= row.projected_points <= row.upper_points
+
+
+@pytest.mark.parametrize("kwargs", [{"decay": 0}, {"decay": 1}, {"prior_strength": 0}])
+def test_ewma_challenger_rejects_invalid_hyperparameters(kwargs):
+    with pytest.raises(ValueError):
+        generate_ewma_recommendations(
+            [{"player_id": "p1", "position": "QB", "name": "Player",
+              "preseason_prior": 20.0}],
+            week=2, issued_at="2026-09-17T12:00:00Z",
+            model_version="dna-ewma-v1", prior_points={"p1": [20.0, 25.0]},
+            **kwargs,
+        )

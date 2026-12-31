@@ -112,3 +112,39 @@ def test_generator_rejects_stale_environment_data():
     )
     with pytest.raises(ValueError, match="stale or future-dated"):
         generate_joint_matchup_scenarios(invalid, now=NOW)
+
+
+
+def test_joint_outcome_samples_preserve_player_dependence():
+    base = request().environments[0].model_dump()
+    base["probability"] = 1.0
+    base["player_outcomes"] = {}
+    base["joint_outcome_samples"] = [
+        {"qb-a": 30, "wr-a": 20, "qb-b": 10, "wr-b": 5},
+        {"qb-a": 10, "wr-a": 5, "qb-b": 30, "wr-b": 20},
+    ]
+    result = generate_joint_matchup_scenarios(
+        request(environments=[base], samples_per_environment=20), now=NOW
+    )
+    rows = [scenario.player_points for scenario in result["matchup"].scenarios]
+    assert all(
+        (row["qb-a"], row["wr-a"], row["qb-b"], row["wr-b"])
+        in {(30.0, 20.0, 10.0, 5.0), (10.0, 5.0, 30.0, 20.0)}
+        for row in rows
+    )
+    assert result["generation"]["dependence_assumption"] == "empirical_joint_player_outcomes"
+    assert result["generation"]["joint_environment_count"] == 1
+    assert result["generation"]["independent_environment_count"] == 0
+    assert result["generation"]["calibrated"] is False
+
+
+def test_joint_outcome_samples_reject_incomplete_or_inconsistent_player_rows():
+    base = request().environments[0].model_dump()
+    base["probability"] = 1.0
+    base["player_outcomes"] = {}
+    base["joint_outcome_samples"] = [
+        {"qb-a": 20, "wr-a": 10, "qb-b": 15, "wr-b": 8},
+        {"qb-a": 18, "wr-a": 9, "qb-b": 16},
+    ]
+    with pytest.raises(ValidationError, match="same player identities"):
+        request(environments=[base])

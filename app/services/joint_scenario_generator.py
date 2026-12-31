@@ -25,7 +25,8 @@ class GameEnvironmentDistribution(BaseModel):
 
     label: str = Field(min_length=1, max_length=120)
     probability: float = Field(gt=0, le=1)
-    player_outcomes: dict[str, list[float]] = Field(min_length=1)
+    player_outcomes: dict[str, list[float]] = Field(default_factory=dict)
+    joint_outcome_samples: list[dict[str, float]] | None = None
     source: str = Field(min_length=1, max_length=160)
     source_record_id: str = Field(min_length=1, max_length=160)
     model_version: str = Field(min_length=1, max_length=80)
@@ -57,6 +58,38 @@ class GameEnvironmentDistribution(BaseModel):
         ):
             raise ValueError("each player requires at least two finite, nonnegative outcome samples")
         return values
+
+    @field_validator("joint_outcome_samples")
+    @classmethod
+    def finite_joint_samples(
+        cls, samples: list[dict[str, float]] | None
+    ) -> list[dict[str, float]] | None:
+        if samples is None:
+            return None
+        if len(samples) < 2 or any(
+            not row
+            or any(
+                not player_id.strip()
+                or not isfinite(float(points))
+                or float(points) < 0
+                for player_id, points in row.items()
+            )
+            for row in samples
+        ):
+            raise ValueError("joint outcome samples require at least two complete finite nonnegative rows")
+        expected = set(samples[0])
+        if any(set(row) != expected for row in samples):
+            raise ValueError("every joint outcome sample must contain the same player identities")
+        return samples
+
+    @model_validator(mode="after")
+    def require_outcome_distribution(self):
+        if not self.player_outcomes and not self.joint_outcome_samples:
+            raise ValueError("provide player_outcomes or joint_outcome_samples")
+        if self.player_outcomes and self.joint_outcome_samples:
+            if set(self.player_outcomes) != set(self.joint_outcome_samples[0]):
+                raise ValueError("independent and joint distributions must cover the same players")
+        return self
 
 
 class JointScenarioGenerationRequest(BaseModel):
@@ -116,7 +149,12 @@ def generate_joint_matchup_scenarios(
     if not all_ids:
         raise ValueError("both complete starting lineups are required")
     for environment in payload.environments:
-        if set(environment.player_outcomes) != all_ids:
+        distribution_ids = (
+            set(environment.joint_outcome_samples[0])
+            if environment.joint_outcome_samples
+            else set(environment.player_outcomes)
+        )
+        if distribution_ids != all_ids:
             raise ValueError(
                 f"environment {environment.label} must include exactly every player in both lineups"
             )
@@ -129,10 +167,18 @@ def generate_joint_matchup_scenarios(
     for environment in payload.environments:
         for sample_index in range(payload.samples_per_environment):
             label = f"{environment.label}:{sample_index + 1:04d}"
-            points = {
-                player_id: float(rng.choice(outcomes))
-                for player_id, outcomes in sorted(environment.player_outcomes.items())
-            }
+            if environment.joint_outcome_samples:
+                # Sample a complete row so observed teammate/opponent dependence survives.
+                points = {
+                    player_id: float(value)
+                    for player_id, value in rng.choice(environment.joint_outcome_samples).items()
+                }
+            else:
+                # Compatibility fallback; this does not preserve residual covariance.
+                points = {
+                    player_id: float(rng.choice(outcomes))
+                    for player_id, outcomes in sorted(environment.player_outcomes.items())
+                }
             scenarios.append(JointMatchupScenario(
                 label=label,
                 probability=environment.probability / payload.samples_per_environment,
@@ -163,18 +209,27 @@ def generate_joint_matchup_scenarios(
         "matchup": matchup,
         "scenario_provenance": provenance,
         "generation": {
-            "model_version": "dna-joint-scenario-generator-v1",
+            "model_version": "dna-joint-scenario-generator-v2",
             "scenario_count": len(scenarios),
             "environment_count": len(payload.environments),
             "samples_per_environment": payload.samples_per_environment,
             "random_seed": payload.random_seed,
-            "dependence_assumption": "conditional_independence_with_shared_environment_regimes",
+            "dependence_assumption": (
+                "empirical_joint_player_outcomes"
+                if all(item.joint_outcome_samples for item in payload.environments)
+                else "mixed_joint_and_independent_player_outcomes"
+                if any(item.joint_outcome_samples for item in payload.environments)
+                else "conditional_independence_with_shared_environment_regimes"
+            ),
+            "joint_environment_count": sum(bool(item.joint_outcome_samples) for item in payload.environments),
+            "independent_environment_count": sum(not bool(item.joint_outcome_samples) for item in payload.environments),
             "calibrated": False,
             "limitations": [
-                "Player outcomes are conditionally independent within each shared environment regime.",
-                "Cross-player residual covariance is not learned or estimated by this generator.",
+                "Joint samples preserve dependence only to the extent it is represented in the upstream rows.",
+                "Independent fallback environments do not preserve cross-player residual covariance.",
                 "Environment probabilities and player outcome samples must be supplied by verified upstream models.",
                 "Generated frequencies are Monte Carlo estimates, not validated win odds.",
+                "Representative, point-in-time historical joint samples and chronological calibration are required before production odds.",
             ],
         },
     }

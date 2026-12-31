@@ -4,8 +4,9 @@ This is an adapter contract, not a provider connection or production route.
 Callers must supply the exact decision scope and a configured SourceRegistry.
 """
 from __future__ import annotations
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, Callable, Sequence
+from typing import Any
 from .feature_quality import FeatureEvidence
 from .source_registry import SourcePolicyReport, SourceRegistry
 

@@ -85,6 +85,16 @@ def depth_chart_as_of(rows: list[dict], cutoff: datetime) -> list[dict]:
     ]
 
 
+def depth_chart_week_proxy(rows: list[dict], season: int, week: int) -> list[dict]:
+    """Return legacy week-labelled depth rows without claiming timestamp precision."""
+    return [
+        row for row in rows
+        if int(row.get("season") or 0) == season
+        and int(row.get("week") or 0) == week
+        and str(row.get("game_type") or "").upper() == "REG"
+    ]
+
+
 def transactions_before_cutoff(rows: list[dict], cutoff: datetime) -> list[dict]:
     # Transaction source has date precision, not a reliable time of day.
     # Exclude same-day records to avoid assuming an event preceded the forecast.
@@ -145,7 +155,15 @@ def build_audit(backtest_input: dict) -> dict:
             if cutoff is None:
                 raise RuntimeError(f"{season} week {week}: invalid issued_at timestamp")
             injury_rows = injuries_as_of(source_rows["injuries"], season, week, cutoff)
-            depth_rows = depth_chart_as_of(source_rows["depth_charts"], cutoff)
+            depth_has_timestamp = "dt" in source_manifest[f"depth_charts_{season}"]["columns"]
+            depth_rows = (
+                depth_chart_as_of(source_rows["depth_charts"], cutoff)
+                if depth_has_timestamp else []
+            )
+            depth_week_proxy = (
+                [] if depth_has_timestamp else
+                depth_chart_week_proxy(source_rows["depth_charts"], season, week)
+            )
             transaction_rows = transactions_before_cutoff(source_rows["transactions"], cutoff)
             snap_rows = [
                 row for row in source_rows["snap_counts"]
@@ -186,8 +204,19 @@ def build_audit(backtest_input: dict) -> dict:
                     "latest_snapshot_teams": len({
                         str(row.get("team") or "").upper() for row in depth_rows
                     }),
-                    "status": "point_in_time_eligible" if depth_rows else "no_prior_snapshot",
-                    "rule": "latest per-team dt <= forecast_cutoff",
+                    "week_labeled_proxy_rows": len(depth_week_proxy),
+                    "status": (
+                        "timestamped_snapshot_as_of_cutoff"
+                        if depth_has_timestamp and depth_rows
+                        else "week_labeled_proxy_no_publication_timestamp"
+                        if depth_week_proxy
+                        else "no_prior_snapshot"
+                    ),
+                    "rule": (
+                        "latest per-team dt <= forecast_cutoff"
+                        if depth_has_timestamp
+                        else "season + week + game_type=REG; no publication timestamp, proxy only"
+                    ),
                 },
                 "transactions": {
                     "eligible_rows": len(transaction_rows),

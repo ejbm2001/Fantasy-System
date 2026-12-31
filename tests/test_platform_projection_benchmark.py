@@ -31,7 +31,7 @@ def snapshot(**overrides):
 
 def pair(*, dna=18.0, platform=15.0, actual=20.0, scoring="ppr", player="player-1"):
     prediction = SimpleNamespace(
-        evidence_snapshot={"platform_projection": snapshot(projected_points=platform)},
+        evidence_snapshot={"platform_projection": snapshot(projected_points=platform, scoring_format=scoring)},
         subject_id=player,
         position="RB",
         scoring_format=scoring,
@@ -94,3 +94,13 @@ def test_report_does_not_claim_accuracy_when_no_platform_baseline_exists():
     report = platform_projection_comparison_report([(prediction, None)])
     assert report["status"] == "awaiting_paired_outcomes"
     assert report["captured_platform_baselines"] == 0
+
+
+
+def test_report_never_pools_different_scoring_formats():
+    report = platform_projection_comparison_report([
+        pair(dna=18.0, platform=15.0, actual=20.0, scoring="ppr"),
+        pair(dna=18.0, platform=15.0, actual=20.0, scoring="half_ppr"),
+    ])
+    assert report["platforms"]["Yahoo"]["ppr"]["paired_count"] == 1
+    assert report["platforms"]["Yahoo"]["half_ppr"]["paired_count"] == 1

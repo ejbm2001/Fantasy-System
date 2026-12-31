@@ -264,8 +264,13 @@ def index_games(rows: list[dict]) -> tuple[dict, dict]:
 def canonical_team(team: object, season: int) -> str:
     """Normalize historical franchise abbreviations to that season's schedule IDs."""
     value = str(team or "").strip().upper()
-    if int(season) <= 2019:
-        return {"LV": "OAK", "LAC": "SD"}.get(value, value)
+    year = int(season)
+    if year <= 2019 and value == "LV":
+        return "OAK"
+    # The Chargers moved from San Diego to Los Angeles for the 2017 season.
+    # nflverse's modern LAC abbreviation must map to SD only for 2016.
+    if year == 2016 and value == "LAC":
+        return "SD"
     return value
 
 

@@ -1,5 +1,3 @@
-from dataclasses import replace
-
 import pytest
 
 from dna.feature_quality import FeatureEvidence, validate_feature_evidence

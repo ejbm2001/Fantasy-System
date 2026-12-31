@@ -193,7 +193,7 @@ def test_champion_intervals_calibrate_from_prior_errors_only():
     for index in range(40):
         player = f"p-{index}"
         actuals.append(
-            ActualResult(player, "RB", 1, 10.0 + index,
+            ActualResult(player, "RB", 1, 11.0 + index,
                          "2026-09-12T01:00:00Z", "final")
         )
         for model in BASE_MODELS:

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import random
 from collections import defaultdict
-from math import sqrt
+from math import isfinite, sqrt
 from statistics import mean
 from typing import Mapping, Sequence
 
@@ -51,18 +51,20 @@ def compare_position_ledgers(
     if top_k < 1 or bootstrap_samples < 1:
         raise ValueError("top_k and bootstrap_samples must be positive")
 
-    actuals = {
-        (str(row["player_id"]), int(row["week"])): row
-        for row in actual_results if bool(row.get("final", True))
-    }
-    baseline = {
-        (str(row["player_id"]), int(row["week"])): row
-        for row in baseline_ledger
-    }
-    challenger = {
-        (str(row["player_id"]), int(row["week"])): row
-        for row in challenger_ledger
-    }
+    def index_rows(rows: Sequence[Mapping], label: str, *, finalized_only: bool = False) -> dict:
+        indexed = {}
+        for row in rows:
+            if finalized_only and not bool(row.get("final", True)):
+                continue
+            key = (str(row["player_id"]), int(row["week"]))
+            if key in indexed:
+                raise ValueError(f"duplicate {label} player-week key: {key}")
+            indexed[key] = row
+        return indexed
+
+    actuals = index_rows(actual_results, "actual", finalized_only=True)
+    baseline = index_rows(baseline_ledger, "baseline")
+    challenger = index_rows(challenger_ledger, "challenger")
 
     report = {}
     for position in POSITIONS:
@@ -80,6 +82,8 @@ def compare_position_ledgers(
             observed = float(actual["actual_points"])
             base_prediction = float(base_row["projected_points"])
             candidate_prediction = float(candidate_row["projected_points"])
+            if not all(isfinite(value) for value in (observed, base_prediction, candidate_prediction)):
+                raise ValueError(f"non-finite points value for matched player-week: {key}")
             matched.append({
                 "week": int(actual["week"]),
                 "player_id": key[0],

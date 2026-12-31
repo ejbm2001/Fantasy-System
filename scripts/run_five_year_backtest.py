@@ -113,18 +113,6 @@ def run_five_year(payload: dict) -> dict:
     season_reports = []
     for season_payload in sorted(payload["seasons"], key=lambda row: int(row["season"])):
         result = run(season_payload)
-        season = int(result["season"])
-        comparison = {}
-        for model_name, position_rows in result["model_comparison_vs_preseason"].items():
-            if model_name == "preseason_only":
-                continue
-            comparison[model_name] = {
-                position: {
-                    "mae_delta": position_rows.get(f"{model_name}_mae_delta_vs_preseason")
-                    if model_name != "rolling_mean" else position_rows.get("rolling_mae_delta_vs_preseason")
-                }
-                for position in ("QB", "RB", "WR", "TE", "K", "DEF", "FLEX")
-            }
         # The runner's compact comparison table is keyed by position, not model.
         comparison = {}
         for position, row in result["model_comparison_vs_preseason"].items():

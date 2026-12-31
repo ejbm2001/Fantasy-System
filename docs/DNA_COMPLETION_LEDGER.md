@@ -29,7 +29,7 @@ The corrected chronological replay covers completed regular seasons 2016-2025 an
 - Oakland Raiders and San Diego/Los Angeles Chargers D/ST aliases corrected; missing D/ST outcomes were not imputed as zero.
 - The position-specialist model beat the preseason baseline in 11/11 season slices for QB/RB/WR/TE/K/FLEX and 10/11 for DEF.
 - Pooled specialist MAE improvement: QB 6.622, RB 2.147, WR 2.086, TE 1.738, K 0.760, DEF 0.082 and FLEX 2.012 points.
-- Specialist nominal 80% interval coverage is below target for every position (44.2%-65.7%); its original intervals must not be described as calibrated. A separate specialist conformal-interval challenger was added and scored on 90 weeks in 2021-2025 and 16 completed 2026 weeks. On 2021-2025, coverage improved from 43.3%-68.3% to 76.3%-81.4% by position; on 2026, coverage was 75.4%-82.1%. RB/WR/TE/DEF/FLEX remain somewhat below target in the five-season cohort, and WR/DEF remain below target in 2026. Point forecasts are unchanged.
+- Specialist nominal 80% interval coverage is below target for every position (44.2%-65.7%); its original intervals must not be described as calibrated. A separate specialist conformal-interval challenger was added and completed across 191 weeks in 2016-2026. Coverage improved from 44.2%-65.7% for the original specialist intervals to 76.7%-81.8% by position, with no change to point forecasts. RB/WR/TE/DEF/FLEX remain modestly below the nominal 80% target. The 2021-2025 and 2026 sub-replays also passed.
 - Newer meta-ensemble and position-champion candidates were not promoted because they did not establish superior held-out projection performance.
 
 Workflow evidence:

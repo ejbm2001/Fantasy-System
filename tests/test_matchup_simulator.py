@@ -114,3 +114,17 @@ def test_matchup_simulator_rejects_same_player_on_both_teams():
     data["opponent_lineups"][0]["RB"] = "qb-a"
     with pytest.raises(ValueError, match="both teams"):
         simulate_matchup_decisions(data)
+
+
+def test_matchup_simulator_rejects_overflowing_opponent_weights():
+    data = payload()
+    data["opponent_lineups"] = [
+        {"QB": "opp-qb", "RB": "opp-rb"},
+        {"QB": "opp-qb-2", "RB": "opp-rb-2"},
+    ]
+    data["opponent_lineup_weights"] = [1e308, 1e308]
+    data["player_distributions"].update({
+        "opp-qb-2": dist(15), "opp-rb-2": dist(10),
+    })
+    with pytest.raises(ValueError, match="finite positive sum"):
+        simulate_matchup_decisions(data)

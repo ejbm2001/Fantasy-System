@@ -258,6 +258,52 @@ def test_missing_provider_game_date_does_not_invent_kickoff(session):
     assert "kickoff_at" not in json.loads(projection.value)
 
 
+def test_missing_projection_updated_timestamp_is_not_replaced_by_retrieval_time(session):
+    client = FakeSportsDataIO()
+    original = client.fetch_weekly_projections
+    def without_updated(season, week):
+        rows = original(season, week)
+        rows[0].pop("Updated")
+        return rows
+    client.fetch_weekly_projections = without_updated
+
+    ingest_sportsdataio_feeds(
+        session,
+        client,
+        season="2026REG",
+        week=14,
+        transaction_date=date(2026, 12, 7),
+        retrieved_at=NOW,
+    )
+    projection = session.scalar(
+        select(EvidenceRow).where(EvidenceRow.category == "projection")
+    )
+    assert projection is not None
+    assert projection.observed_at is None
+    assert projection.retrieved_at == NOW
+
+
+def test_invalid_provider_updated_timestamp_rolls_back_ingestion(session):
+    client = FakeSportsDataIO()
+    original = client.fetch_injuries
+    def invalid_updated(season, week):
+        rows = original(season, week)
+        rows[0]["Updated"] = "not-a-timestamp"
+        return rows
+    client.fetch_injuries = invalid_updated
+
+    with pytest.raises(SportsDataIOMappingError, match="Updated timestamp"):
+        ingest_sportsdataio_feeds(
+            session,
+            client,
+            season="2026REG",
+            week=14,
+            transaction_date=date(2026, 12, 7),
+            retrieved_at=NOW,
+        )
+    assert session.query(EvidenceRow).count() == 0
+
+
 def test_invalid_provider_game_date_rolls_back_ingestion(session):
     with pytest.raises(SportsDataIOMappingError, match="GameDate"):
         ingest_sportsdataio_feeds(
@@ -523,7 +569,7 @@ def test_recorded_week_14_feed_replay_is_deterministic_and_safe(session):
     assert result["new_conflict_count"] == 0
 
 
-def test_sportsdataio_projection_without_source_observation_metadata_is_blocked(session):
+def test_sportsdataio_projection_without_active_source_governance_is_blocked(session):
     """Retrieval time alone cannot promote a provider projection to governed evidence."""
     from app.services.decision_engine import ScoringFormat
     from app.services.projection_evidence import load_verified_player_projection

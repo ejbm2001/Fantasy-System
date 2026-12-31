@@ -54,6 +54,16 @@ def add_source(session, *, enabled=False, categories=None):
         supported_categories=categories or ["injury", "transaction"],
         enabled=enabled,
     )
+    if session.get(SourceGovernanceRow, "trusted-feed") is None:
+        session.add(SourceGovernanceRow(
+            provider_key="trusted-feed", trust_tier="primary_authorized",
+            license_status="confirmed", timestamp_semantics="source_observed_at",
+            supported_entity_types=["player", "team"],
+            freshness_seconds={category: 86400 for category in (categories or ["injury", "transaction"])},
+            policy_version="test-v1", reviewed_by="test-operator",
+            review_reference="test://source-approval",
+            reviewed_at=NOW - timedelta(days=1), active=True,
+        ))
     session.flush()
 
 
@@ -65,6 +75,7 @@ def claim(category=EvidenceCategory.INJURY, value="questionable", **overrides):
         "provider_record_id": "feed-record-1",
         "state": EvidenceState.VERIFIED,
         "retrieved_at": NOW,
+        "observed_at": NOW - timedelta(seconds=30),
     }
     data.update(overrides)
     return NFLClaim(**data)

@@ -9,7 +9,8 @@
 - The promotion must explicitly reference the unavailable player's ID through `related_entity_id`.
 - Both events must share team identity and the same normalized position.
 - Both the underlying event time and the system retrieval time must be no later than the requested `as_of` cutoff. If a source-observation timestamp is available, it must also be no later than the cutoff.
-- Historical usage is summarized over at most three games. Both game event time and system retrieval/observation time must precede the cutoff.
+- Historical usage is summarized over at most three games. Game event time, source-observation time and system retrieval time must all precede the cutoff. Facts without `observed_at` are excluded.
+- Multiple metrics for one player and NFL week must agree on the game event timestamp; inconsistent timestamps fail closed rather than splitting one game into multiple observations.
 - Conflicting duplicate values for the same player/game/metric fail closed. Non-finite and negative usage values are rejected.
 - Missing metrics remain unknown, never zero.
 

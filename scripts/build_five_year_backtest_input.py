@@ -17,7 +17,7 @@ from pathlib import Path
 try:
     from .build_2026_backtest_input import (
         BASE, SCORING_FORMAT, SKILL_POSITIONS, POSITION_MAP,
-        fetch, csv_rows, number, kickoff_for, completed,
+        fetch, csv_rows, number, kickoff_for, completed, canonical_team,
         load_long_td_counts, player_points, defense_points, index_games,
         season_scores,
     )
@@ -233,7 +233,7 @@ def build_season_payload(
         game = games_by_id.get(str(row.get("game_id") or ""))
         if not game or not completed(game):
             continue
-        team = str(row.get("team") or "").upper()
+        team = canonical_team(row.get("team"), season)
         if team == str(game.get("home_team") or "").upper():
             allowed = number(game, "away_score")
         elif team == str(game.get("away_team") or "").upper():

@@ -5,7 +5,10 @@ import argparse
 import json
 from pathlib import Path
 
-from scripts.run_five_year_backtest import run_five_year
+try:
+    from scripts.run_five_year_backtest import run_five_year
+except ModuleNotFoundError:  # direct script execution puts scripts/ on sys.path
+    from run_five_year_backtest import run_five_year
 
 
 def run_ten_year(payload: dict) -> dict:

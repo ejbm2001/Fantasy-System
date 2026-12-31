@@ -6,7 +6,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
-from app.db.models import EvidenceRow, NFLPlayerRow
+from app.db.models import EvidenceRow, NFLPlayerRow, SourceGovernanceRow
 from app.db.repositories import register_source
 from app.services.integrity_firewall import EvidenceCategory, EvidenceState
 from app.services.nfl_ingestion import (

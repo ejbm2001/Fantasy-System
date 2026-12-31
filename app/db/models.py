@@ -122,7 +122,7 @@ class SourceGovernanceEventRow(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     provider_key: Mapped[str] = mapped_column(
-        String(80), ForeignKey("source_registry.provider_key"), nullable=False
+        String(80), ForeignKey("source_registry.provider_key", ondelete="RESTRICT"), nullable=False
     )
     policy_version: Mapped[str] = mapped_column(String(40), nullable=False)
     action: Mapped[str] = mapped_column(String(16), nullable=False)

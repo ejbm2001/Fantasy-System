@@ -247,6 +247,7 @@ def test_conflicting_provider_kickoff_times_require_review(session):
             enabled=True,
         )
     )
+    approve_governance(session, "other-provider")
     session.add(
         PlayerCrosswalkRow(
             provider="other-provider",

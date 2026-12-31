@@ -1,5 +1,5 @@
 """Operator-facing schemas for source intake and forecast adjudication."""
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator

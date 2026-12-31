@@ -125,3 +125,12 @@ def test_optimizer_rejects_opponent_lineup_slot_or_eligibility_mismatch():
 def test_optimizer_rejects_missing_opponent_eligibility_evidence():
     with pytest.raises(ValidationError, match="eligibility must cover"):
         optimize_matchup_lineup(payload(opponent_eligible_positions={}))
+
+
+def test_optimizer_accepts_negative_fantasy_points_from_turnovers_or_defense_scoring():
+    data = payload()
+    for scenario in data["scenarios"]:
+        scenario["player_points"]["out"] = -3.0
+        scenario["player_points"]["opp"] = -2.0
+    result = optimize_matchup_lineup(data)
+    assert result["scenario_count"] == 2

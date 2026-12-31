@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 
 from scripts.build_historical_evidence import (
     depth_chart_as_of,
+    depth_chart_week_proxy,
     injuries_as_of,
     transactions_before_cutoff,
 )
@@ -37,3 +38,13 @@ def test_date_only_transactions_exclude_same_day_and_future_events():
         {"date": "2024-09-09", "gsis_id": "future"},
     ]
     assert [row["gsis_id"] for row in transactions_before_cutoff(rows, cutoff)] == ["prior"]
+
+
+def test_legacy_week_depth_chart_rows_are_proxy_not_timestamped_evidence():
+    rows = [
+        {"season": 2024, "week": 2, "game_type": "REG", "gsis_id": "current"},
+        {"season": 2024, "week": 1, "game_type": "REG", "gsis_id": "prior"},
+        {"season": 2024, "week": 2, "game_type": "POST", "gsis_id": "post"},
+    ]
+    assert [row["gsis_id"] for row in depth_chart_week_proxy(rows, 2024, 2)] == ["current"]
+    assert depth_chart_as_of(rows, datetime(2024, 9, 8, 12, tzinfo=UTC)) == []

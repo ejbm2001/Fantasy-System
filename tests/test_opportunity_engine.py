@@ -12,7 +12,7 @@ def injury(**overrides):
         event_id="inj-1", event_type="injury_status", entity_type="player",
         entity_id="starter", entity_name="Starting RB", team_id="T1",
         team_name="Example", status="out", event_at="2026-12-17T15:00:00Z",
-        retrieved_at="2026-12-17T15:05:00Z", related_entity_id=None,
+        retrieved_at="2026-12-17T15:05:00Z", observed_at="2026-12-17T15:04:00Z", related_entity_id=None,
         details={"position": "RB"},
     )
     row.update(overrides)
@@ -24,7 +24,7 @@ def promotion(**overrides):
         event_id="depth-1", event_type="depth_chart_change", entity_type="player",
         entity_id="backup", entity_name="Backup RB", team_id="T1",
         team_name="Example", status="promoted", event_at="2026-12-17T15:10:00Z",
-        retrieved_at="2026-12-17T15:15:00Z", related_entity_id="starter",
+        retrieved_at="2026-12-17T15:15:00Z", observed_at="2026-12-17T15:14:00Z", related_entity_id="starter",
         details={"position": "RB"},
     )
     row.update(overrides)
@@ -36,6 +36,7 @@ def fact(metric, value, week, player="backup"):
         entity_id=player, metric=metric, value=value, season=2026, week=week,
         event_at=f"2026-12-{week:02d}T20:00:00Z",
         retrieved_at=f"2026-12-{week:02d}T23:00:00Z",
+        observed_at=f"2026-12-{week:02d}T22:59:00Z",
     )
 
 
@@ -100,6 +101,18 @@ class OpportunityEngineTests(unittest.TestCase):
         facts[0]["observed_at"] = "2026-12-17T21:00:00Z"
         report = build_opportunity_report([injury(), promotion()], facts, as_of=AS_OF)
         self.assertEqual(report["replacement_candidates"][0]["historical_usage"]["games_observed"], 0)
+
+    def test_missing_observation_timestamp_is_excluded(self):
+        row = injury()
+        row.pop("observed_at")
+        report = build_opportunity_report([row, promotion()], [], as_of=AS_OF)
+        self.assertEqual(report["replacement_candidates"], [])
+
+    def test_conflicting_game_timestamps_fail_closed(self):
+        facts = [fact("carries", 8, 15), fact("targets", 2, 15)]
+        facts[1]["event_at"] = "2026-12-15T21:00:00Z"
+        with self.assertRaisesRegex(ValueError, "conflicting event timestamps"):
+            build_opportunity_report([injury(), promotion()], facts, as_of=AS_OF)
 
     def test_conflicting_duplicate_usage_values_fail_closed(self):
         facts = [fact("carries", 8, 15), fact("carries", 12, 15)]

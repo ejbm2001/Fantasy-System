@@ -61,6 +61,7 @@ class FeatureRejection:
 class FeatureGateReport:
     accepted: tuple[FeatureEvidence, ...]
     rejected: tuple[FeatureRejection, ...]
+    missing_required_features: tuple[str, ...] = ()
 
     @property
     def accepted_count(self) -> int:
@@ -72,7 +73,7 @@ class FeatureGateReport:
 
     @property
     def eligible(self) -> bool:
-        return self.rejected_count == 0
+        return bool(self.accepted) and not self.rejected and not self.missing_required_features
 
 
 def validate_feature_evidence(
@@ -85,15 +86,19 @@ def validate_feature_evidence(
     target_week: int,
     max_age_seconds: Mapping[str, int] | None = None,
     trusted_sources: Sequence[str] | None = None,
+    required_features: Sequence[str] = (),
 ) -> FeatureGateReport:
-    """Validate evidence against a single decision context and quarantine conflicts.
+    """Validate evidence against one decision context and quarantine conflicts.
 
     Freshness is measured from source observation time, not ingestion time.
-    When two valid records disagree for one entity/feature/context, every record
-    in that conflict group is rejected. Identical duplicates are deduplicated.
+    Conflicting values for one entity/feature reject the whole group. Identical
+    duplicate values are deduplicated. Required feature names are checked after
+    validation so absent evidence remains explicitly unknown.
     """
     decision_time = _utc(cutoff)
     age_limits = dict(max_age_seconds or {})
+    if any(seconds < 0 for seconds in age_limits.values()):
+        raise ValueError("freshness limits must be non-negative")
     trusted = set(trusted_sources) if trusted_sources is not None else None
     accepted_candidates: list[FeatureEvidence] = []
     rejected: list[FeatureRejection] = []
@@ -129,18 +134,21 @@ def validate_feature_evidence(
         groups[(row.entity_id, row.feature_name)].append(row)
 
     accepted: list[FeatureEvidence] = []
-    for key, group in groups.items():
+    for group in groups.values():
         distinct_values = {float(row.value) for row in group}
         if len(distinct_values) > 1:
             rejected.extend(FeatureRejection(row, "conflicting_source_values") for row in group)
             continue
-        # Identical duplicate observations are represented once, preferring
-        # the latest source observation and then the latest ingestion.
-        winner = max(group, key=lambda row: (_utc(row.observed_at), _utc(row.ingested_at), row.source))
+        winner = max(
+            group,
+            key=lambda row: (_utc(row.observed_at), _utc(row.ingested_at), row.source),
+        )
         accepted.append(winner)
 
     accepted.sort(key=lambda row: (row.entity_type, row.entity_id, row.feature_name))
     rejected.sort(key=lambda item: (
         item.record.entity_type, item.record.entity_id, item.record.feature_name, item.reason
     ))
-    return FeatureGateReport(tuple(accepted), tuple(rejected))
+    present = {row.feature_name for row in accepted}
+    missing = tuple(sorted(set(required_features) - present))
+    return FeatureGateReport(tuple(accepted), tuple(rejected), missing)

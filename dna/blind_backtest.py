@@ -149,21 +149,33 @@ def score_locked_recommendations(
 ) -> dict[str, dict]:
     """Score only final results; locked forecast rows are never changed."""
     actuals = {(r.player_id, r.week): r for r in results if r.final}
-    grouped: dict[str, list[tuple[int, float, float, int]]] = {p: [] for p in POSITIONS}
+    grouped: dict[str, list[tuple[int, float, float, int, float, float]]] = {
+        p: [] for p in POSITIONS
+    }
     for forecast in ledger:
         result = actuals.get((forecast["player_id"], forecast["week"]))
         if result is None or result.position != forecast["position"]:
             continue
+        lower = float(forecast.get("lower_points", forecast["projected_points"]))
+        upper = float(forecast.get("upper_points", forecast["projected_points"]))
         grouped[result.position].append((
             result.week, float(forecast["projected_points"]),
-            result.actual_points, int(forecast["rank"])
+            result.actual_points, int(forecast["rank"]), lower, upper
         ))
     return {
         position: {
             "n": len(rows),
-            "mae": mean(abs(pred - actual) for _, pred, actual, _ in rows) if rows else None,
-            "rmse": sqrt(mean((pred - actual) ** 2 for _, pred, actual, _ in rows)) if rows else None,
-            "bias": mean(pred - actual for _, pred, actual, _ in rows) if rows else None,
+            "mae": mean(abs(pred - actual) for _, pred, actual, _, _, _ in rows) if rows else None,
+            "rmse": sqrt(mean((pred - actual) ** 2 for _, pred, actual, _, _, _ in rows)) if rows else None,
+            "bias": mean(pred - actual for _, pred, actual, _, _, _ in rows) if rows else None,
+            "prediction_interval_coverage": (
+                mean(lower <= actual <= upper for _, _, actual, _, lower, upper in rows)
+                if rows else None
+            ),
+            "mean_prediction_interval_width": (
+                mean(upper - lower for _, _, _, _, lower, upper in rows)
+                if rows else None
+            ),
             "top_12_actual_top_12_hit_rate": _top_k_hit_rate(rows, 12),
         }
         for position, rows in grouped.items()
@@ -171,13 +183,13 @@ def score_locked_recommendations(
 
 
 def _top_k_hit_rate(
-    rows: Sequence[tuple[int, float, float, int]], k: int
+    rows: Sequence[tuple[int, float, float, int, float, float]], k: int
 ) -> float | None:
     """Aggregate weekly top-k overlap; never rank a whole season as one slate."""
     if not rows:
         return None
     by_week: dict[int, list[tuple[float, float, int]]] = {}
-    for week, projected, actual, rank in rows:
+    for week, projected, actual, rank, _, _ in rows:
         by_week.setdefault(week, []).append((projected, actual, rank))
     hits = selected = 0
     for week_rows in by_week.values():

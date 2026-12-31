@@ -38,7 +38,7 @@ class PositionSignalEvaluationTests(unittest.TestCase):
         self.assertEqual(set(result), {"QB", "RB", "WR", "TE", "K", "DEF", "FLEX"})
         self.assertEqual(result["QB"]["matched_player_weeks"], 1)
         self.assertEqual(result["RB"]["matched_player_weeks"], 2)
-        self.assertEqual(result["FLEX"]["matched_player_weeks"], 4)
+        self.assertEqual(result["FLEX"]["matched_player_weeks"], 5)
 
     def test_metrics_are_paired_on_common_finalized_outcomes(self):
         result = compare_position_ledgers(

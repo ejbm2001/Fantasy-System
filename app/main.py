@@ -66,6 +66,9 @@ from app.services.projection_evidence import load_verified_player_projection
 from app.services.weekly_results_refresh import preview_weekly_results_refresh
 from app.services.prediction_ledger import record_prediction
 from app.services.prediction_calibration import prediction_calibration_report
+from app.services.platform_projection_benchmark import (
+    build_platform_projection_snapshot,
+)
 from app.services.probability_forecasts import (
     probability_calibration_report,
     record_probability_forecast,
@@ -1310,6 +1313,41 @@ def capture_verified_projection(
                 status_code=409,
                 detail="Projection evidence is for a game that has already kicked off",
             )
+        platform_snapshot = None
+        if payload.platform_projection is not None:
+            platform = payload.platform_projection
+            if platform.player_id != payload.subject_id:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Platform projection player does not match the D.N.A. forecast",
+                )
+            if platform.position.upper() != (payload.position or "").upper():
+                raise HTTPException(
+                    status_code=409,
+                    detail="Platform projection position does not match the D.N.A. forecast",
+                )
+            if platform.scoring_format != payload.scoring_format:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Platform projection scoring does not match the D.N.A. forecast",
+                )
+            if platform.league_configuration_hash != profile.configuration_hash:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Platform projection league configuration does not match verified league truth",
+                )
+            platform_snapshot = build_platform_projection_snapshot(
+                platform_name=platform.platform_name,
+                source_record_id=platform.source_record_id,
+                player_id=platform.player_id,
+                position=platform.position,
+                projected_points=platform.projected_points,
+                scoring_format=platform.scoring_format,
+                league_configuration_hash=platform.league_configuration_hash,
+                observed_at=platform.observed_at,
+                retrieved_at=platform.retrieved_at,
+                issued_at=issued_at,
+            )
         row = record_prediction(
             session,
             owner_id=user.user_id,
@@ -1333,6 +1371,7 @@ def capture_verified_projection(
                 "standard_deviation": projection.standard_deviation,
                 "scoring_format": payload.scoring_format,
                 "league_configuration_hash": profile.configuration_hash,
+                **({"platform_projection": platform_snapshot} if platform_snapshot else {}),
             },
             issued_at=issued_at,
             lock_at=projection.kickoff_at,
@@ -1352,6 +1391,7 @@ def capture_verified_projection(
         "prediction_id": row.id,
         "prediction_digest": row.prediction_digest,
         "predicted_value": row.predicted_value,
+        "platform_projection": platform_snapshot,
         "source": projection.source,
         "source_record_id": projection.source_record_id,
         "retrieved_at": projection.retrieved_at,

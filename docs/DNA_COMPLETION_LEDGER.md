@@ -38,6 +38,17 @@ Workflow evidence:
 - 2026 blind replay: https://github.com/ejbm2001/Fantasy-System/actions/runs/52971309125
 - Python quality/PostgreSQL/dependency checks: https://github.com/ejbm2001/Fantasy-System/actions/runs/52971318225
 
+## Fantasy platform projection benchmarking (Dec 31, 2026)
+
+A paired platform benchmark has been implemented on the research branch:
+- Optional platform baseline is captured beside a server-resolved D.N.A. player projection in the immutable prediction evidence snapshot.
+- Capture validates canonical player ID, position, scoring format, verified league configuration hash, source record ID, and timezone-aware observation/retrieval timestamps no later than the D.N.A. forecast issue time.
+- The prediction calibration report now includes per-platform paired MAE, RMSE, mean error, D.N.A. MAE advantage, per-player lower-error counts, and per-position metrics using the same resolved actual outcomes.
+- Missing baselines, unresolved outcomes, identity/scoring mismatches, and invalid values are not treated as wins or losses.
+- The service has dedicated regression tests for cutoff violations, timestamps, paired scoring, mismatches and missing data.
+
+Current limitations: platform baseline capture is optional and requires a source value to be supplied; automatic Yahoo/ESPN/Sleeper projection ingestion and historical platform-projection archives are not yet connected. No platform superiority claim is available until real paired records accrue across multiple weeks/seasons with chronological holdouts and paired uncertainty analysis. This is point-projection benchmarking, not a lineup-decision or matchup-win-probability benchmark.
+
 ## Matchup decision engine
 
 - Authenticated Yahoo matchup forecast route and source-claim verification exist.

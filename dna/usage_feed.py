@@ -36,6 +36,7 @@ class UsageFeedContract:
     team_path: tuple[str, ...]
     game_id_path: tuple[str, ...]
     occurred_at_path: tuple[str, ...]
+    observed_at_path: tuple[str, ...]
     metric_paths: Mapping[str, tuple[str, ...]]
     licensed_access_confirmed: bool
     schema_reviewed: bool
@@ -50,7 +51,7 @@ class UsageFeedContract:
         object.__setattr__(self, "records_path",
                            _validated_path(self.records_path, "records_path", allow_root=True))
         for field in ("record_id_path", "player_name_path", "team_path",
-                      "game_id_path", "occurred_at_path"):
+                      "game_id_path", "occurred_at_path", "observed_at_path"):
             object.__setattr__(self, field, _validated_path(getattr(self, field), field))
         if not isinstance(self.metric_paths, Mapping) or not self.metric_paths:
             raise ValueError("metric_paths must map at least one usage metric")
@@ -145,8 +146,13 @@ def normalize_usage_payload(
             team = _required_text(_at_path(row, contract.team_path), "team")
             game_id = _required_text(_at_path(row, contract.game_id_path), "game_id")
             occurred = _timestamp(_at_path(row, contract.occurred_at_path), "occurred_at")
+            observed = _timestamp(_at_path(row, contract.observed_at_path), "observed_at")
             if occurred > now_utc + max_future_skew:
                 raise ValueError("occurred_at is implausibly in the future")
+            if observed > retrieved_utc:
+                raise ValueError("observed_at cannot be later than retrieved_at")
+            if observed > now_utc + max_future_skew:
+                raise ValueError("observed_at is implausibly in the future")
             metrics = {}
             for metric, path in contract.metric_paths.items():
                 raw = _at_path(row, path)
@@ -166,6 +172,7 @@ def normalize_usage_payload(
                 source=contract.source_name,
                 retrieved_at=retrieved_utc,
                 statement=f"Provider usage record {record_id} for {player} ({team})",
+                observed_at=observed,
             )
             accepted.append(UsageObservation(
                 player_name=player,

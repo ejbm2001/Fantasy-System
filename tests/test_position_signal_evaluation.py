@@ -56,6 +56,21 @@ class PositionSignalEvaluationTests(unittest.TestCase):
         self.assertIsNotNone(result["FLEX"]["challenger_top_k_hit_rate"])
         self.assertEqual(len(result["DEF"]["mae_delta_95pct_paired_week_bootstrap"]), 2)
 
+    def test_duplicate_player_week_rows_fail_closed(self):
+        duplicate = self.baseline + [dict(self.baseline[0])]
+        with self.assertRaisesRegex(ValueError, "duplicate baseline player-week"):
+            compare_position_ledgers(
+                duplicate, self.challenger, self.actuals, bootstrap_samples=10
+            )
+
+    def test_non_finite_points_fail_closed(self):
+        broken = [dict(row) for row in self.challenger]
+        broken[0]["projected_points"] = float("nan")
+        with self.assertRaisesRegex(ValueError, "non-finite points value"):
+            compare_position_ledgers(
+                self.baseline, broken, self.actuals, bootstrap_samples=10
+            )
+
     def test_invalid_bootstrap_settings_are_rejected(self):
         with self.assertRaises(ValueError):
             compare_position_ledgers(self.baseline, self.challenger, self.actuals, bootstrap_samples=0)

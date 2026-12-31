@@ -6,11 +6,21 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
-from app.db.models import EvidenceRow, PlayerCrosswalkRow, SourceRegistryRow
+from app.db.models import EvidenceRow, PlayerCrosswalkRow, SourceGovernanceRow, SourceRegistryRow
 from app.services.decision_engine import ScoringFormat
 from app.services.projection_evidence import load_verified_player_projection
 
 NOW = datetime(2026, 12, 7, 15, 0, tzinfo=UTC)
+
+
+def approve_governance(session, provider):
+    session.add(SourceGovernanceRow(
+        provider_key=provider, trust_tier="primary_authorized", license_status="confirmed",
+        timestamp_semantics="source_observed_at", supported_entity_types=["player"],
+        freshness_seconds={"projection": 21600}, policy_version="test-v1",
+        reviewed_by="test-operator", review_reference="test://source-approval",
+        reviewed_at=NOW - timedelta(days=1), active=True,
+    ))
 PLAYER_ID = "canonical-player-1"
 PROVIDER_PLAYER_ID = "provider-123"
 

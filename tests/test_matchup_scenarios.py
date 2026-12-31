@@ -127,3 +127,17 @@ def test_player_ids_are_trimmed_before_duplicate_detection():
     )
     with pytest.raises(ValueError, match="multiple slots or both sides"):
         MatchupScenarioInput.model_validate(data)
+
+
+def test_scenario_probabilities_within_tolerance_are_normalized_before_scoring():
+    data = payload(scenarios=[
+        {"label": "win", "probability": 0.5000002,
+         "player_points": {"u-qb": 25.0, "o-qb": 20.0}},
+        {"label": "loss", "probability": 0.5000002,
+         "player_points": {"u-qb": 15.0, "o-qb": 21.0}},
+    ])
+    result = analyze_matchup_scenarios(data, now=NOW)
+    assert result["user_win_probability"] == 0.5
+    assert result["opponent_win_probability"] == 0.5
+    assert sum(row["probability"] for row in result["scenario_results"]) == pytest.approx(1.0)
+    assert result["effective_scenario_sample_size"] == pytest.approx(2.0)

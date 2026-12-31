@@ -150,7 +150,7 @@ def test_champion_requires_every_model_to_clear_point_and_rank_sample_gates():
             ledgers[model].append(_row(model, 5, player, 10.0, rank=i + 1))
     _, choices = build_position_champion_ledger(
         ledgers, actuals,
-        [{"week": week, "issued_at": f"2026-09-{10 + week:02d}T00:00:00Z"}
+        [{"week": week, "issued_at": ("2026-09-20T00:00:00Z" if week == 5 else f"2026-09-{10 + week:02d}T00:00:00Z")}
          for week in (1, 2, 3, 4, 5)],
         min_point_samples=40, min_rank_weeks=4,
     )

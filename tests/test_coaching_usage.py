@@ -49,7 +49,7 @@ class CoachingUsageTests(unittest.TestCase):
             self.rows("recent", [0.6, 0.62], age_hours=5000), now=self.now)
         snap = next(item for item in result if item.metric == "snap_share")
         self.assertEqual(snap.status, EvidenceStatus.UNKNOWN)
-        self.assertIn("stale usage evidence", snap.reasons)
+        self.assertIn("stale source-observed usage evidence", snap.reasons)
 
     def test_insufficient_sample_rejected(self):
         with self.assertRaisesRegex(ValueError, "insufficient games"):

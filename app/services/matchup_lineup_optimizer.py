@@ -16,13 +16,14 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 MODEL_VERSION = "dna-matchup-lineup-optimizer-v1"
 _FLEX = {"RB", "WR", "TE"}
+_UNAVAILABLE_STATUSES = {"out", "bye", "inactive", "injured_reserve", "suspended", "pup", "nfi", "cut", "practice_squad"}
 
 
 class CandidatePlayer(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     player_id: str = Field(min_length=1, max_length=160)
     eligible_positions: list[str] = Field(min_length=1, max_length=6)
-    availability_status: Literal["active", "questionable", "doubtful", "out", "bye", "unknown"]
+    availability_status: Literal["active", "questionable", "doubtful", "out", "bye", "played", "inactive", "injured_reserve", "suspended", "pup", "nfi", "cut", "practice_squad", "unknown"]
     availability_verified: bool
 
     @field_validator("eligible_positions")
@@ -144,7 +145,7 @@ class MatchupLineupOptimizationRequest(BaseModel):
         roster_by_id = {player.player_id: player for player in self.roster}
         for slot, player_id in self.locked_assignments.items():
             player = roster_by_id.get(player_id)
-            if player is None or player.availability_status in {"out", "bye"}:
+            if player is None or player.availability_status in _UNAVAILABLE_STATUSES:
                 raise ValueError("locked player must be on the available roster")
             if not _eligible(player, _slot_position(slot)):
                 raise ValueError("locked player is not eligible for the locked slot")
@@ -210,7 +211,8 @@ def optimize_matchup_lineup(
     starter_count = len(slots)
     available = tuple(
         player for player in payload.roster
-        if player.availability_status not in {"out", "bye"}
+        if player.availability_status not in _UNAVAILABLE_STATUSES
+        and (player.availability_status != "played" or player.player_id in locked_ids)
     )
     locked_ids = set(payload.locked_assignments.values())
     if len(available) < starter_count:

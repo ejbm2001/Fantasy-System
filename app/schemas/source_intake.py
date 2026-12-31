@@ -2,7 +2,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class SourceFeedConfiguration(BaseModel):
@@ -62,3 +62,55 @@ class SourceAdjudicationCreate(BaseModel):
     outcome_definition_version: str | None = Field(default=None, max_length=80)
     evaluation_id: str | None = Field(default=None, max_length=36)
     evidence_urls: list[str] = Field(default_factory=list, max_length=20)
+
+
+
+class SourceGovernanceCreate(BaseModel):
+    """Operator-reviewed authorization policy for an exact registered source."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    trust_tier: Literal[
+        "primary_authorized", "secondary_corroboration", "community_unverified", "unknown"
+    ]
+    license_status: Literal["confirmed", "unknown", "restricted"]
+    timestamp_semantics: Literal[
+        "source_observed_at", "published_at", "retrieved_only", "unknown"
+    ]
+    supported_entity_types: list[Literal["player", "team"]] = Field(min_length=1, max_length=2)
+    freshness_seconds: dict[str, int] = Field(min_length=1, max_length=30)
+    policy_version: str = Field(min_length=1, max_length=40)
+    reviewed_by: str = Field(min_length=1, max_length=160)
+    review_reference: str = Field(min_length=1, max_length=500)
+    reviewed_at: datetime
+    active: bool = False
+
+    @field_validator("policy_version", "reviewed_by", "review_reference")
+    @classmethod
+    def strip_nonblank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("policy version and review provenance must not be blank")
+        return value
+
+    @field_validator("reviewed_at")
+    @classmethod
+    def require_aware_review_time(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("reviewed_at must include a timezone")
+        return value.astimezone(UTC)
+
+    @model_validator(mode="after")
+    def validate_policy(self):
+        if len(set(self.supported_entity_types)) != len(self.supported_entity_types):
+            raise ValueError("supported_entity_types must be unique")
+        for category, age in self.freshness_seconds.items():
+            if not category.strip() or isinstance(age, bool) or age <= 0:
+                raise ValueError("freshness limits must use nonblank categories and positive integer ages")
+        if self.active and (
+            self.trust_tier not in {"primary_authorized", "secondary_corroboration"}
+            or self.license_status != "confirmed"
+            or self.timestamp_semantics not in {"source_observed_at", "published_at"}
+        ):
+            raise ValueError("active governance requires authorized trust, confirmed license and point-in-time timestamps")
+        return self

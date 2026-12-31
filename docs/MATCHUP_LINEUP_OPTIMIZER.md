@@ -18,7 +18,7 @@ Out, bye, inactive, injured-reserve and other unavailable candidates cannot star
 
 ## Search and objective
 
-The optimizer enumerates distinct starter sets, then finds a legal one-to-one slot assignment for each set. Slot assignment does not change player points; eligibility only determines whether the set can legally fill every configured slot. Each feasible lineup is evaluated against the opponent in every supplied joint scenario.
+The current supported slots are QB/RB/WR/TE/K/DEF, RB/WR/TE FLEX and QB/RB/WR/TE SUPERFLEX. IDP slot types are not yet supported by this component. The optimizer enumerates distinct starter sets, then finds a legal one-to-one slot assignment for each set. Slot assignment does not change player points; eligibility only determines whether the set can legally fill every configured slot. Each feasible lineup is evaluated against the opponent in every supplied joint scenario.
 
 Primary objective: maximize probability of a strict win. Ties are separate and do not count as wins. Ties in win probability are resolved by expected point margin, then expected user points. The response also reports the expected-points-optimal alternative so decision value can be compared directly.
 
@@ -38,7 +38,7 @@ Tests cover:
 - Verified league truth and player availability.
 - Out/bye exclusion and unique-player assignment.
 - Complete joint scenario identity coverage and normalized probabilities.
-- FLEX eligibility and fail-closed candidate-set and scenario-evaluation limits.
+- FLEX/SUPERFLEX eligibility and fail-closed candidate-set and scenario-evaluation limits.
 - Negative fantasy scores, already-played player locks, and scenario provenance freshness.
 
 ## Promotion criteria

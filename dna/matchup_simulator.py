@@ -11,7 +11,7 @@ from math import isfinite, sqrt
 import random
 import re
 from statistics import mean, pstdev
-from typing import Mapping, Sequence
+from collections.abc import Mapping, Sequence
 
 MODEL_VERSION = "dna-matchup-monte-carlo-v1"
 

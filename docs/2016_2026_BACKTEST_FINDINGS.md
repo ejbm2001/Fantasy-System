@@ -44,7 +44,7 @@ The completed replay does not establish maximum prediction accuracy or end-to-en
 3. Timestamp-complete historical injury, weather forecast, betting-market, depth-chart, transaction and opponent-roster snapshots are not reconstructed.
 4. The contextual historical evidence audit is provenance/coverage work; it is not proof those fields are integrated into the point-projection models.
 5. The replay evaluates player projections and rankings, not league-specific win probability, lineup regret, waiver success, trade value or championships.
-6. 2026 is partial, with 16 completed regular-season weeks in this snapshot; playoffs are not represented.
+6. 2026 is partial, with 16 completed regular-season weeks in this snapshot. NFL regular-season player outcomes for fantasy playoff weeks are included where present; historical fantasy playoff brackets, conditional advancement, league matchup win/loss and championship decisions are not reconstructed.
 7. The separate legal lineup optimizer maximizes projected points and explicitly does not optimize matchup win probability.
 8. Real Yahoo authorization, live provider data governance, live recommendation end-to-end testing and prospective pre-kickoff validation remain separate requirements.
 

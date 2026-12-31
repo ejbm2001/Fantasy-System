@@ -1,10 +1,11 @@
-"""Run position-specific ensemble and champion challengers against blind inputs."""
+"""Run position-specific ensemble challengers and statistical comparisons."""
 from __future__ import annotations
 
 import argparse
 import json
 from pathlib import Path
 
+from dna.backtest_statistics import paired_week_cluster_bootstrap
 from dna.blind_backtest import ActualResult, score_locked_recommendations
 from dna.position_meta_ensemble import (
     build_meta_ensemble_ledger,
@@ -20,8 +21,6 @@ def run(
     min_samples: int = 20,
     skill_share: float = 0.5,
 ) -> dict:
-    # Reuse the immutable base-model replay artifact in CI; only recompute when
-    # the runner is invoked independently.
     base = base_report if base_report is not None else run_base(payload)
     actuals = [
         ActualResult(
@@ -48,6 +47,24 @@ def run(
     )
     champion_scores = score_locked_recommendations(champion_ledger, actuals)
     champion_scores["FLEX"] = score_flex_pool(champion_ledger, actuals)
+
+    comparison_ledgers = {
+        **base["ledgers"],
+        "dna_meta_ensemble": meta_ledger,
+        "dna_position_champion": champion_ledger,
+    }
+    statistical_comparison = paired_week_cluster_bootstrap(
+        comparison_ledgers,
+        actuals,
+        baseline_model="dna_position_specialist",
+        candidate_models=(
+            "dna_adaptive", "dna_calibrated",
+            "dna_meta_ensemble", "dna_position_champion",
+        ),
+        bootstrap_samples=4000,
+        min_weeks=8,
+        seed=20261230,
+    )
     return {
         "status": "completed_walk_forward_position_challengers",
         "season": int(payload["season"]),
@@ -59,6 +76,7 @@ def run(
         "position_champion_model": "dna_position_champion_v1",
         "position_champion_scorecards": champion_scores,
         "position_champion_choices_by_week_and_position": champion_choices,
+        "paired_week_cluster_bootstrap": statistical_comparison,
         "base_model_scorecards": base["model_scorecards"],
         "meta_ensemble_ledger": meta_ledger,
         "position_champion_ledger": champion_ledger,
@@ -69,7 +87,9 @@ def run(
             "The ranking champion independently selects the best prior weekly top-12 hit rate after four scored slates.",
             "All point and ranking selection excludes target-week and later results.",
             "Point accuracy and ranking accuracy are scored separately.",
-            "Both new models are experimental challengers, not production promotions.",
+            "Paired week-cluster bootstrap compares models on the exact intersection of eligible players.",
+            "The bootstrap resamples full weeks to preserve within-slate dependence.",
+            "All challengers remain experimental; confidence intervals do not establish future performance.",
         ],
     }
 
@@ -100,6 +120,7 @@ def main() -> int:
         "actual_result_count": result["actual_result_count"],
         "meta_ensemble_scorecards": result["meta_ensemble_scorecards"],
         "position_champion_scorecards": result["position_champion_scorecards"],
+        "paired_week_cluster_bootstrap": result["paired_week_cluster_bootstrap"]["comparisons"],
     }, indent=2))
     return 0
 

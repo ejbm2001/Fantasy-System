@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 MODEL_VERSION = "dna-matchup-lineup-optimizer-v1"
 _FLEX = {"RB", "WR", "TE"}
 _SUPERFLEX = {"QB", "RB", "WR", "TE"}
+_TIE_EPSILON = 1e-9
 _UNAVAILABLE_STATUSES = {"out", "bye", "inactive", "injured_reserve", "suspended", "pup", "nfi", "cut", "practice_squad"}
 
 
@@ -285,12 +286,12 @@ def optimize_matchup_lineup(
             weight = scenario.probability
             expected_user_points += weight * user_score
             expected_margin += weight * margin
-            if margin > 0:
+            if margin > _TIE_EPSILON:
                 wins += weight
-            elif margin == 0:
-                ties += weight
-            else:
+            elif margin < -_TIE_EPSILON:
                 losses += weight
+            else:
+                ties += weight
         evaluated += 1
         record = {
             "assignment": assignment,

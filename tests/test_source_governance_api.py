@@ -9,7 +9,7 @@ from sqlalchemy.pool import StaticPool
 import app.main as main_module
 from app.core.config import Settings
 from app.db.base import Base
-from app.db.models import SourceGovernanceRow, SourceRegistryRow
+from app.db.models import SourceGovernanceEventRow, SourceGovernanceRow, SourceRegistryRow
 from app.db.session import get_db_session
 
 
@@ -80,6 +80,14 @@ def test_operator_can_register_and_revise_reviewed_source_policy(client, databas
     ))
     assert revised.status_code == 200
     assert revised.json()["policy_version"] == "test-policy-v2"
+    events = database_session.scalars(
+        select(SourceGovernanceEventRow).where(
+            SourceGovernanceEventRow.provider_key == "approved-test-feed"
+        ).order_by(SourceGovernanceEventRow.policy_version)
+    ).all()
+    assert [event.action for event in events] == ["created", "revised"]
+    assert [event.policy_version for event in events] == ["test-policy-v1", "test-policy-v2"]
+    assert events[0].policy_snapshot["license_status"] == "confirmed"
 
 
 def test_source_policy_cannot_claim_unregistered_coverage(client):

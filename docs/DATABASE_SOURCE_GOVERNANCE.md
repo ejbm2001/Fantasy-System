@@ -1,0 +1,40 @@
+# Database-backed source governance
+
+## What changed
+
+The production persistence layer now has a separate `source_governance` record
+for each provider source. It records an explicit trust tier, licensing status,
+timestamp semantics, entity-type and category freshness coverage, policy
+version, reviewer, review reference, review timestamp and active state.
+Evidence records also have a distinct nullable `observed_at` timestamp; it is
+never inferred from `retrieved_at`.
+
+## Enforcement
+
+The persisted player/team evidence gates and verified projection loader call
+`evaluate_source_eligibility`. Evidence is eligible only when:
+- the source exists, is enabled and declares the category;
+- an active operator-reviewed governance record exists;
+- trust tier is primary-authorized or secondary-corroboration;
+- license status is confirmed;
+- timestamps represent source-observed or published time;
+- entity type is covered;
+- observed, retrieved and decision timestamps are chronologically valid;
+- an explicit per-category positive freshness limit exists and is met;
+- policy review provenance is complete and not future-dated.
+
+Missing governance, observation time or freshness policy fails closed. Existing
+legacy evidence rows have no `observed_at` value and existing sources have no
+governance record after migration. They therefore cannot satisfy governed
+forecast evidence until source owners are reviewed and ingestion adapters store
+real source-observation/publication timestamps.
+
+## Important limitation
+
+This migration does not approve any commercial provider, grant license rights,
+authenticate source payloads, or prove a source is factually correct. A human
+operator must validate contract/license terms, data dictionary, timestamp
+semantics and coverage before activating a policy. No production source is
+auto-approved. Existing feeds may continue to be collected for research and
+auditing, but legacy records cannot be used as verified governed forecast
+evidence until migrated with trustworthy source timestamps.

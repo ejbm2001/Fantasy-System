@@ -29,7 +29,7 @@ The corrected chronological replay covers completed regular seasons 2016-2025 an
 - Oakland Raiders and San Diego/Los Angeles Chargers D/ST aliases corrected; missing D/ST outcomes were not imputed as zero.
 - The position-specialist model beat the preseason baseline in 11/11 season slices for QB/RB/WR/TE/K/FLEX and 10/11 for DEF.
 - Pooled specialist MAE improvement: QB 6.622, RB 2.147, WR 2.086, TE 1.738, K 0.760, DEF 0.082 and FLEX 2.012 points.
-- Specialist nominal 80% interval coverage is below target for every position (44.2%-65.7%); its intervals must not be described as calibrated.
+- Specialist nominal 80% interval coverage is below target for every position (44.2%-65.7%); its original intervals must not be described as calibrated. A separate specialist conformal-interval challenger was added and scored on 16 completed 2026 weeks: coverage was 75.4%-82.1% by position, with WR and DEF still below target. Its point forecasts are unchanged.
 - Newer meta-ensemble and position-champion candidates were not promoted because they did not establish superior held-out projection performance.
 
 Workflow evidence:
@@ -44,7 +44,8 @@ Workflow evidence:
 - Joint scenario generation supports shared environment regimes and empirical joint samples; independent fallback does not preserve residual covariance.
 - Matchup analysis explicitly labels probabilities uncalibrated.
 - A new exhaustive, roster-constrained matchup lineup optimizer was added in `app/services/matchup_lineup_optimizer.py`. It maximizes scenario-weighted strict-win probability, preserves locked assignments, validates both lineups and eligibility, excludes out/bye players, compares against expected-points optimization, and fails closed when its exhaustive search cap is exceeded.
-- The optimizer is currently a standalone research component. It is not yet wired into the authenticated Yahoo forecast route or backed by a validated full-roster joint distribution claim. Its new CI verification is pending in the latest branch runs at this ledger revision.
+- The optimizer is currently a standalone research component. It is not yet wired into the authenticated Yahoo forecast route or backed by a validated full-roster joint distribution claim.
+- Its tests passed in the Python 3.11 and 3.12 quality workflows; the complete Python 3.11 suite reported 1,609 passed, 9 skipped, and 44 subtests passed. PostgreSQL immutability, dependency audit, API smoke, lint and formatting checks also passed.
 
 ## Remaining hard acceptance requirements
 

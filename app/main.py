@@ -208,6 +208,14 @@ def upsert_source_governance(
     policy = session.get(SourceGovernanceRow, normalized_key)
     if policy is not None and policy.policy_version == payload.policy_version:
         raise HTTPException(status_code=409, detail="Policy revisions require a new policy_version")
+    prior_event = session.scalar(
+        select(SourceGovernanceEventRow).where(
+            SourceGovernanceEventRow.provider_key == normalized_key,
+            SourceGovernanceEventRow.policy_version == payload.policy_version,
+        )
+    )
+    if prior_event is not None:
+        raise HTTPException(status_code=409, detail="A source policy version cannot be reused")
     action = "revised" if policy is not None else "created"
     values = payload.model_dump()
     values["provider_key"] = normalized_key

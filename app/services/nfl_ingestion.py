@@ -353,6 +353,7 @@ def ingest_nfl_claim(
         provider_record_id=claim.provider_record_id,
         state=claim.state,
         retrieved_at=claim.retrieved_at,
+        observed_at=claim.observed_at,
         source_url=claim.source_url,
         payload_sha256=claim.payload_sha256,
     )

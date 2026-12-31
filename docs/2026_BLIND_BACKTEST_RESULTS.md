@@ -71,6 +71,26 @@ FLEX is a pooled RB/WR/TE player ranking, not a roster-constrained lineup optimi
 
 The complete feature plan and promotion criteria are in [POSITION_MODEL_IMPROVEMENT_PLAN.md](POSITION_MODEL_IMPROVEMENT_PLAN.md).
 
+## Walk-forward uncertainty calibration
+
+The position-champion challenger now calibrates its forecast ranges from the nearest-rank 80th percentile of absolute forecast errors observed in earlier finalized weeks. Calibration requires at least 30 prior results per position; before that threshold, it preserves the model's original range. The 80% target is not a guarantee of future coverage and must be checked on untouched weeks.
+
+| Position | Observed interval coverage | Mean interval width (points) |
+|---|---:|---:|
+| QB | 79.3% | 19.93 |
+| RB | 79.5% | 11.56 |
+| WR | 75.1% | 8.77 |
+| TE | 82.0% | 9.53 |
+| K | 79.5% | 13.12 |
+| DEF | 75.8% | 14.89 |
+| FLEX | 78.1% | 9.74 |
+
+The position-champion ranges now approach the 80% historical target across all groups. QB and DEF ranges are wide, reflecting their larger forecast errors. WR and DEF remain below target and need more untouched holdout observations. FLEX coverage is now measured on the same pooled RB/WR/TE player cohort.
+
+In the final evaluated week (Week 16), the walk-forward point selector chose the calibrated model for QB, RB, WR, TE and K, and the position specialist for DEF. The ranking selector chose the adaptive ranking for WR and the position-specialist ranking for the other five positions. These are experimental per-week choices, not a permanent production promotion.
+
+The weighted meta-ensemble's intervals remain poorly calibrated in this replay and its point MAE remains worse than the specialist/champion approach. Do not promote it.
+
 ## What was learned
 
 1. Current-season rolling performance is much more informative than a preseason prior alone for offensive positions.
@@ -91,7 +111,7 @@ The complete feature plan and promotion criteria are in [POSITION_MODEL_IMPROVEM
 
 ## Artifacts
 
-The successful GitHub Actions run [52865340125](https://github.com/ejbm2001/Fantasy-System/actions/runs/52865340125) uploaded dna-2026-blind-backtest-meta-ensemble, containing:
+The latest successful GitHub Actions run [52867743962](https://github.com/ejbm2001/Fantasy-System/actions/runs/52867743962) uploaded dna-2026-blind-backtest-meta-ensemble, containing:
 - 2026-blind-input.json: source hashes, weekly player pools, preseason priors and actual results.
 - 2026-blind-report.json: immutable base-model ledgers, weekly scorecards and aggregate comparisons.
 - 2026-meta-ensemble-report.json: meta-ensemble and position-champion ledgers, model choices, and scorecards.

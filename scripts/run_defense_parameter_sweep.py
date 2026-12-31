@@ -16,10 +16,12 @@ try:
 except ModuleNotFoundError:
     from run_blind_backtest import run
 
+# Keep the sweep deliberately small: vary one parameter while holding the
+# prior-smoothing baseline fixed. This cuts redundant full-season replays by
+# two-thirds and avoids confounding two simultaneous parameter changes.
 CANDIDATES = tuple(
-    {"defense_weight_cap": cap, "defense_prior_smoothing": smoothing}
+    {"defense_weight_cap": cap, "defense_prior_smoothing": 8.0}
     for cap in (0.15, 0.30, 0.45)
-    for smoothing in (4.0, 8.0, 12.0)
 )
 DEFAULT = {"defense_weight_cap": 0.30, "defense_prior_smoothing": 8.0}
 
@@ -50,6 +52,17 @@ def _key(params: dict) -> str:
 
 def run_sweep(payload: dict) -> dict:
     seasons = sorted(payload["seasons"], key=lambda row: int(row["season"]))
+    # Cache every season/config result. The selected and default settings are
+    # frequently members of the candidate grid and must not trigger duplicate
+    # expensive full-season replays.
+    score_cache: dict[tuple[int, str], float | None] = {}
+
+    def score_once(season_payload: dict, params: dict) -> float | None:
+        cache_key = (int(season_payload["season"]), _key(params))
+        if cache_key not in score_cache:
+            score_cache[cache_key] = _defense_mae(season_payload, params)
+        return score_cache[cache_key]
+
     if len(seasons) < 2:
         raise ValueError("at least two seasons are required for unseen-season evaluation")
     score_history = []
@@ -58,9 +71,9 @@ def run_sweep(payload: dict) -> dict:
         season = int(season_payload["season"])
         selected = choose_parameters(score_history)
         # Evaluate selected setting and frozen default on this unseen season.
-        selected_mae = _defense_mae(season_payload, selected)
+        selected_mae = score_once(season_payload, selected)
         default_mae = (
-            selected_mae if selected == DEFAULT else _defense_mae(season_payload, DEFAULT)
+            selected_mae if selected == DEFAULT else score_once(season_payload, DEFAULT)
         )
         season_rows.append({
             "season": season,
@@ -77,7 +90,7 @@ def run_sweep(payload: dict) -> dict:
         })
         # Candidate tuning scores for this season become available only to later seasons.
         candidate_scores = {
-            _key(candidate): _defense_mae(season_payload, candidate)
+            _key(candidate): score_once(season_payload, candidate)
             for candidate in CANDIDATES
         }
         score_history.append({"season": season, "scores": candidate_scores})
@@ -88,6 +101,11 @@ def run_sweep(payload: dict) -> dict:
         "status": "completed_nested_chronological_dst_parameter_sweep",
         "tested_seasons": [int(row["season"]) for row in seasons],
         "candidate_grid": list(CANDIDATES),
+        "evaluation_efficiency": {
+            "unique_season_parameter_replays": len(score_cache),
+            "maximum_replays_without_cache": len(seasons) * (len(CANDIDATES) + 2),
+            "candidate_scope": "three D/ST trend-weight caps (0.15, 0.30, 0.45) at fixed prior smoothing 8.0",
+        },
         "season_results": season_rows,
         "summary": {
             "seasons_with_lower_mae_than_default": wins,

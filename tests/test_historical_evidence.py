@@ -19,7 +19,7 @@ def test_injury_evidence_excludes_records_after_forecast_cutoff():
 
 
 def test_depth_chart_uses_latest_team_snapshot_no_later_than_cutoff():
-    cutoff = datetime(2024, 9, 8, 12, tzinfo=timezone.utc)
+    cutoff = datetime(2024, 9, 8, 12, tzinfo=UTC)
     rows = [
         {"team": "BUF", "gsis_id": "old", "dt": "2024-09-06T10:00:00Z"},
         {"team": "BUF", "gsis_id": "new", "dt": "2024-09-07T10:00:00Z"},
@@ -30,7 +30,7 @@ def test_depth_chart_uses_latest_team_snapshot_no_later_than_cutoff():
 
 
 def test_date_only_transactions_exclude_same_day_and_future_events():
-    cutoff = datetime(2024, 9, 8, 12, tzinfo=timezone.utc)
+    cutoff = datetime(2024, 9, 8, 12, tzinfo=UTC)
     rows = [
         {"date": "2024-09-07", "gsis_id": "prior"},
         {"date": "2024-09-08", "gsis_id": "same_day"},

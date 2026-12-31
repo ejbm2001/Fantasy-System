@@ -24,15 +24,16 @@ def payload(**overrides):
             {"player_id": "safe", "eligible_positions": ["RB"], "availability_status": "active", "availability_verified": True},
             {"player_id": "boom", "eligible_positions": ["WR"], "availability_status": "active", "availability_verified": True},
             {"player_id": "out", "eligible_positions": ["RB"], "availability_status": "out", "availability_verified": True},
+            {"player_id": "bye", "eligible_positions": ["RB"], "availability_status": "bye", "availability_verified": True},
         ],
         "opponent_lineup": {"QB1": "opp"},
         "opponent_eligible_positions": {"opp": ["QB"]},
         "locked_assignments": {"QB1": "qb"},
         "scenarios": [
             {"label": "boom-game", "probability": 0.6,
-             "player_points": {"qb": 15, "safe": 5, "boom": 20, "out": 0, "opp": 30}},
+             "player_points": {"qb": 15, "safe": 5, "boom": 20, "out": 0, "bye": 0, "opp": 30}},
             {"label": "safe-game", "probability": 0.4,
-             "player_points": {"qb": 15, "safe": 30, "boom": 0, "out": 0, "opp": 25}},
+             "player_points": {"qb": 15, "safe": 30, "boom": 0, "out": 0, "bye": 0, "opp": 25}},
         ],
     }
     value.update(overrides)
@@ -53,7 +54,7 @@ def test_optimizer_maximizes_matchup_win_probability_not_expected_points():
 
 def test_optimizer_excludes_out_and_bye_players():
     result = optimize_matchup_lineup(payload())
-    assert "out" not in {row["player_id"] for row in result["starters"]}
+    assert not {"out", "bye"}.intersection(row["player_id"] for row in result["starters"])
 
 
 def test_optimizer_rejects_unverified_league_truth():

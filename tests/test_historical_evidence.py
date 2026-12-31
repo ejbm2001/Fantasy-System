@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from scripts.build_historical_evidence import (
     depth_chart_as_of,
@@ -8,7 +8,7 @@ from scripts.build_historical_evidence import (
 
 
 def test_injury_evidence_excludes_records_after_forecast_cutoff():
-    cutoff = datetime(2024, 9, 8, 12, tzinfo=timezone.utc)
+    cutoff = datetime(2024, 9, 8, 12, tzinfo=UTC)
     rows = [
         {"season": 2024, "week": 1, "gsis_id": "a", "date_modified": "2024-09-07T12:00:00Z"},
         {"season": 2024, "week": 1, "gsis_id": "b", "date_modified": "2024-09-08T13:00:00Z"},

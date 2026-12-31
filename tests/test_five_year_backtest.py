@@ -1,19 +1,11 @@
 from scripts.run_five_year_backtest import combine_years
 
 
-def _scorecard(n, mae, hit):
-    return {
-        "n": n, "mae": mae, "rmse": mae, "bias": 0.0,
-        "prediction_interval_coverage": 1.0,
-        "mean_prediction_interval_width": 4.0,
-        "top_12_actual_top_12_hit_rate": hit,
-    }
-
-
 def test_five_year_pool_uses_disjoint_season_week_keys_and_keeps_yearly_comparisons():
     model_names = (
         "preseason_only", "rolling_mean", "dna_adaptive",
         "dna_calibrated", "dna_position_specialist",
+        "dna_position_champion", "dna_meta_ensemble",
     )
     reports = []
     for season, base_mae, challenger_mae in ((2021, 11.0, 10.0), (2022, 10.0, 11.0)):
@@ -40,8 +32,11 @@ def test_five_year_pool_uses_disjoint_season_week_keys_and_keeps_yearly_comparis
             }],
         })
     result = combine_years(reports)
-    assert result["pooled_five_year_scorecards"]["preseason_only"]["RB"]["n"] == 2
-    assert result["pooled_five_year_scorecards"]["dna_adaptive"]["RB"]["n"] == 2
+    scorecards = result["pooled_five_year_scorecards"]
+    assert scorecards["preseason_only"]["RB"]["n"] == 2
+    assert scorecards["dna_adaptive"]["RB"]["n"] == 2
+    assert scorecards["dna_position_champion"]["RB"]["n"] == 2
+    assert scorecards["dna_meta_ensemble"]["RB"]["n"] == 2
     assert result["year_to_year_consistency"]["RB"]["dna_adaptive"] == {
         "seasons_with_lower_mae_than_preseason": 1,
         "seasons_tested": 2,
@@ -58,6 +53,8 @@ def test_year_to_year_metrics_do_not_count_missing_baseline_samples():
             "dna_adaptive": [],
             "dna_calibrated": [],
             "dna_position_specialist": [],
+            "dna_position_champion": [],
+            "dna_meta_ensemble": [],
         },
         "_actual_results": [],
     }]

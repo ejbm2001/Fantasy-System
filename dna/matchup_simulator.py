@@ -108,6 +108,8 @@ def simulate_matchup_decisions(payload: Mapping) -> dict:
     if sum(weights) <= 0:
         raise ValueError("opponent lineup weights must have a positive sum")
     weight_total = sum(weights)
+    if not isfinite(weight_total):
+        raise ValueError("opponent lineup weights must have a finite positive sum")
     cumulative_weights = []
     running = 0.0
     for weight in weights:

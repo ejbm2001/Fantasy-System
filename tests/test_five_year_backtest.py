@@ -25,8 +25,14 @@ def test_five_year_pool_uses_disjoint_season_week_keys_and_keeps_yearly_comparis
                 "projected_points": value, "lower_points": value - 2,
                 "upper_points": value + 2, "rank": 1,
             }]
+        annual_delta = -1.0 if season == 2021 else 1.0
+        comparisons = {
+            model: {"RB": {"mae_delta": annual_delta}}
+            for model in model_names if model != "preseason_only"
+        }
         reports.append({
             "season": season, "ledgers": ledgers,
+            "comparison_vs_preseason": comparisons,
             "_actual_results": [{
                 "player_id": "same-player", "position": "RB", "week": 1,
                 "actual_points": 10.0, "finalized_at": f"{season}-09-10T20:00:00Z",

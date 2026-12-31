@@ -56,7 +56,7 @@ class GameEnvironmentDistribution(BaseModel):
             or any(not isfinite(float(points)) for points in outcomes)
             for player_id, outcomes in values.items()
         ):
-            raise ValueError("each player requires at least two finite, nonnegative outcome samples")
+            raise ValueError("each player requires at least two finite outcome samples")
         return values
 
     @field_validator("joint_outcome_samples")
@@ -75,7 +75,7 @@ class GameEnvironmentDistribution(BaseModel):
             )
             for row in samples
         ):
-            raise ValueError("joint outcome samples require at least two complete finite nonnegative rows")
+            raise ValueError("joint outcome samples require at least two complete finite rows")
         expected = set(samples[0])
         if any(set(row) != expected for row in samples):
             raise ValueError("every joint outcome sample must contain the same player identities")

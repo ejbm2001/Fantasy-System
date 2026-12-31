@@ -22,6 +22,23 @@ The completed 2026 blind replay included 16 fully completed regular-season weeks
 
 The specialist conformal point MAE and bias are exactly the same as the underlying specialist model for every position, as designed. Coverage is near the nominal target for QB/RB/TE/K/FLEX but WR and DEF remain under target. FLEX is a pooled, overlapping RB/WR/TE cohort, not an independent position.
 
+
+## Five-season chronological holdout
+
+The completed five-season replay covered 90 weeks across 2021-2025. The original specialist interval coverage and conformal challenger coverage were:
+
+| Position | Original specialist coverage | Conformal coverage | Mean conformal width |
+|---|---:|---:|---:|
+| QB | 53.8% | 81.4% | 21.74 |
+| RB | 62.4% | 77.3% | 10.16 |
+| WR | 61.9% | 78.4% | 10.69 |
+| TE | 68.3% | 78.9% | 7.60 |
+| K | 43.3% | 80.8% | 12.76 |
+| DEF | 67.0% | 76.3% | 15.90 |
+| FLEX | 63.7% | 78.2% | 9.76 |
+
+Point MAE, RMSE and bias are unchanged from the specialist in every cohort. The conformal layer improves interval coverage by widening the ranges based only on earlier finalized errors. The five-season result supports retaining this as a calibration challenger, not promoting it as a universally calibrated production model: RB/WR/TE/DEF/FLEX remain below the nominal 80% target, and future season distribution shift remains possible.
+
 ## Interpretation and guardrails
 
 - This is a 16-week 2026 holdout result, not proof of stable calibration across all seasons or future distributions.
@@ -34,6 +51,7 @@ The specialist conformal point MAE and bias are exactly the same as the underlyi
 ## Reproducibility
 
 - 2026 blind replay and conformal scorecard artifact: https://github.com/ejbm2001/Fantasy-System/actions/runs/52975762361
+- Five-season replay and pooled conformal scorecard artifact: https://github.com/ejbm2001/Fantasy-System/actions/runs/52975762482
 - Code: `dna/position_meta_ensemble.py`
 - Tests: `tests/test_position_meta_ensemble.py`
 - Multi-season integration: `scripts/run_five_year_backtest.py` and `scripts/run_meta_ensemble_backtest.py`

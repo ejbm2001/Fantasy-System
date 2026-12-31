@@ -1,8 +1,6 @@
 name: D.N.A. 2016-2026 chronological backtest
 
 on:
-  push:
-    branches: ["dna/2026-blind-season-backtest"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:

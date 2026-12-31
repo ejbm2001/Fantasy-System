@@ -94,15 +94,21 @@ def build_meta_ensemble_ledger(
             )
             for pos in POSITIONS
         }
-        specialist_rows = [
-            row for (row_week, _), row in indexed["dna_position_specialist"].items()
-            if row_week == week
-        ]
-        specialist_rows.sort(key=lambda row: (-float(row["projected_points"]), str(row["player_id"])))
-        specialist_rank = {
-            str(row["player_id"]): rank
-            for rank, row in enumerate(specialist_rows, start=1)
-        }
+        # Rank specialist candidates within their own position. A global rank
+        # would make position ranks incomparable and distort cross-position blends.
+        specialist_rank: dict[str, int] = {}
+        for pos in POSITIONS:
+            specialist_rows = [
+                row for (row_week, _), row in indexed["dna_position_specialist"].items()
+                if row_week == week and row["position"] == pos
+            ]
+            specialist_rows.sort(
+                key=lambda row: (-float(row["projected_points"]), str(row["player_id"]))
+            )
+            specialist_rank.update({
+                str(row["player_id"]): rank
+                for rank, row in enumerate(specialist_rows, start=1)
+            })
         for pos, weights in weights_by_position.items():
             weight_history[f"{week}:{pos}"] = weights
 
@@ -217,17 +223,16 @@ def build_position_champion_ledger(
                     rank_selected[model] += take
                     rank_weeks[model] += 1
 
-            if max(map(len, point_mae.values()), default=0) >= min_point_samples:
+            # Require every candidate to clear the same evidence gate. If a
+            # model lacks sufficient history, use the established safe fallback.
+            if min((len(values) for values in point_mae.values()), default=0) >= min_point_samples:
                 point_model = min(
                     BASE_MODELS,
-                    key=lambda model: (
-                        mean(point_mae[model]) if point_mae[model] else float("inf"),
-                        model,
-                    ),
+                    key=lambda model: (mean(point_mae[model]), model),
                 )
             else:
                 point_model = "dna_position_specialist"
-            if max(rank_weeks.values(), default=0) >= min_rank_weeks:
+            if min(rank_weeks.values(), default=0) >= min_rank_weeks:
                 rank_model = max(
                     BASE_MODELS,
                     key=lambda model: (

@@ -95,7 +95,7 @@ def test_rejects_disabled_source_and_future_policy_review(session):
     approve(session)
     session.scalar(select(SourceRegistryRow).where(SourceRegistryRow.provider_key == "provider-a")).enabled = False
     assert evaluate(session).reason == "source_not_enabled"
-    session.get(SourceRegistryRow, "provider-a").enabled = True
+    session.scalar(select(SourceRegistryRow).where(SourceRegistryRow.provider_key == "provider-a")).enabled = True
     policy = session.get(SourceGovernanceRow, "provider-a")
     policy.reviewed_at = NOW + timedelta(minutes=1)
     assert evaluate(session).reason == "source_policy_review_future_dated"

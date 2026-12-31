@@ -9,6 +9,7 @@ from dna.blind_backtest import ActualResult, score_locked_recommendations
 from dna.position_meta_ensemble import (
     build_meta_ensemble_ledger,
     build_position_champion_ledger,
+    build_specialist_conformal_ledger,
 )
 
 try:
@@ -143,10 +144,18 @@ def run_five_year(payload: dict) -> dict:
             result["ledgers"], season_actuals, weeks,
             min_samples=20, skill_share=0.5,
         )
+        specialist_conformal_ledger = build_specialist_conformal_ledger(
+            result["ledgers"]["dna_position_specialist"], season_actuals, weeks,
+            min_interval_samples=30, interval_coverage=0.80,
+        )
         result["ledgers"]["dna_position_champion"] = champion_ledger
         result["ledgers"]["dna_meta_ensemble"] = meta_ledger
+        result["ledgers"]["dna_position_specialist_conformal"] = specialist_conformal_ledger
         result["position_champion_scorecards"] = _score_ledger(champion_ledger, season_actuals)
         result["meta_ensemble_scorecards"] = _score_ledger(meta_ledger, season_actuals)
+        result["specialist_conformal_interval_scorecards"] = _score_ledger(
+            specialist_conformal_ledger, season_actuals
+        )
         result["position_champion_choices"] = champion_choices
         result["meta_ensemble_weights"] = meta_weights
 
@@ -169,6 +178,7 @@ def run_five_year(payload: dict) -> dict:
         for model_name, scorecards in (
             ("dna_position_champion", result["position_champion_scorecards"]),
             ("dna_meta_ensemble", result["meta_ensemble_scorecards"]),
+            ("dna_position_specialist_conformal", result["specialist_conformal_interval_scorecards"]),
         ):
             comparison[model_name] = {
                 position: {
@@ -201,7 +211,7 @@ def run_five_year(payload: dict) -> dict:
         "model_promotion_policy": {
             "point_projection": "position-specialist remains the benchmark; challengers are not promoted automatically",
             "ranking": "tracked separately from point error; adaptive and specialist remain competing champions",
-            "uncertainty": "walk-forward 80% absolute-error interval calibration, minimum 30 prior finalized samples",
+            "uncertainty": "specialist point forecasts retain their values while an independent 80% split-conformal interval challenger uses at least 30 prior finalized errors",
             "holdout": "each season is reset independently; only earlier finalized weeks within that season train selectors",
         },
         **pooled,

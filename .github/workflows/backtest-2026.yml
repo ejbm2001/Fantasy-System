@@ -27,9 +27,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
-      - name: Run blind backtest, position challenger and statistical tests
+      - name: Run feature quality, blind backtest, position challenger and statistical tests
         run: |
-          pytest -q tests/test_blind_backtest.py \
+          pytest -q tests/test_feature_quality.py \
+            tests/test_blind_backtest.py \
             tests/test_position_meta_ensemble.py \
             tests/test_backtest_statistics.py
       - name: Acquire point-in-time source data and build 2026 test input

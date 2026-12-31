@@ -7,9 +7,9 @@ from __future__ import annotations
 
 import random
 from collections import defaultdict
+from collections.abc import Mapping, Sequence
 from math import isfinite, sqrt
 from statistics import mean
-from typing import Mapping, Sequence
 
 POSITIONS = ("QB", "RB", "WR", "TE", "K", "DEF", "FLEX")
 FLEX_POSITIONS = {"RB", "WR", "TE"}

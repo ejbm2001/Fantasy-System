@@ -314,6 +314,7 @@ def test_structured_opponent_defense_claim_is_stored_as_team_evidence(session):
             provider_record_id="opponent-buf-1",
             state=EvidenceState.VERIFIED,
             retrieved_at=NOW,
+            observed_at=NOW - timedelta(seconds=30),
         ),
         now=NOW,
     )

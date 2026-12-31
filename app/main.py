@@ -1317,13 +1317,25 @@ def capture_verified_projection(
         if payload.platform_projection is not None:
             platform = payload.platform_projection
             if platform.player_id != payload.subject_id:
-                raise HTTPException(status_code=409, detail="Platform projection player does not match the D.N.A. forecast")
+                raise HTTPException(
+                    status_code=409,
+                    detail="Platform projection player does not match the D.N.A. forecast",
+                )
             if platform.position.upper() != (payload.position or "").upper():
-                raise HTTPException(status_code=409, detail="Platform projection position does not match the D.N.A. forecast")
+                raise HTTPException(
+                    status_code=409,
+                    detail="Platform projection position does not match the D.N.A. forecast",
+                )
             if platform.scoring_format != payload.scoring_format:
-                raise HTTPException(status_code=409, detail="Platform projection scoring does not match the D.N.A. forecast")
+                raise HTTPException(
+                    status_code=409,
+                    detail="Platform projection scoring does not match the D.N.A. forecast",
+                )
             if platform.league_configuration_hash != profile.configuration_hash:
-                raise HTTPException(status_code=409, detail="Platform projection league configuration does not match verified league truth")
+                raise HTTPException(
+                    status_code=409,
+                    detail="Platform projection league configuration does not match verified league truth",
+                )
             platform_snapshot = build_platform_projection_snapshot(
                 platform_name=platform.platform_name,
                 source_record_id=platform.source_record_id,

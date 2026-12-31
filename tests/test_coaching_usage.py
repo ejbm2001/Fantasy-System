@@ -132,6 +132,41 @@ class CoachingUsageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cannot occur in the future"):
             analyze_usage_change(baseline, recent, now=self.now)
 
+    def test_recently_retrieved_old_coaching_observation_is_held(self):
+        evidence = EvidenceRecord(
+            "old-coaching", EvidenceStatus.VERIFIED, "official/coaching feed",
+            self.now, "Recently retrieved old source record",
+            observed_at=self.now - timedelta(days=40))
+        signal = CoachingSignal("coach-old", "Example Team", "Head coach",
+            "Reported personnel change", "Possible usage effect",
+            self.now - timedelta(days=40), (evidence,))
+        result = assess_coaching_signals([signal], now=self.now)
+        self.assertEqual(result[0].status, EvidenceStatus.UNKNOWN)
+        self.assertIn("stale source-observed coaching evidence", result[0].reasons)
+
+    def test_coaching_evidence_without_source_observation_is_held(self):
+        evidence = EvidenceRecord(
+            "missing-observed", EvidenceStatus.VERIFIED, "official/coaching feed",
+            self.now, "No source observation timestamp", observed_at=None)
+        signal = CoachingSignal("coach-missing", "Example Team", "Head coach",
+            "Reported personnel change", "Possible usage effect",
+            self.now, (evidence,))
+        result = assess_coaching_signals([signal], now=self.now)
+        self.assertEqual(result[0].status, EvidenceStatus.UNKNOWN)
+        self.assertIn("missing source-observation timestamp", result[0].reasons)
+
+    def test_future_coaching_signal_timestamp_is_held(self):
+        evidence = EvidenceRecord(
+            "future-coaching", EvidenceStatus.VERIFIED, "official/coaching feed",
+            self.now + timedelta(minutes=2), "Future source record",
+            observed_at=self.now + timedelta(minutes=1))
+        signal = CoachingSignal("coach-future", "Example Team", "Head coach",
+            "Reported personnel change", "Possible usage effect",
+            self.now + timedelta(minutes=1), (evidence,))
+        result = assess_coaching_signals([signal], now=self.now)
+        self.assertEqual(result[0].status, EvidenceStatus.UNKNOWN)
+        self.assertIn("future-dated coaching evidence", result[0].reasons)
+
     def test_naive_now_rejected(self):
         with self.assertRaisesRegex(ValueError, "timezone-aware"):
             assess_coaching_signals([], now=datetime(2026, 12, 15))

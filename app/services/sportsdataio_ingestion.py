@@ -75,6 +75,22 @@ def _provider_game_datetime(value: Any) -> datetime:
     return parsed.astimezone(UTC)
 
 
+def _provider_observed_at(row: dict[str, Any]) -> datetime | None:
+    """Read the provider's documented record Updated timestamp (US Eastern)."""
+    raw = row.get("Updated")
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return None
+    if not isinstance(raw, str):
+        raise SportsDataIOMappingError("provider Updated timestamp must be an ISO string")
+    try:
+        parsed = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise SportsDataIOMappingError("provider Updated timestamp is invalid") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        parsed = parsed.replace(tzinfo=ZoneInfo("America/New_York"))
+    return parsed.astimezone(UTC)
+
+
 def _payload_hash(row: dict[str, Any]) -> str:
     try:
         serialized = json.dumps(row, sort_keys=True, separators=(",", ":"), default=str)
@@ -105,6 +121,7 @@ def _claim(
     record_id: str,
     retrieved_at: datetime,
     row: dict[str, Any],
+    observed_at: datetime | None = None,
     state: EvidenceState = EvidenceState.VERIFIED,
 ) -> NFLClaim:
     return NFLClaim(
@@ -114,6 +131,7 @@ def _claim(
         provider_record_id=record_id[:160],
         state=state,
         retrieved_at=retrieved_at,
+        observed_at=observed_at,
         source_url=SOURCE_DOCS,
         payload_sha256=_payload_hash(row),
     )
@@ -301,42 +319,9 @@ def ingest_sportsdataio_feeds(
                     )
                 )
 
-        injured_provider_ids = {_required_id(row, "PlayerID") for row in injuries}
-        for row in player_details:
-            canonical_id = resolve(row, "player_details")
-            if canonical_id is None:
-                continue
-            if "InjuryStatus" not in row:
-                continue
-            status = str(row.get("InjuryStatus") or "").strip().lower()
-            provider_id = _required_id(row, "PlayerID")
-            if status in _INJURY_STATUS:
-                persist(
-                    _claim(
-                        canonical_id=canonical_id,
-                        category=EvidenceCategory.INJURY,
-                        value=_INJURY_STATUS[status],
-                        record_id=f"player-detail-injury:{provider_id}",
-                        retrieved_at=current,
-                        row=row,
-                    )
-                )
-            elif not status and provider_id not in injured_provider_ids:
-                persist(
-                    _claim(
-                        canonical_id=canonical_id,
-                        category=EvidenceCategory.INJURY,
-                        value="not_reported",
-                        record_id=f"player-detail-injury:{provider_id}",
-                        retrieved_at=current,
-                        row=row,
-                        state=EvidenceState.NOT_REPORTED,
-                    )
-                )
-            elif status:
-                raise SportsDataIOMappingError(
-                    "unrecognized SportsDataIO player-detail injury status"
-                )
+        # PlayerDetail has no documented record-level Updated field for its
+        # current InjuryStatus. Do not turn that mutable snapshot into dated
+        # injury evidence or infer not-reported from its absence.
 
         for row in injuries:
             canonical_id = resolve(row, "injuries")
@@ -353,6 +338,7 @@ def ingest_sportsdataio_feeds(
                         record_id=f"injury:{injury_id}",
                         retrieved_at=current,
                         row=row,
+                        observed_at=_provider_observed_at(row),
                     )
                 )
 
@@ -386,6 +372,7 @@ def ingest_sportsdataio_feeds(
                             record_id=f"depth:{depth_id}",
                             retrieved_at=current,
                             row=row,
+                            observed_at=_provider_observed_at(row),
                         )
                     )
 
@@ -412,6 +399,7 @@ def ingest_sportsdataio_feeds(
                     record_id=f"transaction:{transaction_fingerprint}",
                     retrieved_at=current,
                     row=row,
+                    observed_at=_provider_observed_at(row),
                 )
             )
             if (
@@ -426,6 +414,7 @@ def ingest_sportsdataio_feeds(
                         record_id=f"transaction-team:{transaction_fingerprint}",
                         retrieved_at=current,
                         row=row,
+                        observed_at=_provider_observed_at(row),
                     )
                 )
 
@@ -492,6 +481,7 @@ def ingest_sportsdataio_feeds(
                     record_id=f"projection:{season}:{week}:{provider_player_id}",
                     retrieved_at=current,
                     row=row,
+                    observed_at=_provider_observed_at(row),
                 )
             )
             declared_inactive = row.get("DeclaredInactive")
@@ -505,6 +495,7 @@ def ingest_sportsdataio_feeds(
                         record_id=f"game-status:{season}:{week}:{provider_player_id}",
                         retrieved_at=current,
                         row=row,
+                        observed_at=_provider_observed_at(row),
                         state=(
                             EvidenceState.VERIFIED
                             if declared_inactive

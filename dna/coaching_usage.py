@@ -42,6 +42,8 @@ class UsageObservation:
             raise ValueError("player, team, and game_id are required")
         if self.occurred_at.tzinfo is None or self.occurred_at.utcoffset() is None:
             raise ValueError("occurred_at must be timezone-aware")
+        if self.evidence.observed_at is None:
+            raise ValueError("usage evidence requires an explicit source observed_at timestamp")
         if not self.metrics:
             raise ValueError("at least one usage metric is required")
         unknown = set(self.metrics) - USAGE_METRICS
@@ -138,6 +140,8 @@ def analyze_usage_change(
     now = now.astimezone(UTC)
     if any(row.occurred_at.astimezone(UTC) > now for row in all_rows):
         raise ValueError("usage observations cannot occur in the future")
+    if any(row.evidence.observed_at.astimezone(UTC) > now for row in all_rows):
+        raise ValueError("source observations cannot occur in the future")
     limits = dict(DEFAULT_THRESHOLDS)
     if thresholds:
         for metric, value in thresholds.items():
@@ -154,12 +158,14 @@ def analyze_usage_change(
         change = after - before
         evidence = tuple(row.evidence for row in all_rows)
         retrieval_times = [item.retrieved_at.astimezone(UTC) for item in evidence]
-        stale = any(now - retrieved_at > max_evidence_age for retrieved_at in retrieval_times)
-        future = any(retrieved_at > now for retrieved_at in retrieval_times)
+        observed_times = [item.observed_at.astimezone(UTC) for item in evidence]
+        stale = any(now - observed_at > max_evidence_age for observed_at in observed_times)
+        future = (any(retrieved_at > now for retrieved_at in retrieval_times)
+                  or any(observed_at > now for observed_at in observed_times))
         unknown = any(item.status is EvidenceStatus.UNKNOWN for item in evidence)
         reasons = []
         if stale:
-            reasons.append("stale usage evidence")
+            reasons.append("stale source-observed usage evidence")
         if future:
             reasons.append("future-dated usage evidence")
         if unknown:
@@ -209,26 +215,48 @@ def assess_coaching_signals(
     results = []
     for signal in signals:
         latest = max(item.retrieved_at.astimezone(UTC) for item in signal.evidence)
-        stale = any(now - item.retrieved_at.astimezone(UTC) > max_evidence_age
-                    for item in signal.evidence)
+        observed_times = [
+            item.observed_at.astimezone(UTC)
+            for item in signal.evidence
+            if item.observed_at is not None
+        ]
+        missing_observation = any(item.observed_at is None for item in signal.evidence)
+        stale = (
+            now - signal.observed_at.astimezone(UTC) > max_evidence_age
+            or any(now - observed_at > max_evidence_age for observed_at in observed_times)
+        )
+        future = (
+            signal.observed_at.astimezone(UTC) > now
+            or any(item.retrieved_at.astimezone(UTC) > now for item in signal.evidence)
+            or any(observed_at > now for observed_at in observed_times)
+        )
         conflict = any(item.evidence_id in conflicted for item in signal.evidence)
         unknown = any(item.status is EvidenceStatus.UNKNOWN for item in signal.evidence)
         reasons = []
         if stale:
-            reasons.append("stale coaching evidence")
+            reasons.append("stale source-observed coaching evidence")
+        if missing_observation:
+            reasons.append("missing source-observation timestamp")
+        if future:
+            reasons.append("future-dated coaching evidence")
         if conflict:
             reasons.append("conflicting coaching evidence")
         if unknown:
             reasons.append("unknown coaching evidence")
-        status = (EvidenceStatus.UNKNOWN if stale or conflict or unknown else
-                  EvidenceStatus.VERIFIED if any(
-                      item.status is EvidenceStatus.VERIFIED for item in signal.evidence
-                  ) else EvidenceStatus.INFERRED)
+        status = (
+            EvidenceStatus.UNKNOWN
+            if stale or missing_observation or future or conflict or unknown
+            else EvidenceStatus.VERIFIED
+            if any(item.status is EvidenceStatus.VERIFIED for item in signal.evidence)
+            else EvidenceStatus.INFERRED
+        )
         results.append(CoachingAssessment(
             signal_id=signal.signal_id,
             status=status,
             latest_retrieval_at=latest,
             review_required=True,
-            reasons=tuple(reasons) or ("observed coaching change; usage impact remains a hypothesis",),
+            reasons=tuple(reasons) or (
+                "observed coaching change; usage impact remains a hypothesis",
+            ),
         ))
     return tuple(results)

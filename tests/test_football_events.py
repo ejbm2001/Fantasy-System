@@ -48,7 +48,35 @@ class FootballEventTests(unittest.TestCase):
         self.assertEqual(store.integrity_check(), "ok")
         with sqlite3.connect(path) as db:
             version = db.execute("SELECT value FROM warehouse_meta WHERE key='schema_version'").fetchone()[0]
-        self.assertEqual(version, "2")
+        self.assertEqual(version, "3")
+
+    def test_migrates_v2_facts_with_missing_observed_at_column(self):
+        import sqlite3
+        path = Path(self.temp.name) / "legacy-v2.sqlite3"
+        with sqlite3.connect(path) as db:
+            db.execute("CREATE TABLE warehouse_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            db.execute("INSERT INTO warehouse_meta VALUES ('schema_version','2')")
+            db.execute("""CREATE TABLE source_snapshots (
+                snapshot_id TEXT PRIMARY KEY, provider_id TEXT NOT NULL,
+                source_event_id TEXT NOT NULL, retrieved_at TEXT NOT NULL,
+                payload_json TEXT NOT NULL, payload_sha256 TEXT NOT NULL,
+                UNIQUE(provider_id, source_event_id))""")
+            db.execute("""CREATE TABLE historical_facts (
+                fact_id TEXT PRIMARY KEY,
+                snapshot_id TEXT NOT NULL REFERENCES source_snapshots(snapshot_id),
+                entity_type TEXT NOT NULL, entity_id TEXT NOT NULL,
+                entity_name TEXT NOT NULL, metric TEXT NOT NULL,
+                value REAL NOT NULL, unit TEXT NOT NULL, event_at TEXT NOT NULL,
+                retrieved_at TEXT NOT NULL, season INTEGER, week INTEGER,
+                league_id TEXT, scoring_config_id TEXT,
+                UNIQUE(snapshot_id, entity_type, entity_id, metric, event_at, league_id))""")
+        store = HistoricalWarehouse(path)
+        self.assertEqual(store.integrity_check(), "ok")
+        with sqlite3.connect(path) as db:
+            columns = {row[1] for row in db.execute("PRAGMA table_info(historical_facts)")}
+            version = db.execute("SELECT value FROM warehouse_meta WHERE key='schema_version'").fetchone()[0]
+        self.assertIn("observed_at", columns)
+        self.assertEqual(version, "3")
 
     def test_ingests_injury_and_depth_chart_events(self):
         rows = [event(), event(source_event_id="depth-1", event_type="depth_chart_change",

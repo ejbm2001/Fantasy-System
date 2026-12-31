@@ -24,8 +24,14 @@ def test_source_claim_and_fetch_audit_migrations_are_immutable(tmp_path, monkeyp
         "source_forecast_evaluations",
         "forecast_adjudication_events",
         "feed_fetch_audits",
+        "source_governance",
+        "source_governance_events",
     }.issubset(tables)
     assert "feed_urls" in {column["name"] for column in inspector.get_columns("source_registry")}
+    assert "observed_at" in {column["name"] for column in inspector.get_columns("evidence_records")}
+    governance_columns = {column["name"] for column in inspector.get_columns("source_governance")}
+    assert {"trust_tier", "license_status", "timestamp_semantics", "freshness_seconds",
+            "review_reference", "reviewed_at", "active"}.issubset(governance_columns)
 
     now = datetime.now(UTC).isoformat()
     with engine.begin() as connection:
@@ -36,6 +42,15 @@ def test_source_claim_and_fetch_audit_migrations_are_immutable(tmp_path, monkeyp
             ) VALUES (
                 'source-1', 'official-example', 'Official Example', 'rss',
                 '["injury"]', '', '[]', 1, :now
+            )
+        """), {"now": now})
+        connection.execute(text("""
+            INSERT INTO source_governance_events (
+                id, provider_key, policy_version, action, policy_snapshot,
+                reviewed_by, review_reference, recorded_at
+            ) VALUES (
+                'governance-event-1', 'official-example', 'v1', 'created', '{}',
+                'operator-1', 'review-ref-1', :now
             )
         """), {"now": now})
         connection.execute(text("""
@@ -55,5 +70,9 @@ def test_source_claim_and_fetch_audit_migrations_are_immutable(tmp_path, monkeyp
             connection.execute(text("UPDATE source_claims SET claim_text='rewritten' WHERE id='claim-1'"))
         with pytest.raises(DBAPIError, match="append-only"):
             connection.execute(text("DELETE FROM source_claims WHERE id='claim-1'"))
+        with pytest.raises(DBAPIError, match="source governance history is immutable"):
+            connection.execute(text("UPDATE source_governance_events SET policy_version='v2' WHERE id='governance-event-1'"))
+        with pytest.raises(DBAPIError, match="source governance history is immutable"):
+            connection.execute(text("DELETE FROM source_governance_events WHERE id='governance-event-1'"))
     engine.dispose()
     get_settings.cache_clear()

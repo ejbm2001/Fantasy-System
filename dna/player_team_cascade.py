@@ -51,6 +51,8 @@ class CascadeLink:
             raise ValueError("Unsupported cascade propagation type.")
         if self.status == "verified" and not self.source:
             raise ValueError("Verified cascade links must identify a source.")
+        if self.status == "verified" and not self.observed_at:
+            raise ValueError("Verified cascade links must include source observed_at.")
         if self.confidence is not None and not 0 <= self.confidence <= 1:
             raise ValueError("Confidence must be between 0 and 1.")
         if self.observed_at:
@@ -69,13 +71,24 @@ class CascadeAssessment:
     scenario: str | None = None
 
 
-def build_cascade_report(assessment: CascadeAssessment) -> dict:
-    """Validate a directed acyclic impact graph and report reachable effects."""
+def build_cascade_report(assessment: CascadeAssessment, *, as_of: str | None = None) -> dict:
+    """Validate a directed acyclic impact graph and report reachable effects.
+
+    When an as-of cutoff is supplied, verified evidence must have been observed
+    no later than that cutoff. Unverified scenario links remain visibly labeled.
+    """
     if not assessment.root_entity_id.strip() or not assessment.event.strip():
         raise ValueError("Cascade root entity and event are required.")
     event_time = datetime.fromisoformat(assessment.event_at.replace("Z", "+00:00"))
     if event_time.tzinfo is None:
         raise ValueError("event_at must include a timezone.")
+    cutoff = None
+    if as_of is not None:
+        cutoff = datetime.fromisoformat(as_of.replace("Z", "+00:00"))
+        if cutoff.tzinfo is None:
+            raise ValueError("as_of must include a timezone.")
+        if event_time > cutoff:
+            raise ValueError("Cascade event cannot occur after the as-of cutoff.")
 
     by_id: dict[str, CascadeNode] = {}
     for node in assessment.nodes:
@@ -94,6 +107,12 @@ def build_cascade_report(assessment: CascadeAssessment) -> dict:
     indegree = {key: 0 for key in by_id}
     for link in assessment.links:
         link.validate()
+        if cutoff is not None and link.status == "verified":
+            observed = datetime.fromisoformat(link.observed_at.replace("Z", "+00:00"))
+            if observed.tzinfo is None:
+                raise ValueError("Verified cascade observed_at must include a timezone.")
+            if observed > cutoff:
+                raise ValueError("Verified cascade evidence is after the as-of cutoff.")
         if link.source_id not in by_id or link.target_id not in by_id:
             raise ValueError("Every cascade link must reference existing nodes.")
         adjacency[link.source_id].append(link)

@@ -16,6 +16,7 @@ def injury():
         "team_name": "Example", "status": "out",
         "event_at": "2026-12-17T15:00:00Z",
         "retrieved_at": "2026-12-17T15:05:00Z",
+        "observed_at": "2026-12-17T15:04:00Z",
         "related_entity_id": None, "details": {"position": "RB"},
     }
 
@@ -28,6 +29,7 @@ def promotion():
         "team_name": "Example", "status": "promoted",
         "event_at": "2026-12-17T15:10:00Z",
         "retrieved_at": "2026-12-17T15:15:00Z",
+        "observed_at": "2026-12-17T15:14:00Z",
         "related_entity_id": "starter", "details": {"position": "RB"},
     }
 
@@ -133,6 +135,19 @@ class InjuryCascadeTests(unittest.TestCase):
                          "incomplete_evidence")
         self.assertIn("injury_domino:incomplete_evidence",
                       decision["coverage"]["missing_categories"])
+
+    def test_injury_without_source_observation_time_is_not_a_root(self):
+        row = injury()
+        row.pop("observed_at")
+        report = build_injury_domino_report([row, promotion()], [], (cascade(),), as_of=AS_OF)
+        self.assertEqual(report["assessment_status"], "incomplete_evidence")
+        self.assertEqual(report["joined_injury_domino_chains"], [])
+
+    def test_future_source_observation_time_is_not_a_root(self):
+        row = injury()
+        row["observed_at"] = "2026-12-17T20:01:00Z"
+        report = build_injury_domino_report([row, promotion()], [], (cascade(),), as_of=AS_OF)
+        self.assertEqual(report["assessment_status"], "incomplete_evidence")
 
     def test_timezone_is_required(self):
         with self.assertRaises(ValueError):

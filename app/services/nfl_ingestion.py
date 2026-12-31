@@ -41,6 +41,7 @@ class NFLClaim(BaseModel):
     provider_record_id: str = Field(min_length=1, max_length=160)
     state: EvidenceState = EvidenceState.INFERRED
     retrieved_at: datetime
+    observed_at: datetime | None = None
     source_url: str | None = Field(default=None, max_length=500)
     payload_sha256: str | None = Field(default=None, pattern=r"^[a-fA-F0-9]{64}$")
 
@@ -52,12 +53,12 @@ class NFLClaim(BaseModel):
             raise ValueError("claim identifiers and value must not be blank")
         return value
 
-    @field_validator("retrieved_at")
+    @field_validator("retrieved_at", "observed_at")
     @classmethod
-    def require_aware_timestamp(cls, value: datetime) -> datetime:
-        if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError("retrieved_at must include a timezone")
-        return value.astimezone(UTC)
+    def require_aware_timestamps(cls, value: datetime | None) -> datetime | None:
+        if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+            raise ValueError("evidence timestamps must include a timezone")
+        return value.astimezone(UTC) if value is not None else None
 
 
 _SUPPORTED_PLAYER_CATEGORIES = {
@@ -316,6 +317,8 @@ def ingest_nfl_claim(
         raise ValueError("unsupported NFL player evidence category")
     if claim.retrieved_at > current:
         raise ValueError("claim timestamp cannot be in the future")
+    if claim.observed_at is not None and claim.observed_at > claim.retrieved_at:
+        raise ValueError("source observation cannot follow retrieval")
     max_age = DEFAULT_FRESHNESS.get(claim.category)
     if max_age is None or current - claim.retrieved_at > max_age:
         raise ValueError("claim is stale and cannot enter the current evidence stream")
@@ -350,6 +353,7 @@ def ingest_nfl_claim(
         provider_record_id=claim.provider_record_id,
         state=claim.state,
         retrieved_at=claim.retrieved_at,
+        observed_at=claim.observed_at,
         source_url=claim.source_url,
         payload_sha256=claim.payload_sha256,
     )
@@ -375,6 +379,10 @@ def ingest_nfl_claim(
             and timestamp.astimezone(UTC) == record.retrieved_at.astimezone(UTC)
             and row.source_url == record.source_url
             and row.payload_sha256 == record.payload_sha256
+            and (
+                None if row.observed_at is None
+                else (row.observed_at.replace(tzinfo=UTC) if row.observed_at.tzinfo is None else row.observed_at.astimezone(UTC))
+            ) == claim.observed_at
         )
         if not same_payload:
             raise ValueError(
@@ -390,6 +398,7 @@ def ingest_nfl_claim(
     try:
         with session.begin_nested():
             stored = store_evidence(session, record)
+            stored.observed_at = claim.observed_at
     except IntegrityError:
         winner = session.scalar(
             select(EvidenceRow).where(
@@ -439,6 +448,7 @@ class NFLTeamClaim(BaseModel):
     provider_record_id: str = Field(min_length=1, max_length=160)
     state: EvidenceState = EvidenceState.INFERRED
     retrieved_at: datetime
+    observed_at: datetime | None = None
     source_url: str | None = Field(default=None, max_length=500)
     payload_sha256: str | None = Field(default=None, pattern=r"^[a-fA-F0-9]{64}$")
 
@@ -458,12 +468,12 @@ class NFLTeamClaim(BaseModel):
             raise ValueError("team must be a recognized NFL team code")
         return team
 
-    @field_validator("retrieved_at")
+    @field_validator("retrieved_at", "observed_at")
     @classmethod
-    def require_aware_timestamp(cls, value: datetime) -> datetime:
-        if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError("retrieved_at must include a timezone")
-        return value.astimezone(UTC)
+    def require_aware_timestamps(cls, value: datetime | None) -> datetime | None:
+        if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+            raise ValueError("evidence timestamps must include a timezone")
+        return value.astimezone(UTC) if value is not None else None
 
 
 def ingest_nfl_team_claim(
@@ -492,6 +502,8 @@ def ingest_nfl_team_claim(
     max_age = DEFAULT_FRESHNESS.get(claim.category)
     if claim.retrieved_at > current:
         raise ValueError("claim timestamp cannot be in the future")
+    if claim.observed_at is not None and claim.observed_at > claim.retrieved_at:
+        raise ValueError("source observation cannot follow retrieval")
     if max_age is None or current - claim.retrieved_at > max_age:
         raise ValueError("claim is stale and cannot enter the current evidence stream")
     try:
@@ -527,6 +539,7 @@ def ingest_nfl_team_claim(
         payload_sha256=claim.payload_sha256,
     )
     stored = store_evidence(session, record)
+    stored.observed_at = claim.observed_at
     if record.state == EvidenceState.VERIFIED:
         cutoff = current - max_age
         prior = session.scalars(

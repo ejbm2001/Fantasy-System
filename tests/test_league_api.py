@@ -16,6 +16,7 @@ from app.db.models import (
     LeagueProfileRow,
     LeagueRosterPlayerRow,
     PlayerCrosswalkRow,
+    SourceGovernanceRow,
     SourceRegistryRow,
 )
 from app.db.predictions import (
@@ -120,6 +121,15 @@ def seed_player_decision_evidence(session: Session, player_ids: list[str]) -> No
         )
     )
     retrieved_at = datetime.now(UTC)
+    session.add(SourceGovernanceRow(
+        provider_key="trusted-test-feed", trust_tier="primary_authorized",
+        license_status="confirmed", timestamp_semantics="source_observed_at",
+        supported_entity_types=["player", "team"],
+        freshness_seconds={category: 86400 for category in categories},
+        policy_version="test-v1", reviewed_by="test-operator",
+        review_reference="test://source-approval",
+        reviewed_at=retrieved_at - timedelta(days=1), active=True,
+    ))
     for player_index, player_id in enumerate(player_ids):
         provider_player_id = f"provider-player-{player_index + 1}"
         session.add(
@@ -189,6 +199,7 @@ def seed_player_decision_evidence(session: Session, player_ids: list[str]) -> No
                     ),
                     state="verified",
                     retrieved_at=retrieved_at,
+                    observed_at=retrieved_at - timedelta(seconds=30),
                 )
             )
     session.add(
@@ -211,6 +222,7 @@ def seed_player_decision_evidence(session: Session, player_ids: list[str]) -> No
             provider_record_id="BUF:opponent-defense",
             state="verified",
             retrieved_at=retrieved_at,
+            observed_at=retrieved_at - timedelta(seconds=30),
         )
     )
     session.flush()
@@ -482,6 +494,14 @@ def test_prediction_capture_uses_server_verified_projection_and_is_idempotency_g
             enabled=True,
         )
     )
+    database_session.add(SourceGovernanceRow(
+        provider_key="trusted-test-feed", trust_tier="primary_authorized",
+        license_status="confirmed", timestamp_semantics="source_observed_at",
+        supported_entity_types=["player"], freshness_seconds={"projection": 21600},
+        policy_version="test-v1", reviewed_by="test-operator",
+        review_reference="test://source-approval",
+        reviewed_at=now - timedelta(days=1), active=True,
+    ))
     database_session.add(
         PlayerCrosswalkRow(
             provider="trusted-test-feed",
@@ -510,6 +530,7 @@ def test_prediction_capture_uses_server_verified_projection_and_is_idempotency_g
             provider_record_id="projection:2027REG:1:provider-player-1",
             state="verified",
             retrieved_at=now,
+            observed_at=now - timedelta(seconds=30),
         )
     )
     database_session.commit()

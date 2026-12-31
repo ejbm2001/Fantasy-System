@@ -8,18 +8,30 @@ The joint scenario generator creates complete point outcomes for every player in
 - Both complete starting lineups, with provider-verified slot eligibility.
 - Pregame issue time, lineup lock, and event cutoff.
 - One or more game-environment regimes with probabilities summing to one.
-- For every regime, a non-empty distribution of player point outcomes for every player in both lineups.
+- For every regime, either:
+  - complete **joint outcome rows** containing a point outcome for every player in both lineups; or
+  - independent per-player outcome samples as a compatibility fallback.
 - Source, source-record ID, model version, retrieval timestamp, and confidence for each environment regime.
 
-The generator rejects missing/extra player distributions, incomplete lineup coverage, stale/future environment data, invalid probabilities, invalid point values, and inconsistent lock/cutoff times.
+The generator rejects missing/extra player distributions, incomplete joint rows, stale/future environment data, invalid probabilities, invalid point values, and inconsistent lock/cutoff times.
+
+## Dependence-aware generation (v2)
+
+When joint outcome rows are supplied, each Monte Carlo draw samples one complete row. This preserves the cross-player dependence represented by the upstream rows, including teammate and opponent relationships, instead of independently sampling each player.
+
+If the upstream rows are not genuinely joint observations or jointly generated samples, the apparent dependence is not trustworthy. Each row must represent one coherent shared football state and use identical player identities. The generator records whether every environment used joint rows, independent samples, or a mixture.
+
+The independent per-player path remains for compatibility, but is explicitly labeled as conditionally independent within each shared environment. It must not be presented as equivalent to the dependence-aware path.
 
 ## Generation method
 
-A deterministic seeded random generator samples each player's conditional outcome distribution within each shared environment regime. The regime probability is divided across the samples generated for that regime. The output is a complete weighted `MatchupScenarioInput` plus per-scenario provenance suitable for the D.N.A. matchup orchestrator and immutable forecast ledger.
+A deterministic seeded random generator samples environment regimes according to their declared probabilities. Within a joint-sample environment, it samples a complete row; within a fallback environment, it independently samples each player's distribution. The environment probability is divided across the samples generated for that regime. The output is a complete weighted `MatchupScenarioInput` plus per-scenario provenance suitable for the D.N.A. matchup orchestrator and immutable forecast ledger.
 
-## Explicit statistical limitation
+## Statistical limitation
 
-Within a regime, player residual outcomes are conditionally independent. Shared environment regimes introduce common game-script/pace/weather conditions, but this version does not estimate a learned cross-player covariance matrix or model every teammate/opponent dependence. It is a transparent Monte Carlo baseline, not a validated predictive distribution. Generated frequencies must remain labeled uncalibrated until chronological, representative holdout evaluation demonstrates otherwise.
+Neither generation path is automatically calibrated. The joint path preserves only the dependence present in the supplied samples; it does not learn or repair missing correlations. The fallback path does not preserve cross-player residual covariance. Shared environment regimes alone do not model every teammate/opponent dependency.
+
+The generator is a transparent Monte Carlo mechanism, not a validated predictive distribution. It requires representative point-in-time historical joint samples, season-separated model fitting, chronological holdouts, calibration and proper scoring-rule comparisons before its matchup odds can be trusted.
 
 ## Safety boundary
 

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import sqlite3
 from dataclasses import asdict
 from pathlib import Path
@@ -15,7 +16,7 @@ from typing import Any
 from .calibration import ForecastRecord, OutcomeObservation
 
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 def _aware(value: str, field: str) -> str:
@@ -68,6 +69,7 @@ class HistoricalWarehouse:
                     value REAL NOT NULL,
                     unit TEXT NOT NULL,
                     event_at TEXT NOT NULL,
+                    observed_at TEXT,
                     retrieved_at TEXT NOT NULL,
                     season INTEGER,
                     week INTEGER,
@@ -128,8 +130,11 @@ class HistoricalWarehouse:
                     BEFORE DELETE ON prediction_outcomes BEGIN SELECT RAISE(ABORT, 'append-only table'); END;
             """)
             current = db.execute("SELECT value FROM warehouse_meta WHERE key='schema_version'").fetchone()
-            if current and int(current["value"]) not in (1, SCHEMA_VERSION):
+            if current and int(current["value"]) not in (1, 2, SCHEMA_VERSION):
                 raise RuntimeError("Unsupported warehouse schema version; migration required.")
+            fact_columns = {row["name"] for row in db.execute("PRAGMA table_info(historical_facts)")}
+            if "observed_at" not in fact_columns:
+                db.execute("ALTER TABLE historical_facts ADD COLUMN observed_at TEXT")
             db.execute("INSERT INTO warehouse_meta(key,value) VALUES('schema_version',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                        (str(SCHEMA_VERSION),))
 
@@ -160,6 +165,7 @@ class HistoricalWarehouse:
     def append_fact(self, *, fact_id: str, snapshot_id: str, entity_type: str,
                     entity_id: str, entity_name: str, metric: str, value: float,
                     unit: str, event_at: str, retrieved_at: str,
+                    observed_at: str | None = None,
                     season: int | None = None, week: int | None = None,
                     league_id: str | None = None,
                     scoring_config_id: str | None = None) -> None:
@@ -168,25 +174,35 @@ class HistoricalWarehouse:
             raise ValueError("Fact identity, entity, metric and unit are required.")
         _aware(event_at, "event_at")
         _aware(retrieved_at, "retrieved_at")
+        if observed_at is not None:
+            _aware(observed_at, "observed_at")
+            from datetime import datetime
+            if datetime.fromisoformat(observed_at.replace("Z", "+00:00")) > datetime.fromisoformat(retrieved_at.replace("Z", "+00:00")):
+                raise ValueError("observed_at cannot be later than retrieved_at.")
         if metric == "fantasy_points" and (not league_id or not scoring_config_id):
             raise ValueError("Fantasy-point facts require league_id and scoring_config_id.")
         if week is not None and not 1 <= week <= 18:
             raise ValueError("NFL week must be between 1 and 18.")
-        values = (fact_id,snapshot_id,entity_type,entity_id,entity_name,metric,float(value),
-                  unit,event_at,retrieved_at,season,week,league_id,scoring_config_id)
+        if isinstance(value, bool):
+            raise ValueError("Fact value must be a finite number.")
+        numeric_value = float(value)
+        if not math.isfinite(numeric_value):
+            raise ValueError("Fact value must be a finite number.")
+        values = (fact_id,snapshot_id,entity_type,entity_id,entity_name,metric,numeric_value,
+                  unit,event_at,observed_at,retrieved_at,season,week,league_id,scoring_config_id)
         with self._connect() as db:
             existing = db.execute("SELECT * FROM historical_facts WHERE fact_id=?", (fact_id,)).fetchone()
             if existing:
                 columns = ("fact_id","snapshot_id","entity_type","entity_id","entity_name","metric",
-                           "value","unit","event_at","retrieved_at","season","week","league_id",
+                           "value","unit","event_at","observed_at","retrieved_at","season","week","league_id",
                            "scoring_config_id")
                 if tuple(existing[column] for column in columns) == values:
                     return
                 raise ValueError("Conflicting content for existing historical fact ID.")
             db.execute("""INSERT INTO historical_facts
                 (fact_id,snapshot_id,entity_type,entity_id,entity_name,metric,value,unit,
-                 event_at,retrieved_at,season,week,league_id,scoring_config_id)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", values)
+                 event_at,observed_at,retrieved_at,season,week,league_id,scoring_config_id)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", values)
 
 
     def append_event(self, *, event_id: str, snapshot_id: str, event_type: str,

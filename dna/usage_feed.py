@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
+import json
 import math
 
 from .coaching_usage import USAGE_METRICS, UsageObservation
@@ -36,6 +37,7 @@ class UsageFeedContract:
     team_path: tuple[str, ...]
     game_id_path: tuple[str, ...]
     occurred_at_path: tuple[str, ...]
+    observed_at_path: tuple[str, ...]
     metric_paths: Mapping[str, tuple[str, ...]]
     licensed_access_confirmed: bool
     schema_reviewed: bool
@@ -50,7 +52,7 @@ class UsageFeedContract:
         object.__setattr__(self, "records_path",
                            _validated_path(self.records_path, "records_path", allow_root=True))
         for field in ("record_id_path", "player_name_path", "team_path",
-                      "game_id_path", "occurred_at_path"):
+                      "game_id_path", "occurred_at_path", "observed_at_path"):
             object.__setattr__(self, field, _validated_path(getattr(self, field), field))
         if not isinstance(self.metric_paths, Mapping) or not self.metric_paths:
             raise ValueError("metric_paths must map at least one usage metric")
@@ -131,6 +133,31 @@ def normalize_usage_payload(
 
     accepted: list[UsageObservation] = []
     rejected: list[str] = []
+    # Pre-scan provider IDs so conflicting duplicates are all rejected rather
+    # than accepting whichever copy happens to appear first in the payload.
+    fingerprints: dict[str, str] = {}
+    conflicting_ids: set[str] = set()
+    for candidate in rows:
+        if not isinstance(candidate, Mapping):
+            continue
+        try:
+            candidate_id = _required_text(
+                _at_path(candidate, contract.record_id_path), "record_id"
+            )
+            serialized = json.dumps(
+                candidate, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+            )
+        except (KeyError, TypeError, ValueError):
+            continue
+        fingerprint = sha256(serialized.encode("utf-8")).hexdigest()
+        previous = fingerprints.get(candidate_id)
+        if previous is not None and previous != fingerprint:
+            conflicting_ids.add(candidate_id)
+        else:
+            fingerprints.setdefault(candidate_id, fingerprint)
+
+    accepted: list[UsageObservation] = []
+    rejected: list[str] = []
     seen: set[str] = set()
     duplicates = 0
     for index, row in enumerate(rows):
@@ -138,6 +165,8 @@ def normalize_usage_payload(
             if not isinstance(row, Mapping):
                 raise ValueError("record must be an object")
             record_id = _required_text(_at_path(row, contract.record_id_path), "record_id")
+            if record_id in conflicting_ids:
+                raise ValueError("conflicting duplicate provider record ID")
             if record_id in seen:
                 duplicates += 1
                 continue
@@ -145,8 +174,13 @@ def normalize_usage_payload(
             team = _required_text(_at_path(row, contract.team_path), "team")
             game_id = _required_text(_at_path(row, contract.game_id_path), "game_id")
             occurred = _timestamp(_at_path(row, contract.occurred_at_path), "occurred_at")
+            observed = _timestamp(_at_path(row, contract.observed_at_path), "observed_at")
             if occurred > now_utc + max_future_skew:
                 raise ValueError("occurred_at is implausibly in the future")
+            if observed > retrieved_utc:
+                raise ValueError("observed_at cannot be later than retrieved_at")
+            if observed > now_utc + max_future_skew:
+                raise ValueError("observed_at is implausibly in the future")
             metrics = {}
             for metric, path in contract.metric_paths.items():
                 raw = _at_path(row, path)
@@ -159,13 +193,16 @@ def normalize_usage_payload(
             evidence_id = "usage-" + sha256(
                 f"{contract.source_name}\x1f{record_id}".encode()
             ).hexdigest()[:24]
-            stale = now_utc - retrieved_utc > max_age
+            stale = now_utc - observed > max_age
+            future_dated = observed > now_utc or retrieved_utc > now_utc
             evidence = EvidenceRecord(
                 evidence_id=evidence_id,
-                status=EvidenceStatus.UNKNOWN if stale else EvidenceStatus.VERIFIED,
+                status=(EvidenceStatus.UNKNOWN if stale or future_dated
+                        else EvidenceStatus.VERIFIED),
                 source=contract.source_name,
                 retrieved_at=retrieved_utc,
                 statement=f"Provider usage record {record_id} for {player} ({team})",
+                observed_at=observed,
             )
             accepted.append(UsageObservation(
                 player_name=player,

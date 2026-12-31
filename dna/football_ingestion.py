@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from hashlib import sha256
+import math
 from collections.abc import Callable, Iterable
 from typing import Protocol
 
@@ -61,6 +62,7 @@ class PlayerGameStats:
     season: int
     week: int
     metrics: tuple[tuple[str, float], ...]
+    observed_at: str | None = None
 
     def validate(self, expected_provider: str) -> None:
         required = (self.provider_id, self.source_event_id, self.source_url,
@@ -72,6 +74,13 @@ class PlayerGameStats:
             raise ValueError("Observation provider does not match the adapter identity.")
         _timestamp(self.event_at, "event_at")
         _timestamp(self.retrieved_at, "retrieved_at")
+        if self.observed_at is None:
+            raise ValueError("Source-observation timestamp is required for player-game stats.")
+        observed = _timestamp(self.observed_at, "observed_at")
+        if observed > _timestamp(self.retrieved_at, "retrieved_at"):
+            raise ValueError("observed_at cannot be later than retrieved_at.")
+        if observed < _timestamp(self.event_at, "event_at"):
+            raise ValueError("observed_at cannot precede the game event.")
         if _timestamp(self.retrieved_at, "retrieved_at") < _timestamp(self.event_at, "event_at"):
             raise ValueError("A game-stat observation cannot be retrieved before the game event.")
         if self.season < 2000 or not 1 <= self.week <= 18:
@@ -84,8 +93,13 @@ class PlayerGameStats:
                 raise ValueError(f"Unsupported player-game metric: {metric}")
             if metric in seen:
                 raise ValueError(f"Duplicate metric: {metric}")
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
-                raise ValueError(f"Metric {metric} must be a non-negative number.")
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(float(value))
+                or value < 0
+            ):
+                raise ValueError(f"Metric {metric} must be a finite, non-negative number.")
             if metric.endswith("_share") or metric.endswith("_participation"):
                 if value > 100:
                     raise ValueError(f"{metric} must be expressed as a percentage from 0 to 100.")
@@ -139,7 +153,7 @@ def ingest_player_game_stats(adapter: PlayerGameStatsAdapter,
                     entity_type="player", entity_id=record.player_id,
                     entity_name=record.player_name, metric=metric, value=float(value),
                     unit=METRIC_UNITS[metric], event_at=record.event_at,
-                    retrieved_at=record.retrieved_at, season=record.season, week=record.week)
+                    retrieved_at=record.retrieved_at, observed_at=record.observed_at, season=record.season, week=record.week)
                 fact_count += 1
             accepted += 1
         except Exception as exc:

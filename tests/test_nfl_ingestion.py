@@ -6,7 +6,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
-from app.db.models import EvidenceRow, NFLPlayerRow
+from app.db.models import EvidenceRow, NFLPlayerRow, SourceGovernanceRow
 from app.db.repositories import register_source
 from app.services.integrity_firewall import EvidenceCategory, EvidenceState
 from app.services.nfl_ingestion import (
@@ -54,6 +54,16 @@ def add_source(session, *, enabled=False, categories=None):
         supported_categories=categories or ["injury", "transaction"],
         enabled=enabled,
     )
+    if session.get(SourceGovernanceRow, "trusted-feed") is None:
+        session.add(SourceGovernanceRow(
+            provider_key="trusted-feed", trust_tier="primary_authorized",
+            license_status="confirmed", timestamp_semantics="source_observed_at",
+            supported_entity_types=["player", "team"],
+            freshness_seconds={category: 86400 for category in (categories or ["injury", "transaction"])},
+            policy_version="test-v1", reviewed_by="test-operator",
+            review_reference="test://source-approval",
+            reviewed_at=NOW - timedelta(days=1), active=True,
+        ))
     session.flush()
 
 
@@ -65,6 +75,7 @@ def claim(category=EvidenceCategory.INJURY, value="questionable", **overrides):
         "provider_record_id": "feed-record-1",
         "state": EvidenceState.VERIFIED,
         "retrieved_at": NOW,
+        "observed_at": NOW - timedelta(seconds=30),
     }
     data.update(overrides)
     return NFLClaim(**data)
@@ -182,7 +193,10 @@ def test_stale_and_future_claims_are_rejected(session):
         ingest_nfl_claim(
             session,
             source_key="trusted-feed",
-            claim=claim(retrieved_at=NOW - timedelta(hours=5)),
+            claim=claim(
+                retrieved_at=NOW - timedelta(hours=5),
+                observed_at=NOW - timedelta(hours=5, minutes=1),
+            ),
             now=NOW,
         )
     with pytest.raises(ValueError, match="future"):
@@ -303,6 +317,7 @@ def test_structured_opponent_defense_claim_is_stored_as_team_evidence(session):
             provider_record_id="opponent-buf-1",
             state=EvidenceState.VERIFIED,
             retrieved_at=NOW,
+            observed_at=NOW - timedelta(seconds=30),
         ),
         now=NOW,
     )
@@ -386,6 +401,7 @@ def test_scenario_evidence_loader_uses_only_verified_persisted_player_and_team_c
             provider_record_id="opponent-loader-1",
             state=EvidenceState.VERIFIED,
             retrieved_at=NOW,
+            observed_at=NOW - timedelta(seconds=30),
         ),
         now=NOW,
     )

@@ -86,6 +86,7 @@ class FakeSportsDataIO:
                 "PlayerID": 123,
                 "InjuryID": 45,
                 "Status": "Questionable",
+                "Updated": "2026-12-07T06:00:00",
             }
         ]
 
@@ -100,6 +101,7 @@ class FakeSportsDataIO:
                         "PlayerID": 123,
                         "DepthOrder": 1,
                         "Position": "WR",
+                        "Updated": "2026-12-07T06:00:00",
                     }
                 ],
                 "Defense": [],
@@ -117,6 +119,7 @@ class FakeSportsDataIO:
                 "FormerTeam": "KC",
                 "Date": "2026-12-07T10:00:00",
                 "Note": "Test Player traded",
+                "Updated": "2026-12-07T06:00:00",
             }
         ]
 
@@ -127,6 +130,7 @@ class FakeSportsDataIO:
             "DeclaredInactive": self.declared_inactive,
             "ScoringFormat": "ppr",
             "StandardDeviation": 5.0,
+            "Updated": "2026-12-07T06:00:00",
         }
         if self.game_date is not None:
             row["GameDate"] = self.game_date
@@ -191,14 +195,18 @@ def test_ingests_documented_provider_feeds_through_crosswalk_and_safety_store(se
     assert by_category["player_identity"].value == "Test Player"
     assert by_category["team_assignment"].value == "NYJ"
     assert by_category["injury"].value == "questionable"
+    assert by_category["injury"].observed_at.replace(tzinfo=UTC) == datetime(2026, 12, 7, 11, tzinfo=UTC)
     assert by_category["game_status"].value == "inactive"
     assert by_category["depth_chart"].value == "starter"
+    assert by_category["depth_chart"].observed_at.replace(tzinfo=UTC) == datetime(2026, 12, 7, 11, tzinfo=UTC)
     assert by_category["transaction"].value == "completed:traded:NYJ"
+    assert by_category["transaction"].observed_at.replace(tzinfo=UTC) == datetime(2026, 12, 7, 11, tzinfo=UTC)
     projection = json.loads(by_category["projection"].value)
     assert projection["player_id"] == "nfl:player:test"
     assert projection["projected_points"] == 15.2
     assert projection["scoring_format"] == "ppr"
     assert projection["standard_deviation"] == 5.0
+    assert by_category["projection"].observed_at.replace(tzinfo=UTC) == datetime(2026, 12, 7, 11, tzinfo=UTC)
     assert projection["kickoff_at"] == "2026-12-13T18:00:00+00:00"
     assert result["status"] == "ingested"
     assert result["unmapped_count"] == 0
@@ -250,6 +258,52 @@ def test_missing_provider_game_date_does_not_invent_kickoff(session):
     assert "kickoff_at" not in json.loads(projection.value)
 
 
+def test_missing_projection_updated_timestamp_is_not_replaced_by_retrieval_time(session):
+    client = FakeSportsDataIO()
+    original = client.fetch_weekly_projections
+    def without_updated(season, week):
+        rows = original(season, week)
+        rows[0].pop("Updated")
+        return rows
+    client.fetch_weekly_projections = without_updated
+
+    ingest_sportsdataio_feeds(
+        session,
+        client,
+        season="2026REG",
+        week=14,
+        transaction_date=date(2026, 12, 7),
+        retrieved_at=NOW,
+    )
+    projection = session.scalar(
+        select(EvidenceRow).where(EvidenceRow.category == "projection")
+    )
+    assert projection is not None
+    assert projection.observed_at is None
+    assert projection.retrieved_at.replace(tzinfo=UTC) == NOW
+
+
+def test_invalid_provider_updated_timestamp_rolls_back_ingestion(session):
+    client = FakeSportsDataIO()
+    original = client.fetch_injuries
+    def invalid_updated(season, week):
+        rows = original(season, week)
+        rows[0]["Updated"] = "not-a-timestamp"
+        return rows
+    client.fetch_injuries = invalid_updated
+
+    with pytest.raises(SportsDataIOMappingError, match="Updated timestamp"):
+        ingest_sportsdataio_feeds(
+            session,
+            client,
+            season="2026REG",
+            week=14,
+            transaction_date=date(2026, 12, 7),
+            retrieved_at=NOW,
+        )
+    assert session.query(EvidenceRow).count() == 0
+
+
 def test_invalid_provider_game_date_rolls_back_ingestion(session):
     with pytest.raises(SportsDataIOMappingError, match="GameDate"):
         ingest_sportsdataio_feeds(
@@ -280,7 +334,7 @@ def test_inconsistent_profile_and_transaction_team_claims_create_conflict(sessio
     assert result["status"] == "ingested_with_conflicts"
 
 
-def test_no_injury_report_is_not_mislabeled_as_healthy(session):
+def test_missing_injury_feed_does_not_infer_not_reported_or_healthy(session):
     client = FakeSportsDataIO(injury_status=None, include_injury=False)
     ingest_sportsdataio_feeds(
         session,
@@ -291,9 +345,7 @@ def test_no_injury_report_is_not_mislabeled_as_healthy(session):
         retrieved_at=NOW,
     )
     injury = session.scalar(select(EvidenceRow).where(EvidenceRow.category == "injury"))
-    assert injury is not None
-    assert injury.value == "not_reported"
-    assert injury.state == EvidenceState.NOT_REPORTED.value
+    assert injury is None
 
 
 def test_not_declared_inactive_is_not_claimed_as_confirmed_active(session):
@@ -330,7 +382,7 @@ def test_unknown_provider_player_id_is_not_guessed_or_persisted(session):
         retrieved_at=NOW,
     )
     assert result["status"] == "ingested_with_unmapped_players"
-    assert result["unmapped_count"] == 6
+    assert result["unmapped_count"] == 5
     assert session.query(EvidenceRow).count() == 0
 
 
@@ -383,7 +435,7 @@ def test_bootstrap_refuses_ambiguous_existing_name_and_position(session):
         retrieved_at=NOW,
         bootstrap_new_players=True,
     )
-    assert result["unmapped_count"] == 6
+    assert result["unmapped_count"] == 5
     assert session.query(EvidenceRow).count() == 0
 
 
@@ -517,8 +569,8 @@ def test_recorded_week_14_feed_replay_is_deterministic_and_safe(session):
     assert result["new_conflict_count"] == 0
 
 
-def test_ingested_sportsdataio_projection_is_consumable_by_decision_loader(session):
-    """Prove provider ingestion feeds the same guarded projection loader used by start/sit."""
+def test_sportsdataio_projection_without_active_source_governance_is_blocked(session):
+    """Provider projections remain blocked until an active source policy is reviewed."""
     from app.services.decision_engine import ScoringFormat
     from app.services.projection_evidence import load_verified_player_projection
 
@@ -531,19 +583,13 @@ def test_ingested_sportsdataio_projection_is_consumable_by_decision_loader(sessi
         retrieved_at=NOW,
     )
 
-    projection = load_verified_player_projection(
-        session,
-        player_id="nfl:player:test",
-        season=2026,
-        week=14,
-        season_type="REG",
-        scoring_format=ScoringFormat.PPR,
-        now=NOW,
-    )
-
-    assert projection.player_id == "nfl:player:test"
-    assert projection.projected_points == 15.2
-    assert projection.standard_deviation == 5.0
-    assert projection.source == SOURCE_KEY
-    assert projection.source_record_id == "projection:2026REG:14:123"
-    assert projection.retrieved_at == NOW
+    with pytest.raises(ValueError, match="no current, verified, authorized projection"):
+        load_verified_player_projection(
+            session,
+            player_id="nfl:player:test",
+            season=2026,
+            week=14,
+            season_type="REG",
+            scoring_format=ScoringFormat.PPR,
+            now=NOW,
+        )

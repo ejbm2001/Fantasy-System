@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import datetime
+import math
 from typing import Any
 
 USAGE_METRICS = (
@@ -19,26 +20,61 @@ INJURY_BLOCKING_STATUSES = {"out", "injured_reserve", "physically_unable_to_perf
 
 
 def _parse_time(value: str, field: str) -> datetime:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{field} must be an ISO timestamp.")
     parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    if parsed.tzinfo is None:
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError(f"{field} must include a timezone.")
     return parsed
+
+
+def _available_as_of(row: dict, cutoff: datetime, *, label: str) -> bool:
+    """Require both event occurrence and system knowledge to precede the cutoff."""
+    event_at = _parse_time(row["event_at"], f"{label} event_at")
+    retrieved_at = _parse_time(row["retrieved_at"], f"{label} retrieved_at")
+    if event_at > cutoff or retrieved_at > cutoff:
+        return False
+    observed_at = row.get("observed_at")
+    if observed_at is None:
+        return False
+    if _parse_time(observed_at, f"{label} observed_at") > cutoff:
+        return False
+    return True
 
 
 def _usage_summary(facts: list[dict], player_id: str, as_of: str,
                    max_games: int = 3) -> dict:
     cutoff = _parse_time(as_of, "as_of")
-    selected = [
-        row for row in facts
-        if row.get("entity_id") == player_id
-        and row.get("metric") in USAGE_METRICS
-        and _parse_time(row["retrieved_at"], "retrieved_at") <= cutoff
-    ]
-    by_game: dict[tuple[int | None, int | None, str], dict[str, float]] = defaultdict(dict)
-    for row in selected:
-        key = (row.get("season"), row.get("week"), row["event_at"])
-        by_game[key][row["metric"]] = float(row["value"])
-    games = sorted(by_game.items(), key=lambda item: (item[0][0] or 0, item[0][1] or 0, item[0][2]))
+    by_game: dict[tuple[int | None, int | None], dict[str, float]] = defaultdict(dict)
+    game_event_times: dict[tuple[int | None, int | None], str] = {}
+    for row in facts:
+        if row.get("entity_id") != player_id or row.get("metric") not in USAGE_METRICS:
+            continue
+        if not _available_as_of(row, cutoff, label="usage fact"):
+            continue
+        event_at = row["event_at"]
+        game_key = (row.get("season"), row.get("week"))
+        previous_event_at = game_event_times.setdefault(game_key, event_at)
+        if previous_event_at != event_at:
+            raise ValueError(f"conflicting event timestamps for {player_id} game {game_key}")
+        metric = row["metric"]
+        try:
+            value = float(row["value"])
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"usage metric {metric} must be numeric") from exc
+        if not math.isfinite(value) or value < 0:
+            raise ValueError(f"usage metric {metric} must be finite and non-negative")
+        existing = by_game[game_key].get(metric)
+        if existing is not None and existing != value:
+            raise ValueError(
+                f"conflicting usage values for {player_id} {game_key} {metric}"
+            )
+        by_game[game_key][metric] = value
+
+    games = sorted(
+        by_game.items(),
+        key=lambda item: (item[0][0] or 0, item[0][1] or 0),
+    )
     recent = games[-max_games:]
     metrics = sorted({metric for _, values in recent for metric in values})
     summary = {}
@@ -57,6 +93,8 @@ def _usage_summary(facts: list[dict], player_id: str, as_of: str,
             "Historical usage describes prior opportunity, not guaranteed future workload.",
             "Missing metrics are unknown; they are not treated as zero.",
             "Three-game windows are descriptive and may be too small for stable estimates.",
+            "Both game event time and explicit source-observation and system-retrieval timestamps must precede the as-of cutoff.",
+            "Rows without source-observation timestamps are excluded; retrieval time is never substituted for source observation time.",
         ],
     }
 
@@ -67,12 +105,10 @@ def build_opportunity_report(events: list[dict], usage_facts: list[dict], *,
     cutoff = _parse_time(as_of, "as_of")
     if max_games < 1:
         raise ValueError("max_games must be positive.")
-    eligible_events = []
-    for event in events:
-        retrieved = _parse_time(event["retrieved_at"], "event retrieved_at")
-        if retrieved > cutoff:
-            continue
-        eligible_events.append(event)
+    eligible_events = [
+        event for event in events
+        if _available_as_of(event, cutoff, label="event")
+    ]
 
     injuries = [
         event for event in eligible_events
@@ -160,6 +196,8 @@ def build_opportunity_report(events: list[dict], usage_facts: list[dict], *,
             "No fantasy points, player rankings or win probabilities are calculated.",
             "No causal effects on quarterback, receiver, kicker or opposing defense are assumed without separately sourced links.",
             "An incomplete report is not a waiver or lineup recommendation.",
+            "Event occurrence, source-observation and system-retrieval timestamps must all be no later than the as-of cutoff.",
+        "Records without an explicit source-observation timestamp are excluded rather than treated as point-in-time verified.",
         ],
         "limitations": [
             "Requires normalized event records and historical player-game facts from authorized providers.",
@@ -167,7 +205,6 @@ def build_opportunity_report(events: list[dict], usage_facts: list[dict], *,
             "This engine does not fetch live data or verify that a player is currently active.",
         ],
     }
-
 
 
 def build_opportunity_report_from_warehouse(warehouse: Any, *, as_of: str,

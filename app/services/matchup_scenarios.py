@@ -5,7 +5,7 @@ not invent player distributions, assume independence, or claim calibrated probab
 """
 
 from datetime import UTC, datetime
-from math import isclose, isfinite
+from math import isclose, isfinite, sqrt
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -150,6 +150,20 @@ class MatchupScenarioInput(BaseModel):
         return self
 
 
+def _weighted_wilson_interval(probability: float, effective_n: float) -> list[float]:
+    """Approximate Monte Carlo sampling interval using Kish effective sample size."""
+    if effective_n <= 0:
+        raise ValueError("effective scenario sample size must be positive")
+    z = 1.959963984540054
+    denominator = 1.0 + z * z / effective_n
+    center = (probability + z * z / (2.0 * effective_n)) / denominator
+    radius = z * sqrt(
+        probability * (1.0 - probability) / effective_n
+        + z * z / (4.0 * effective_n * effective_n)
+    ) / denominator
+    return [max(0.0, center - radius), min(1.0, center + radius)]
+
+
 def analyze_matchup_scenarios(
     matchup: MatchupScenarioInput | dict,
     *,
@@ -169,24 +183,39 @@ def analyze_matchup_scenarios(
 
     rows = []
     win = tie = loss = expected_margin = 0.0
-    for scenario in validated.scenarios:
+    probability_total = sum(item.probability for item in validated.scenarios)
+    normalized_probabilities = [
+        item.probability / probability_total for item in validated.scenarios
+    ]
+    for scenario, scenario_probability in zip(
+        validated.scenarios, normalized_probabilities, strict=True
+    ):
         user_points = score(validated.user_lineup, scenario.player_points)
         opponent_points = score(validated.opponent_lineup, scenario.player_points)
         margin = user_points - opponent_points
-        expected_margin += scenario.probability * margin
+        expected_margin += scenario_probability * margin
         if margin > 0:
-            win += scenario.probability
+            win += scenario_probability
         elif margin == 0:
-            tie += scenario.probability
+            tie += scenario_probability
         else:
-            loss += scenario.probability
+            loss += scenario_probability
         rows.append({
             "label": scenario.label,
-            "probability": scenario.probability,
+            "probability": scenario_probability,
             "user_points": round(user_points, 4),
             "opponent_points": round(opponent_points, 4),
             "margin": round(margin, 4),
         })
+
+    # Weighted effective sample size estimates Monte Carlo precision for the
+    # supplied scenario mixture. It does not measure model/data uncertainty.
+    effective_sample_size = 1.0 / sum(
+        probability ** 2 for probability in normalized_probabilities
+    )
+    win_interval = _weighted_wilson_interval(win, effective_sample_size)
+    tie_interval = _weighted_wilson_interval(tie, effective_sample_size)
+    loss_interval = _weighted_wilson_interval(loss, effective_sample_size)
 
     return {
         "model_version": MODEL_VERSION,
@@ -199,6 +228,11 @@ def analyze_matchup_scenarios(
         "user_win_probability": round(win, 6),
         "tie_probability": round(tie, 6),
         "opponent_win_probability": round(loss, 6),
+        "effective_scenario_sample_size": round(effective_sample_size, 4),
+        "user_win_probability_sampling_95ci": [round(value, 6) for value in win_interval],
+        "tie_probability_sampling_95ci": [round(value, 6) for value in tie_interval],
+        "opponent_win_probability_sampling_95ci": [round(value, 6) for value in loss_interval],
+        "sampling_interval_scope": "Monte Carlo sampling error only; excludes model, source and opponent-behavior uncertainty",
         "expected_point_margin": round(expected_margin, 4),
         "scenario_count": len(rows),
         "scenario_results": rows,

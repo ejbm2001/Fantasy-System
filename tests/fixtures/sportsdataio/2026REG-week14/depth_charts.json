@@ -6,7 +6,8 @@
         "DepthChartID": 9,
         "PlayerID": 123,
         "DepthOrder": 1,
-        "Position": "WR"
+        "Position": "WR",
+        "Updated": "2026-12-07T06:00:00"
       }
     ],
     "Defense": [],

@@ -35,6 +35,7 @@ class EvidenceRow(Base):
     provider_record_id: Mapped[str] = mapped_column(String(160), nullable=False)
     state: Mapped[str] = mapped_column(String(20), nullable=False)
     retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    observed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     source_url: Mapped[str | None] = mapped_column(String(500))
     payload_sha256: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(
@@ -83,6 +84,52 @@ class SourceRegistryRow(Base):
     feed_urls: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
     enabled: Mapped[bool] = mapped_column(default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+
+
+class SourceGovernanceRow(Base):
+    """Operator-reviewed authorization policy for one exact provider source."""
+
+    __tablename__ = "source_governance"
+
+    provider_key: Mapped[str] = mapped_column(
+        String(80), ForeignKey("source_registry.provider_key"), primary_key=True
+    )
+    trust_tier: Mapped[str] = mapped_column(String(40), nullable=False, default="unknown")
+    license_status: Mapped[str] = mapped_column(String(24), nullable=False, default="unknown")
+    timestamp_semantics: Mapped[str] = mapped_column(String(32), nullable=False, default="unknown")
+    supported_entity_types: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    freshness_seconds: Mapped[dict[str, int]] = mapped_column(JSON, nullable=False, default=dict)
+    policy_version: Mapped[str] = mapped_column(String(40), nullable=False)
+    reviewed_by: Mapped[str] = mapped_column(String(160), nullable=False)
+    review_reference: Mapped[str] = mapped_column(String(500), nullable=False)
+    reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    active: Mapped[bool] = mapped_column(nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+
+
+
+class SourceGovernanceEventRow(Base):
+    """Append-only history of operator-approved source policy revisions."""
+
+    __tablename__ = "source_governance_events"
+    __table_args__ = (
+        UniqueConstraint("provider_key", "policy_version", name="uq_source_governance_event_version"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    provider_key: Mapped[str] = mapped_column(
+        String(80), ForeignKey("source_registry.provider_key", ondelete="RESTRICT"), nullable=False
+    )
+    policy_version: Mapped[str] = mapped_column(String(40), nullable=False)
+    action: Mapped[str] = mapped_column(String(16), nullable=False)
+    policy_snapshot: Mapped[dict] = mapped_column(JSON, nullable=False)
+    reviewed_by: Mapped[str] = mapped_column(String(160), nullable=False)
+    review_reference: Mapped[str] = mapped_column(String(500), nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
 

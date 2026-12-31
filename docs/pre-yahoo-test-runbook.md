@@ -1,46 +1,42 @@
-# D.N.A. Local Pre-Yahoo Test Runbook
+# D.N.A. Synthetic/API Acceptance Test Runbook
 
-Last verified against acceptance commit 4ee856144412cb8a9d05794de3c7697ac8ad01ee and GitHub Actions run [47967173500](https://github.com/ejbm2001/Fantasy-System/actions/runs/47967173500).
+Last verified: 2026-12-31  
+Repository: https://github.com/ejbm2001/Fantasy-System  
+Acceptance branch: `dna/2026-blind-season-backtest`  
+Verified head: `e03055f96c78a9d16b09fc862c4ec940dd823db3`
 
-## What can be tested now
+## Test clearance
 
-Yahoo approval is not required to run the automated suite, exercise synthetic football scenarios, verify evidence-gate failures, test league/tenant isolation, test roster-eligibility rules, inspect API health, or review the API contract.
+**Cleared now:** automated CI, synthetic/API acceptance, evidence-gate and tenant-isolation regression tests, migration checks, PostgreSQL immutability/backup-restore checks, 2026 blind backtest, and five-season replay.
 
-The latest exact branch-head CI run passed:
-- Python 3.11: 381 passed, 8 skipped.
-- Python 3.12: 381 passed, 8 skipped.
-- Ruff lint and formatting.
-- Dependency audit: no known vulnerabilities.
-- PostgreSQL 16 migration/immutability and backup/restore parity checks.
+Exact-head GitHub Actions runs on `e03055f96c78a9d16b09fc862c4ec940dd823db3`:
 
-Synthetic tests prove code behavior against fixtures only. They do not establish live NFL information, Yahoo account correctness, or prediction accuracy.
+- [Python quality — all jobs successful](https://github.com/ejbm2001/Fantasy-System/actions/runs/52961525596): Python 3.11, Python 3.12, dependency audit, PostgreSQL immutability and backup/restore.
+- [2026 blind backtest — successful](https://github.com/ejbm2001/Fantasy-System/actions/runs/52961520120): feature-quality tests, chronological replay, position-specific meta-ensemble/challenger analysis, bootstrap comparison, immutable input/ledger/scorecard artifact.
+- [Five-season blind backtest — successful](https://github.com/ejbm2001/Fantasy-System/actions/runs/52961519888): five-season input build, annual and pooled analysis, aggregation regression tests, immutable input/manifest/report artifact.
 
-## 1. Get the acceptance branch
+The two backtest artifacts are retained by GitHub Actions through 2027-03-31. The workflows passed; interpret the reports and manifests for coverage, exclusions, proxy inputs and limitations before making claims about predictive superiority.
 
-Repository: https://github.com/ejbm2001/Fantasy-System
+**Not cleared:** real Yahoo account/provider testing, live paid NFL feeds, end-to-end live recommendations, calibrated matchup win probability, production deployment, and roster/transaction writes. These are not CI failures. They require external authorization, live data and further integration/validation. Yahoo approval is not needed for the synthetic/API track.
 
-Branch: acceptance/phase-0-audit-2026-12-07
+## 1. Get the exact tested branch
 
 ```bash
 git clone https://github.com/ejbm2001/Fantasy-System.git
 cd Fantasy-System
-git checkout acceptance/phase-0-audit-2026-12-07
-```
-
-If the repository is already cloned:
-
-```bash
 git fetch origin
-git checkout acceptance/phase-0-audit-2026-12-07
-git pull --ff-only origin acceptance/phase-0-audit-2026-12-07
+git checkout dna/2026-blind-season-backtest
+git pull --ff-only origin dna/2026-blind-season-backtest
+git rev-parse HEAD
 ```
 
-## 2. Install Python and project dependencies
+Confirm the printed SHA is `e03055f96c78a9d16b09fc862c4ec940dd823db3`. If the branch has advanced, use the newer exact-head CI results instead of assuming this report applies.
 
-Python 3.11 or 3.12 is supported.
+## 2. Install dependencies
+
+Python 3.11 or 3.12:
 
 macOS/Linux:
-
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
@@ -50,7 +46,6 @@ cp .env.example .env
 ```
 
 Windows PowerShell:
-
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
@@ -59,71 +54,69 @@ python -m pip install -e ".[dev]"
 Copy-Item .env.example .env
 ```
 
-## 3. Configure a local-only development secret
+## 3. Configure an isolated local environment
 
-Open .env and set a unique local JWT secret of at least 32 characters. Do not reuse a production password or commit the .env file.
-
-Generate a secret:
+Set a unique local-only `JWT_SECRET` (at least 32 characters). Generate one with:
 
 ```bash
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-Paste the result after JWT_SECRET=.
-
-For Yahoo-free offline testing, leave Yahoo client credentials and OAuth encryption key unset. Do not enter real account credentials into a test environment. The default local database is SQLite at ./dna_local.db.
-
-## 4. Run the complete local acceptance suite
+Set a fresh `OAUTH_TOKEN_ENCRYPTION_KEY` using the generation command in `.env.example`. Keep `.env` private and never commit it. Leave Yahoo and SportsDataIO credentials blank for this synthetic-only pass. Use a disposable SQLite database:
 
 ```bash
+export DATABASE_URL="sqlite:///./dna_smoke.db"
+```
+
+PowerShell:
+```powershell
+$env:DATABASE_URL = "sqlite:///./dna_smoke.db"
+```
+
+## 4. Run tests and checks
+
+```bash
+alembic upgrade head
+alembic current
 pytest
 ruff check .
 ruff format --check .
 pip-audit --skip-editable
-alembic upgrade head
-alembic current
 ```
 
-The disposable PostgreSQL 16 checks are run in GitHub Actions; do not point local acceptance tests at any production database.
+PostgreSQL 16 immutability and backup/restore checks are exercised in the linked CI workflow. Do not point local tests at production databases.
 
-## 5. Run the focused synthetic football regression suite
+## 5. Start and smoke-test the API
 
 ```bash
-pytest tests/test_synthetic_football_scenarios.py tests/test_decision_scenarios.py tests/test_kicker_gate.py tests/test_roster_eligibility.py tests/test_league_api.py
+uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-These tests cover synthetic scoring/position scenarios, evidence gates, kicker weather/health/personnel/opponent checks, roster eligibility, and isolation of separate synthetic league profiles. Review test names and fixtures before interpreting any scenario as a claim about an actual NFL player.
-
-## 6. Start the local API
-
-Apply migrations, then start the development server:
+In another terminal:
 
 ```bash
-alembic upgrade head
-uvicorn app.main:app --reload
+curl --fail http://127.0.0.1:8000/health
+curl --fail http://127.0.0.1:8000/openapi.json -o dna-openapi.json
 ```
 
-Open:
-- Health: http://127.0.0.1:8000/health
-- Interactive API contract: http://127.0.0.1:8000/docs
+Open `http://127.0.0.1:8000/docs` to inspect the API contract. Stop the server after testing and discard the disposable database and generated local files when finished.
 
-The API docs show the available routes and request schemas. A successful health response proves the local process is running; it does not prove a Yahoo account is connected or that a real recommendation can be generated.
+## 6. What this test proves—and does not prove
 
-## What is not yet ready for live/manual league testing
+Passing the automated suite and local synthetic/API checks verifies application behavior against the repository's tests and fixtures. The exact-head CI also verifies API health/OpenAPI, migrations, dependency audit and PostgreSQL integrity. The backtest workflows verify that their documented replay pipelines execute and produce artifacts.
 
-- No real Yahoo app approval, OAuth consent, or Yahoo roster import has been performed.
-- Imported Yahoo league profiles remain partial until every required setting is reconciled and verified.
-- The start/sit endpoint captures a safety-gated proof record, but complete scenario-weighted recommendation generation is not yet wired end-to-end to authoritative live projections and evidence.
-- Waiver capture records a supplied add/drop proposal; it does not yet generate an optimized waiver ranking, acquisition probability or replacement-value recommendation.
-- Kicker evidence gate is implemented and unit-tested, but no live weather/injury/team feed supplies its evidence.
-- D/ST full matchup gate and all-position recommendation pipeline integration remain incomplete.
-- Real outcome scoring, calibration and accuracy claims require independently verified real NFL results and sufficient observations.
+These results do **not** establish:
+- live Yahoo entitlement, OAuth consent, account identity or actual league/roster correctness;
+- active licensed NFL feeds or live injury, schedule, projection, weather or market evidence;
+- a complete end-to-end start/sit or waiver recommendation generated from live evidence;
+- calibrated full-lineup matchup win probability;
+- authoritative real-world outcome adjudication or prospective predictive superiority;
+- production deployment or any authorized provider write.
 
-## Test safety rules
+## Safety boundaries
 
-- Use synthetic fixtures and disposable databases only.
-- Keep Return of the Masters and House of Pain as separate league profiles when Yahoo import is eventually authorized.
-- Do not treat synthetic records, projections, teams, player identities, injuries or outcomes as live facts.
-- Do not enable lineup or transaction write permissions for initial Yahoo testing.
-- Keep PR #6 in draft. Do not merge or deploy without explicit authorization.
-- Report code implementation, CI verification, live-provider verification and production readiness as separate statuses.
+- Use synthetic fixtures and disposable databases only for this test track.
+- Keep Return of the Masters and House of Pain as separate league profiles if/when real Yahoo import is authorized.
+- Do not present synthetic players, teams, projections, injuries or outcomes as live facts.
+- Keep Yahoo integration read-only; do not attempt lineup, waiver, trade or roster writes.
+- Do not merge the draft PR, deploy, or perform production operations without explicit approval.

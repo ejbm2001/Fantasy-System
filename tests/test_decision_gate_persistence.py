@@ -108,7 +108,7 @@ def test_other_player_evidence_cannot_satisfy_target_player(session):
 
     assert result.status == GateStatus.BLOCK
     assert len(result.reasons) == 2 * len(REQUIRED_PLAYER_DECISION_CATEGORIES)
-    assert all("source_not_enabled" in reason for reason in result.reasons if "source_not_enabled" in reason)
+    assert any("source_not_enabled" in reason for reason in result.reasons)
 
 
 def test_persisted_gate_blocks_stale_and_unverified_evidence(session):

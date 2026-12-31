@@ -13,10 +13,14 @@ The 2016-2026 replay now acquires and audits four additional nflverse evidence f
 | Transactions | 1990+ | Date-only events strictly before forecast calendar day; incomplete source, never rebuild roster solely from it |
 | Snap counts | 2012+ | Postgame usage; prior-week lagged proxy only, not strict PIT until publication timestamps exist |
 | Participation | 2016+ | Prior-season only because data is released after season/postseason; never use target-season participation in same-season forecast |
+| NOAA GFS historical forecasts | UCAR archive begins 2015-01-15; 4 forecast cycles/day and 3-hourly lead times through 240h | Reconstruct only from forecast initialization <= cutoff and valid-time lead at kickoff; extraction and stadium interpolation still need implementation |
+| NOAA NDFD forecasts | Historical products from 2004; online archive varies by product | Candidate independent point forecast; verify issue/valid timestamps and archive completeness |
 | Weather observations | Archive begins 2000 | Postgame explanatory use only; observations during a game are not pregame forecasts |
 | Odds snapshots | The Odds API from 2020-06-06 | Use only snapshots and bookmaker `last_update` no later than forecast cutoff; requires paid key |
 | Closing market lines | EndzoneAPI since 1999 | Benchmark only unless timestamp proves availability before cutoff |
 | FantasyPros ECR | Archived scrape dates since 2019-12-27 | External rank benchmark only, filtered by scrape date; licensing review required |
+| SportsDataIO Vault | 10+ years, licensed coverage | Final-stat cross-check only; provider says it does not retain point-in-time revision trails, historical injury status is game-start only, and depth charts are current-state |
+| Sportradar Weekly Injuries | Season/week endpoint; contract-dependent | Candidate corroboration only after historical availability and observation timestamps are verified |
 | NFL Game Books | Per-game official PDFs | Independent postgame score/stat verification |
 
 ## Run

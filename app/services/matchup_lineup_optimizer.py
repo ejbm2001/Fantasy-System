@@ -51,8 +51,8 @@ class MatchupOutcomeScenario(BaseModel):
     @field_validator("player_points")
     @classmethod
     def finite_points(cls, values: dict[str, float]) -> dict[str, float]:
-        if any(not key.strip() or not isfinite(value) or value < 0 for key, value in values.items()):
-            raise ValueError("scenario points must be finite, nonnegative and keyed by player")
+        if any(not key.strip() or not isfinite(value) for key, value in values.items()):
+            raise ValueError("scenario points must be finite and keyed by player")
         return values
 
 

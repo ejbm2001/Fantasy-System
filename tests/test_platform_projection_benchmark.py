@@ -64,7 +64,7 @@ def test_report_compares_dna_and_platform_on_same_actuals():
         [pair(dna=18.0, platform=15.0, actual=20.0),
          pair(dna=12.0, platform=16.0, actual=10.0)]
     )
-    yahoo = report["platforms"]["Yahoo"]
+    yahoo = report["platforms"]["Yahoo"]["ppr"]
     assert yahoo["paired_count"] == 2
     assert yahoo["dna"]["mae"] == 2.0
     assert yahoo["platform"]["mae"] == 5.5

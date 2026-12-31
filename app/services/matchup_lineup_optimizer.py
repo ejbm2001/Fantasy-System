@@ -121,6 +121,12 @@ class MatchupLineupOptimizationRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_scope(self):
+        if any(not value.strip() for value in (
+            self.league_id, self.team_id, self.opponent_team_id, self.scenario_model_version
+        )):
+            raise ValueError("league, team and scenario model identities must be nonblank")
+        if any(not player.player_id.strip() for player in self.roster):
+            raise ValueError("roster player IDs must be nonblank")
         if not self.league_truth_verified:
             raise ValueError("verified league truth is required")
         if self.team_id == self.opponent_team_id:

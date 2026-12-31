@@ -39,6 +39,22 @@ The completed five-season replay covered 90 weeks across 2021-2025. The original
 
 Point MAE, RMSE and bias are unchanged from the specialist in every cohort. The conformal layer improves interval coverage by widening the ranges based only on earlier finalized errors. The five-season result supports retaining this as a calibration challenger, not promoting it as a universally calibrated production model: RB/WR/TE/DEF/FLEX remain below the nominal 80% target, and future season distribution shift remains possible.
 
+## Full 2016-2026 chronological replay
+
+The completed 2016-2026 replay covers 191 regular-season weeks across ten completed historical seasons plus 16 completed 2026 weeks. The specialist conformal challenger achieved:
+
+| Position | Original specialist coverage | Conformal coverage | Mean conformal width |
+|---|---:|---:|---:|
+| QB | 52.8% | 81.8% | 22.51 |
+| RB | 59.1% | 77.3% | 10.88 |
+| WR | 59.4% | 77.1% | 10.81 |
+| TE | 65.7% | 78.9% | 8.23 |
+| K | 44.2% | 80.2% | 12.59 |
+| DEF | 65.6% | 76.7% | 16.24 |
+| FLEX | 60.8% | 77.6% | 10.18 |
+
+The point MAE, RMSE and bias are exactly unchanged from the specialist model for every position. The conformal layer improves interval coverage without altering the point prediction. RB/WR/TE/DEF/FLEX remain modestly below the nominal 80% target; QB and K are at or above it. FLEX overlaps RB/WR/TE and is not a separate position cohort.
+
 ## Interpretation and guardrails
 
 - This is a 16-week 2026 holdout result, not proof of stable calibration across all seasons or future distributions.
@@ -52,6 +68,7 @@ Point MAE, RMSE and bias are unchanged from the specialist in every cohort. The 
 
 - 2026 blind replay and conformal scorecard artifact: https://github.com/ejbm2001/Fantasy-System/actions/runs/52975762361
 - Five-season replay and pooled conformal scorecard artifact: https://github.com/ejbm2001/Fantasy-System/actions/runs/52975762482
+- Full 2016-2026 chronological replay and conformal scorecard artifact: https://github.com/ejbm2001/Fantasy-System/actions/runs/52975769614
 - Code: `dna/position_meta_ensemble.py`
 - Tests: `tests/test_position_meta_ensemble.py`
 - Multi-season integration: `scripts/run_five_year_backtest.py` and `scripts/run_meta_ensemble_backtest.py`

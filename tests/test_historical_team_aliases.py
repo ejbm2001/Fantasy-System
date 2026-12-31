@@ -1,4 +1,7 @@
-from scripts.build_2026_backtest_input import canonical_team, team_id_for_target_season
+from scripts.build_2026_backtest_input import (
+    canonical_team,
+    team_id_for_target_season,
+)
 
 
 def test_raiders_historical_alias_matches_old_schedule_ids():

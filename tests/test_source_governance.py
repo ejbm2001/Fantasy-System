@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
@@ -93,7 +93,7 @@ def test_rejects_stale_and_future_observations(session):
 
 def test_rejects_disabled_source_and_future_policy_review(session):
     approve(session)
-    session.get(SourceRegistryRow, "provider-a").enabled = False
+    session.scalar(select(SourceRegistryRow).where(SourceRegistryRow.provider_key == "provider-a")).enabled = False
     assert evaluate(session).reason == "source_not_enabled"
     session.get(SourceRegistryRow, "provider-a").enabled = True
     policy = session.get(SourceGovernanceRow, "provider-a")

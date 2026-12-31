@@ -10,7 +10,7 @@ import hashlib
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class EvidenceState(StrEnum):
@@ -71,6 +71,7 @@ class EvidenceRecord(BaseModel):
     provider_record_id: str = Field(min_length=1, max_length=160)
     state: EvidenceState
     retrieved_at: datetime
+    observed_at: datetime | None = None
     source_url: str | None = Field(default=None, max_length=500)
     payload_sha256: str | None = Field(default=None, pattern=r"^[a-fA-F0-9]{64}$")
 
@@ -82,12 +83,20 @@ class EvidenceRecord(BaseModel):
             raise ValueError("value must not be blank")
         return value
 
-    @field_validator("retrieved_at")
+    @field_validator("retrieved_at", "observed_at")
     @classmethod
-    def normalize_time(cls, value: datetime) -> datetime:
+    def normalize_time(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
         if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError("retrieved_at must include a timezone")
+            raise ValueError("evidence timestamps must include a timezone")
         return value.astimezone(UTC)
+
+    @model_validator(mode="after")
+    def validate_observation_chronology(self) -> "EvidenceRecord":
+        if self.observed_at is not None and self.observed_at > self.retrieved_at:
+            raise ValueError("observed_at cannot follow retrieved_at")
+        return self
 
 
 DEFAULT_FRESHNESS: dict[EvidenceCategory, timedelta] = {

@@ -35,7 +35,9 @@ def _available_as_of(row: dict, cutoff: datetime, *, label: str) -> bool:
     if event_at > cutoff or retrieved_at > cutoff:
         return False
     observed_at = row.get("observed_at")
-    if observed_at is not None and _parse_time(observed_at, f"{label} observed_at") > cutoff:
+    if observed_at is None:
+        return False
+    if _parse_time(observed_at, f"{label} observed_at") > cutoff:
         return False
     return True
 
@@ -43,14 +45,18 @@ def _available_as_of(row: dict, cutoff: datetime, *, label: str) -> bool:
 def _usage_summary(facts: list[dict], player_id: str, as_of: str,
                    max_games: int = 3) -> dict:
     cutoff = _parse_time(as_of, "as_of")
-    by_game: dict[tuple[int | None, int | None, str], dict[str, float]] = defaultdict(dict)
+    by_game: dict[tuple[int | None, int | None], dict[str, float]] = defaultdict(dict)
+    game_event_times: dict[tuple[int | None, int | None], str] = {}
     for row in facts:
         if row.get("entity_id") != player_id or row.get("metric") not in USAGE_METRICS:
             continue
         if not _available_as_of(row, cutoff, label="usage fact"):
             continue
         event_at = row["event_at"]
-        game_key = (row.get("season"), row.get("week"), event_at)
+        game_key = (row.get("season"), row.get("week"))
+        previous_event_at = game_event_times.setdefault(game_key, event_at)
+        if previous_event_at != event_at:
+            raise ValueError(f"conflicting event timestamps for {player_id} game {game_key}")
         metric = row["metric"]
         try:
             value = float(row["value"])
@@ -67,7 +73,7 @@ def _usage_summary(facts: list[dict], player_id: str, as_of: str,
 
     games = sorted(
         by_game.items(),
-        key=lambda item: (item[0][0] or 0, item[0][1] or 0, item[0][2]),
+        key=lambda item: (item[0][0] or 0, item[0][1] or 0),
     )
     recent = games[-max_games:]
     metrics = sorted({metric for _, values in recent for metric in values})
@@ -87,7 +93,8 @@ def _usage_summary(facts: list[dict], player_id: str, as_of: str,
             "Historical usage describes prior opportunity, not guaranteed future workload.",
             "Missing metrics are unknown; they are not treated as zero.",
             "Three-game windows are descriptive and may be too small for stable estimates.",
-            "Both game event time and system retrieval/observation time must precede the as-of cutoff.",
+            "Both game event time and explicit source-observation and system-retrieval timestamps must precede the as-of cutoff.",
+            "Rows without source-observation timestamps are excluded; retrieval time is never substituted for source observation time.",
         ],
     }
 
@@ -189,7 +196,8 @@ def build_opportunity_report(events: list[dict], usage_facts: list[dict], *,
             "No fantasy points, player rankings or win probabilities are calculated.",
             "No causal effects on quarterback, receiver, kicker or opposing defense are assumed without separately sourced links.",
             "An incomplete report is not a waiver or lineup recommendation.",
-            "Both event occurrence and system knowledge timestamps must be no later than the as-of cutoff.",
+            "Event occurrence, source-observation and system-retrieval timestamps must all be no later than the as-of cutoff.",
+        "Records without an explicit source-observation timestamp are excluded rather than treated as point-in-time verified.",
         ],
         "limitations": [
             "Requires normalized event records and historical player-game facts from authorized providers.",

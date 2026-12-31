@@ -6,7 +6,10 @@ import json
 from pathlib import Path
 
 from dna.blind_backtest import ActualResult, score_locked_recommendations
-from run_blind_backtest import run, score_flex_pool
+try:
+    from .run_blind_backtest import run, score_flex_pool
+except ImportError:  # direct script execution puts scripts/ on sys.path
+    from run_blind_backtest import run, score_flex_pool
 
 
 def _actuals(rows: list[dict], season: int) -> list[ActualResult]:

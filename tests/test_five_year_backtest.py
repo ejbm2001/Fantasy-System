@@ -11,7 +11,6 @@ def _scorecard(n, mae, hit):
 
 
 def test_five_year_pool_uses_disjoint_season_week_keys_and_keeps_yearly_comparisons():
-    positions = ("QB", "RB", "WR", "TE", "K", "DEF")
     model_names = (
         "preseason_only", "rolling_mean", "dna_adaptive",
         "dna_calibrated", "dna_position_specialist",

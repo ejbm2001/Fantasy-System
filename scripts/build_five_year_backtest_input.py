@@ -14,12 +14,20 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from build_2026_backtest_input import (
+try:
+    from .build_2026_backtest_input import (
     BASE, SCORING_FORMAT, SKILL_POSITIONS, POSITION_MAP,
     fetch, csv_rows, number, kickoff_for, completed,
     load_long_td_counts, player_points, defense_points, index_games,
-    season_scores,
-)
+        season_scores,
+    )
+except ImportError:  # direct script execution puts scripts/ on sys.path
+    from build_2026_backtest_input import (
+        BASE, SCORING_FORMAT, SKILL_POSITIONS, POSITION_MAP,
+        fetch, csv_rows, number, kickoff_for, completed,
+        load_long_td_counts, player_points, defense_points, index_games,
+        season_scores,
+    )
 
 FIRST_TEST_SEASON = 2021
 LAST_TEST_SEASON = 2025

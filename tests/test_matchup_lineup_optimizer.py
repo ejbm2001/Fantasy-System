@@ -26,6 +26,7 @@ def payload(**overrides):
             {"player_id": "out", "eligible_positions": ["RB"], "availability_status": "out", "availability_verified": True},
         ],
         "opponent_lineup": {"QB1": "opp"},
+        "opponent_eligible_positions": {"opp": ["QB"]},
         "locked_assignments": {"QB1": "qb"},
         "scenarios": [
             {"label": "boom-game", "probability": 0.6,
@@ -108,3 +109,15 @@ def test_optimizer_uses_flex_eligibility_without_double_starting_players():
     result = optimize_matchup_lineup(data)
     player_ids = [row["player_id"] for row in result["starters"]]
     assert len(player_ids) == len(set(player_ids)) == 3
+
+
+def test_optimizer_rejects_opponent_lineup_slot_or_eligibility_mismatch():
+    with pytest.raises(ValidationError, match="exact configured slot set"):
+        optimize_matchup_lineup(payload(opponent_lineup={"BENCH": "opp"}))
+    with pytest.raises(ValidationError, match="not verified eligible"):
+        optimize_matchup_lineup(payload(opponent_eligible_positions={"opp": ["WR"]}))
+
+
+def test_optimizer_rejects_missing_opponent_eligibility_evidence():
+    with pytest.raises(ValidationError, match="eligibility must cover"):
+        optimize_matchup_lineup(payload(opponent_eligible_positions={}))

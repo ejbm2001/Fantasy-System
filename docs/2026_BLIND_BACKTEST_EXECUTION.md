@@ -2,7 +2,7 @@
 
 ## Implemented in the development branch
 
-- `dna/blind_backtest.py`: point-in-time feature filtering, immutable pregame locks, final-result scoring, six position scorecards, prior-week-only learning, and a preseason-shrunk adaptive model.
+- `dna/blind_backtest.py`: point-in-time feature filtering, immutable pregame locks, final-result scoring, six position scorecards, prior-week-only learning, a preseason-shrunk adaptive model, and prediction-interval coverage/width diagnostics.
 - `scripts/build_2026_backtest_input.py`: downloads versioned public nflverse data, hashes every input, builds 2025-only preseason priors, derives 2026 actual scores, and constructs weekly pregame player pools.
 - `scripts/run_blind_backtest.py`: compares five chronological models: preseason-only, transparent rolling mean, D.N.A. adaptive shrinkage, position-bias calibration, and a D/ST-specialist challenger with more conservative preseason shrinkage.
 - `tests/test_blind_backtest.py`: anti-leakage, immutability, finality-cutoff, six-position coverage, and adaptive-learning tests.
@@ -33,7 +33,8 @@ The 40+ TD bonuses are derived from play-by-play, not inferred from long-play ya
    - `dna_adaptive`: preseason shrinkage plus season and recent-form weighting.
    - `dna_calibrated`: rolling mean plus a conservative, position-specific bias correction learned from the model's own earlier forecast errors, gated by a minimum sample count.
    - `dna_position_specialist`: uses the calibrated model for QB/RB/WR/TE/K and a higher-preseason-weight trend model for DEF/ST.
-6. The report compares MAE, RMSE, bias and weekly top-12 ranking hit rate for QB, RB, WR, TE, K and DEF, plus a pooled RB/WR/TE FLEX ranking scorecard. FLEX is a player-pool ranking, not a roster-constrained lineup optimizer.
+6. The report compares MAE, RMSE, bias, prediction-interval coverage, mean interval width and weekly top-12 ranking hit rate for QB, RB, WR, TE, K and DEF, plus a pooled RB/WR/TE FLEX scorecard. FLEX is a player-pool ranking, not a roster-constrained lineup optimizer.
+7. Meta-ensemble specialist ranks are calculated within each position. Point and ranking champion selectors require every candidate model to clear the same minimum sample gate; otherwise they fall back to the established specialist/adaptive models.
 
 ## Important data limitations
 
@@ -42,6 +43,7 @@ The 40+ TD bonuses are derived from play-by-play, not inferred from long-play ya
 - The public 2026 injury release does not expose a per-row modification timestamp in its published schema, so injury report statuses are excluded from this blind replay rather than risk using post-cutoff information.
 - Only complete regular-season weeks are included. Future or partially completed weeks are excluded.
 - The model is a reproducible adaptive baseline, not the full D.N.A. production ensemble. It does not yet include timestamped historical betting-market, weather, full depth-chart, waiver availability, or league-specific opponent roster snapshots.
+- Prediction-interval coverage and width are descriptive diagnostics; the current intervals are not yet calibrated to a formal probability level. They must not be described as 80% or 90% confidence intervals until calibrated on held-out data.
 - Player-level scorecards do not prove lineup win probability, waiver value, trade value, or matchup decision value. Those require historical league roster/opponent snapshots and the production decision engine.
 
 ## Run locally

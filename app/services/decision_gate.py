@@ -7,7 +7,8 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import EvidenceRow, SourceRegistryRow
+from app.db.models import EvidenceRow
+from app.services.source_governance import evaluate_source_eligibility
 from app.services.integrity_firewall import (
     DEFAULT_FRESHNESS,
     EvidenceCategory,
@@ -126,11 +127,24 @@ def evaluate_persisted_player_evidence(
             SourceRegistryRow.provider_key.in_({row.provider.strip().lower() for row in rows})
         )
     ).all()
-    enabled_sources = {row.provider_key: row for row in source_rows if row.enabled}
     records = []
+    policy_rejections: dict[str, list[str]] = {}
+    checked_at = now or datetime.now(UTC)
     for row in rows:
-        source = enabled_sources.get(row.provider.strip().lower())
-        source_is_authorized = source is not None and row.category in source.supported_categories
+        eligibility = evaluate_source_eligibility(
+            session,
+            provider_key=row.provider,
+            category=row.category,
+            entity_type=row.entity_type,
+            observed_at=row.observed_at,
+            retrieved_at=row.retrieved_at,
+            now=checked_at,
+        )
+        source_is_authorized = eligibility.eligible
+        if not source_is_authorized:
+            policy_rejections.setdefault(row.entity_id, []).append(
+                f"{row.category}: {eligibility.reason}"
+            )
         retrieved_at = row.retrieved_at
         if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
             retrieved_at = retrieved_at.replace(tzinfo=UTC)
@@ -149,16 +163,22 @@ def evaluate_persisted_player_evidence(
             )
         )
     categories = required_categories or REQUIRED_PLAYER_DECISION_CATEGORIES
-    return {
-        player_id: evaluate_decision_safety(
+    results = {}
+    for player_id in normalized_ids:
+        result = evaluate_decision_safety(
             records,
             entity_type="player",
             entity_id=player_id,
             required_categories=categories,
             now=now,
         )
-        for player_id in normalized_ids
-    }
+        if policy_rejections.get(player_id):
+            result = result.model_copy(
+                update={"status": GateStatus.BLOCK,
+                        "reasons": result.reasons + sorted(set(policy_rejections[player_id]))}
+            )
+        results[player_id] = result
+    return results
 
 
 def evaluate_persisted_team_evidence(
@@ -183,11 +203,24 @@ def evaluate_persisted_team_evidence(
             SourceRegistryRow.provider_key.in_({row.provider.strip().lower() for row in rows})
         )
     ).all()
-    enabled_sources = {row.provider_key: row for row in source_rows if row.enabled}
     records = []
+    policy_rejections: dict[str, list[str]] = {}
+    checked_at = now or datetime.now(UTC)
     for row in rows:
-        source = enabled_sources.get(row.provider.strip().lower())
-        source_is_authorized = source is not None and row.category in source.supported_categories
+        eligibility = evaluate_source_eligibility(
+            session,
+            provider_key=row.provider,
+            category=row.category,
+            entity_type=row.entity_type,
+            observed_at=row.observed_at,
+            retrieved_at=row.retrieved_at,
+            now=checked_at,
+        )
+        source_is_authorized = eligibility.eligible
+        if not source_is_authorized:
+            policy_rejections.setdefault(row.entity_id, []).append(
+                f"{row.category}: {eligibility.reason}"
+            )
         retrieved_at = row.retrieved_at
         if retrieved_at.tzinfo is None or retrieved_at.utcoffset() is None:
             retrieved_at = retrieved_at.replace(tzinfo=UTC)
@@ -206,13 +239,19 @@ def evaluate_persisted_team_evidence(
             )
         )
     categories = required_categories or REQUIRED_OPPONENT_TEAM_CATEGORIES
-    return {
-        team_code: evaluate_decision_safety(
+    results = {}
+    for team_code in normalized_codes:
+        result = evaluate_decision_safety(
             records,
             entity_type="team",
             entity_id=team_code,
             required_categories=categories,
             now=now,
         )
-        for team_code in normalized_codes
-    }
+        if policy_rejections.get(team_code):
+            result = result.model_copy(
+                update={"status": GateStatus.BLOCK,
+                        "reasons": result.reasons + sorted(set(policy_rejections[team_code]))}
+            )
+        results[team_code] = result
+    return results

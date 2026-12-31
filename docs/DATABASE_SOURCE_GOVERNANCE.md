@@ -6,6 +6,10 @@ The production persistence layer now has a separate `source_governance` record
 for each provider source. It records an explicit trust tier, licensing status,
 timestamp semantics, entity-type and category freshness coverage, policy
 version, reviewer, review reference, review timestamp and active state.
+Operators provision or revise policies through the authenticated
+`PUT /v1/operations/sources/{source_key}/governance` endpoint. Every revision
+must use a new policy version and creates an immutable `source_governance_events`
+audit record protected against update/delete by SQLite and PostgreSQL triggers.
 Evidence records also have a distinct nullable `observed_at` timestamp; it is
 never inferred from `retrieved_at`.
 
@@ -34,7 +38,8 @@ real source-observation/publication timestamps.
 This migration does not approve any commercial provider, grant license rights,
 authenticate source payloads, or prove a source is factually correct. A human
 operator must validate contract/license terms, data dictionary, timestamp
-semantics and coverage before activating a policy. No production source is
-auto-approved. Existing feeds may continue to be collected for research and
-auditing, but legacy records cannot be used as verified governed forecast
-evidence until migrated with trustworthy source timestamps.
+semantics and coverage before activating a policy and must retain the supporting
+review reference. No production source is auto-approved. Existing feeds may
+continue to be collected for research and auditing, but legacy records cannot
+be used as verified governed forecast evidence until migrated with trustworthy
+source timestamps.

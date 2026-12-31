@@ -11,7 +11,7 @@
 - Exact active roster-slot counts.
 - Every roster candidate with canonical player ID, verified eligible positions, and verified availability.
 - The complete opponent starting lineup with verified eligible positions for every opponent starter.
-- Joint player-outcome scenarios containing every user-roster candidate and every opponent starter, with finite points (including negative fantasy scores) and probabilities summing to one.
+- Fresh joint player-outcome scenarios containing every user-roster candidate and every opponent starter, with finite points (including negative fantasy scores) and probabilities summing to one. The scenario set requires a model version, SHA-256 source-snapshot hash, source record IDs and a generation timestamp no more than 15 minutes before the decision cutoff.
 - Explicit locked slot-to-player assignments.
 
 Out, bye, inactive, injured-reserve and other unavailable candidates cannot start. Already-played players cannot enter a new slot; they may remain only in an already locked assignment. Questionable and doubtful players may be considered only when availability is verified; their risk must be represented in the supplied outcome scenarios. Locked players are preserved.

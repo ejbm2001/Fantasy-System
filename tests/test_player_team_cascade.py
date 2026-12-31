@@ -84,6 +84,15 @@ class PlayerTeamCascadeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "observed_at"):
             build_cascade_report(assessment)
 
+    def test_verified_edge_requires_source(self):
+        assessment = CascadeAssessment(
+            root_entity_id="a", event="Missing source", event_at="2026-12-17T12:00:00Z",
+            nodes=(CascadeNode("a", "A", "player", "T"), CascadeNode("b", "B", "player", "T")),
+            links=(CascadeLink("a", "b", "A affects B", "positive", "verified", observed_at="2026-12-17T13:00:00Z"),),
+        )
+        with self.assertRaisesRegex(ValueError, "identify a source"):
+            build_cascade_report(assessment)
+
     def test_verified_edge_must_be_observed_by_as_of_cutoff(self):
         assessment = CascadeAssessment(
             root_entity_id="a", event="Evidence after cutoff", event_at="2026-12-17T12:00:00Z",

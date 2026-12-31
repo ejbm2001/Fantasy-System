@@ -58,7 +58,9 @@ class UsageFeedTests(unittest.TestCase):
         self.assertEqual(result.duplicates_ignored, 1)
 
     def test_stale_feed_is_unknown_not_verified(self):
-        result = normalize_usage_payload(self.payload(self.record()),
+        row = self.record()
+        row["record"]["updated_at"] = "2026-11-25T20:00:00Z"
+        result = normalize_usage_payload(self.payload(row),
             contract=self.contract, retrieved_at=self.now - timedelta(days=20), now=self.now)
         self.assertEqual(result.observations[0].evidence.status, EvidenceStatus.UNKNOWN)
 

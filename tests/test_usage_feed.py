@@ -87,11 +87,11 @@ class UsageFeedTests(unittest.TestCase):
     def test_license_and_schema_attestations_are_mandatory(self):
         with self.assertRaisesRegex(ValueError, "licensed_access_confirmed"):
             UsageFeedContract("fixture", (), ("id",), ("name",), ("team",),
-                ("game",), ("date",), {"snap_share": ("snap",)},
+                ("game",), ("date",), ("updated",), {"snap_share": ("snap",)},
                 licensed_access_confirmed=False, schema_reviewed=True)
         with self.assertRaisesRegex(ValueError, "schema_reviewed"):
             UsageFeedContract("fixture", (), ("id",), ("name",), ("team",),
-                ("game",), ("date",), {"snap_share": ("snap",)},
+                ("game",), ("date",), ("updated",), {"snap_share": ("snap",)},
                 licensed_access_confirmed=True, schema_reviewed=False)
 
     def test_future_timestamp_and_non_finite_metrics_are_rejected(self):

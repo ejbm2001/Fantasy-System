@@ -183,20 +183,26 @@ def analyze_matchup_scenarios(
 
     rows = []
     win = tie = loss = expected_margin = 0.0
-    for scenario in validated.scenarios:
+    probability_total = sum(item.probability for item in validated.scenarios)
+    normalized_probabilities = [
+        item.probability / probability_total for item in validated.scenarios
+    ]
+    for scenario, scenario_probability in zip(
+        validated.scenarios, normalized_probabilities, strict=True
+    ):
         user_points = score(validated.user_lineup, scenario.player_points)
         opponent_points = score(validated.opponent_lineup, scenario.player_points)
         margin = user_points - opponent_points
-        expected_margin += scenario.probability * margin
+        expected_margin += scenario_probability * margin
         if margin > 0:
-            win += scenario.probability
+            win += scenario_probability
         elif margin == 0:
-            tie += scenario.probability
+            tie += scenario_probability
         else:
-            loss += scenario.probability
+            loss += scenario_probability
         rows.append({
             "label": scenario.label,
-            "probability": scenario.probability,
+            "probability": scenario_probability,
             "user_points": round(user_points, 4),
             "opponent_points": round(opponent_points, 4),
             "margin": round(margin, 4),
@@ -204,7 +210,9 @@ def analyze_matchup_scenarios(
 
     # Weighted effective sample size estimates Monte Carlo precision for the
     # supplied scenario mixture. It does not measure model/data uncertainty.
-    effective_sample_size = 1.0 / sum(item.probability ** 2 for item in validated.scenarios)
+    effective_sample_size = 1.0 / sum(
+        probability ** 2 for probability in normalized_probabilities
+    )
     win_interval = _weighted_wilson_interval(win, effective_sample_size)
     tie_interval = _weighted_wilson_interval(tie, effective_sample_size)
     loss_interval = _weighted_wilson_interval(loss, effective_sample_size)

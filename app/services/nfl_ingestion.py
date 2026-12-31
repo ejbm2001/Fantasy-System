@@ -317,6 +317,8 @@ def ingest_nfl_claim(
         raise ValueError("unsupported NFL player evidence category")
     if claim.retrieved_at > current:
         raise ValueError("claim timestamp cannot be in the future")
+    if claim.observed_at is not None and claim.observed_at > claim.retrieved_at:
+        raise ValueError("source observation cannot follow retrieval")
     max_age = DEFAULT_FRESHNESS.get(claim.category)
     if max_age is None or current - claim.retrieved_at > max_age:
         raise ValueError("claim is stale and cannot enter the current evidence stream")
@@ -499,6 +501,8 @@ def ingest_nfl_team_claim(
     max_age = DEFAULT_FRESHNESS.get(claim.category)
     if claim.retrieved_at > current:
         raise ValueError("claim timestamp cannot be in the future")
+    if claim.observed_at is not None and claim.observed_at > claim.retrieved_at:
+        raise ValueError("source observation cannot follow retrieval")
     if max_age is None or current - claim.retrieved_at > max_age:
         raise ValueError("claim is stale and cannot enter the current evidence stream")
     try:

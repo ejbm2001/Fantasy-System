@@ -21,7 +21,11 @@ The replay compares preseason-only, rolling mean, adaptive shrinkage, position c
 
 ## Franchise identity and position coverage
 
-Historical franchise IDs are normalized before joining schedule and team-defense results: Las Vegas Raiders `LV` to `OAK` and Los Angeles Chargers `LAC` to `SD` for seasons through 2019. The mapping is covered by regression tests and is applied to both prior-season defense baselines and weekly defensive outcomes.
+Historical franchise IDs are normalized before joining schedule and team-defense results. Raiders stats `LV` map to schedule ID `OAK` through 2019. Chargers stats use `LAC` mapped to schedule ID `SD` in 2016, then historical `SD` stats map to schedule ID `LAC` from 2017-2019; modern `LAC` is retained from 2020 onward. These mappings are covered by regression tests and applied to both prior-season defense baselines and weekly defensive outcomes. Weekly D/ST coverage is reported explicitly; missing team outcomes are never imputed as zero.
+
+## Uncertainty calibration
+
+Position-champion and meta-ensemble prediction intervals use a finite-sample split-conformal absolute-error radius when the minimum prior finalized sample count is met. The meta-ensemble radius is learned only from its own earlier locked predictions whose actual outcomes were final by the next forecast cutoff. Until the sample gate is met, the model interval is retained and explicitly labeled as an uncalibrated fallback. Interval coverage and width are scored separately from point MAE/RMSE and ranking quality.
 
 ## Data integrity limits
 

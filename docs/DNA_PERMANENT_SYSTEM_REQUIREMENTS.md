@@ -71,6 +71,17 @@ Report D.N.A. and platform MAE, RMSE, mean error/bias, paired sample count, per-
 
 Platform projections may be captured from an authorized provider integration or explicitly supplied platform evidence. Every source must retain provenance and timestamps. If the platform does not expose an authoritative observation time or the value cannot be tied to the same player/scoring context, mark the baseline unverified and exclude it from competitive accuracy claims.
 
+## 8B. Platform projection source integration policy
+
+Provider adapters must use documented, authorized APIs or explicitly licensed feeds. Do not scrape authenticated platform pages, replay private browser cookies, or depend on undocumented endpoints. Record provider capability per sport/season and fail closed when individual weekly projections are not available.
+
+- Yahoo: use its approved OAuth application and documented Fantasy API resources for league truth. Individual weekly player projection access must be verified against current authorized API documentation and entitlements before activation; the public API's documented player stats resource is not assumed to expose the platform UI's weekly projected points.
+- ESPN: do not assume a supported public developer projection endpoint exists. Use an authorized/licensed feed or a user-supplied export.
+- Sleeper: its public API is useful for league/roster context, but do not assume it supplies platform player projections. Use an authorized/licensed feed or a user-supplied export.
+- Other platforms: add a provider adapter only after its terms, authorization, fields, player identifiers and timestamp semantics are reviewed.
+
+CSV imports use the strict D.N.A. platform projection schema: platform_name, source_record_id, player_id (canonical ID), position, projected_points, scoring_format, league_configuration_hash, observed_at, retrieved_at. Imports must be tied to a verified league configuration and D.N.A. forecast cutoff; missing timestamps or identity crosswalks make the row ineligible for comparative claims. A CSV parser is not a live provider connection.
+
 ## 9. Production reliability, security and operations
 
 Require tenant/account isolation, least-privilege access, secret protection, secure provider integrations, idempotent ingestion, rate-limit/retry handling, schema validation, data lineage, audit trails, database migration/restore tests, monitoring, alerting, model/version pinning, rollback, and disaster recovery. Test failure modes and stale/outage behavior. User-facing readiness must distinguish local tests, CI tests, shadow operation, and production verification.

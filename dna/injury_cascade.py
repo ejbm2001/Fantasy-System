@@ -79,7 +79,7 @@ def build_injury_domino_report(
                 "reason": "Cascade root is not a confirmed-out player as of this report.",
             })
             continue
-        cascade = build_cascade_report(assessment)
+        cascade = build_cascade_report(assessment, as_of=as_of)
         reachable_ids = {
             node["entity_id"] for node in cascade["impacted_entities"]
         }

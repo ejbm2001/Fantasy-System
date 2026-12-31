@@ -303,3 +303,77 @@ def test_meta_ensemble_intervals_fall_back_until_prior_sample_gate_is_met():
     assert all(row["interval_sample_count"] == 10 for row in week_two)
     assert all(row["lower_points"] == 18.0 for row in week_two)
     assert all(row["upper_points"] == 22.0 for row in week_two)
+
+
+
+def test_specialist_conformal_intervals_calibrate_without_changing_point_predictions():
+    from dna.position_meta_ensemble import build_specialist_conformal_ledger
+
+    specialist = []
+    actuals = []
+    for index in range(40):
+        player = f"prior-{index}"
+        specialist.append({
+            **_row("dna_position_specialist", 1, player, 10.0),
+            "model_version": "dna-position-specialist-v1",
+            "prediction_key": f"1:RB:{player}:dna-position-specialist-v1",
+            "locked": True,
+        })
+        actuals.append(
+            ActualResult(player, "RB", 1, 11.0 + index,
+                         "2026-09-12T01:00:00Z", "final")
+        )
+    specialist.append({
+        **_row("dna_position_specialist", 2, "target", 20.0),
+        "model_version": "dna-position-specialist-v1",
+        "prediction_key": "2:RB:target:dna-position-specialist-v1",
+        "locked": True,
+    })
+    actuals.extend([
+        ActualResult("target", "RB", 2, 1000.0, "2026-09-12T01:00:00Z", "future"),
+        ActualResult("late", "RB", 1, 1000.0, "2026-09-14T01:00:00Z", "late-final"),
+        ActualResult("provisional", "RB", 1, 1000.0, "2026-09-12T01:00:00Z", "provisional", False),
+    ])
+    ledger = build_specialist_conformal_ledger(
+        specialist, actuals,
+        [
+            {"week": 1, "issued_at": "2026-09-11T00:00:00Z"},
+            {"week": 2, "issued_at": "2026-09-13T00:00:00Z"},
+        ],
+        min_interval_samples=30, interval_coverage=0.80,
+    )
+    target = next(row for row in ledger if row["week"] == 2)
+    assert target["projected_points"] == 20.0
+    assert target["lower_points"] == -13.0
+    assert target["upper_points"] == 53.0
+    assert target["interval_sample_count"] == 40
+    assert target["interval_calibration"] == "specialist_split_conformal_80%"
+    assert target["model_version"] == "dna-position-specialist-conformal-v1"
+
+
+def test_specialist_conformal_intervals_fall_back_before_sample_gate():
+    from dna.position_meta_ensemble import build_specialist_conformal_ledger
+
+    specialist = [
+        {**_row("dna_position_specialist", 1, "prior", 10.0),
+         "lower_points": 8.0, "upper_points": 12.0},
+        {**_row("dna_position_specialist", 2, "target", 20.0),
+         "lower_points": 18.0, "upper_points": 22.0},
+    ]
+    actuals = [
+        ActualResult("prior", "RB", 1, 12.0, "2026-09-12T01:00:00Z", "final")
+    ]
+    ledger = build_specialist_conformal_ledger(
+        specialist, actuals,
+        [
+            {"week": 1, "issued_at": "2026-09-11T00:00:00Z"},
+            {"week": 2, "issued_at": "2026-09-13T00:00:00Z"},
+        ],
+        min_interval_samples=30,
+    )
+    target = next(row for row in ledger if row["week"] == 2)
+    assert target["projected_points"] == 20.0
+    assert target["lower_points"] == 18.0
+    assert target["upper_points"] == 22.0
+    assert target["interval_sample_count"] == 1
+    assert target["interval_calibration"] == "uncalibrated_specialist_fallback"

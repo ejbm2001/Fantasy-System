@@ -61,6 +61,16 @@ All historical evaluation must enforce pre-kickoff cutoffs and point-in-time sou
 
 Compare against relevant public and commercial baselines only with identical scoring, eligible player pools, forecast cutoffs, positions, and information availability. Separate projection accuracy, ranking, lineup quality, and matchup win probability. Never claim five-season point-in-time validity or competitive superiority if historical snapshots/timestamps cannot support it.
 
+## 8A. Direct fantasy-platform projection benchmarking
+
+Every D.N.A. player projection capture should optionally capture the user's fantasy-platform projection as a paired baseline. Store the platform name, source record ID, canonical player ID, position, projected points, scoring format, league-configuration hash, source observation time, retrieval time, and D.N.A. forecast issue time in the immutable prediction evidence snapshot.
+
+Only compare values for the exact same player, position, league scoring configuration, scoring format, season/week, and pre-kickoff information cutoff. Never compare a Yahoo PPR projection with a D.N.A. standard-scoring projection or pair different player identities. Missing platform baselines remain missing; never infer or backfill a platform value from a later/current screen.
+
+Report D.N.A. and platform MAE, RMSE, mean error/bias, paired sample count, per-position results, per-platform results, and the count/rate of individual outcomes where each forecast had lower absolute error. Use the same resolved actual outcome for both forecasts. Add chronological/season holdouts and paired uncertainty intervals before making superiority claims. Platform projection accuracy is separate from rankings, lineup decisions, and matchup win probability.
+
+Platform projections may be captured from an authorized provider integration or explicitly supplied platform evidence. Every source must retain provenance and timestamps. If the platform does not expose an authoritative observation time or the value cannot be tied to the same player/scoring context, mark the baseline unverified and exclude it from competitive accuracy claims.
+
 ## 9. Production reliability, security and operations
 
 Require tenant/account isolation, least-privilege access, secret protection, secure provider integrations, idempotent ingestion, rate-limit/retry handling, schema validation, data lineage, audit trails, database migration/restore tests, monitoring, alerting, model/version pinning, rollback, and disaster recovery. Test failure modes and stale/outage behavior. User-facing readiness must distinguish local tests, CI tests, shadow operation, and production verification.

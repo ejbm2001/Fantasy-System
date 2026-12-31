@@ -91,6 +91,45 @@ In the final evaluated week (Week 16), the walk-forward point selector chose the
 
 The weighted meta-ensemble's intervals remain poorly calibrated in this replay and its point MAE remains worse than the specialist/champion approach. Do not promote it.
 
+## Paired week-cluster bootstrap — latest rerun
+
+**Latest expanded replay:** [52869417974](https://github.com/ejbm2001/Fantasy-System/actions/runs/52869417974)  
+**Method:** 4,000 deterministic bootstrap resamples of complete weeks, with each challenger compared against the position-specialist model on the exact intersection of eligible players and finalized results. Sixteen weekly slates were available for each position.
+
+### Point-error differences versus the specialist
+
+Values are candidate MAE minus specialist MAE. Positive values mean the candidate was worse. The intervals are descriptive 95% week-cluster bootstrap percentile intervals, not guarantees of future performance.
+
+| Position | Walk-forward champion delta MAE | 95% interval | Weighted meta-ensemble delta MAE | 95% interval |
+|---|---:|---:|---:|---:|
+| QB | +0.186 | [0.000, 0.557] | +1.206 | [1.009, 1.360] |
+| RB | +0.064 | [0.000, 0.191] | +0.475 | [0.390, 0.543] |
+| WR | +0.055 | [0.000, 0.164] | +0.405 | [0.342, 0.443] |
+| TE | +0.070 | [0.000, 0.211] | +0.485 | [0.407, 0.538] |
+| K | +0.003 | [0.000, 0.008] | +0.095 | [0.042, 0.143] |
+| DEF | +0.009 | [-0.029, 0.047] | +0.049 | [0.002, 0.094] |
+| FLEX | +0.061 | [0.000, 0.184] | +0.446 | [0.378, 0.493] |
+
+The specialist remains the point-estimation choice. The champion selector is close, but did not show an MAE improvement in any position; DEF's interval crosses zero, so the tiny observed difference is inconclusive. The weighted meta-ensemble is consistently worse, with positive intervals across all seven groups. Keep it out of the point-projection path.
+
+The calibrated baseline matched the specialist point MAE on QB/RB/WR/TE/K/FLEX in this replay, while its DEF error was worse. That supports keeping the simpler specialist route rather than adding an ensemble layer without measurable benefit.
+
+### Ranking differences versus the specialist
+
+The champion selector's top-12 hit-rate changes were small. WR showed the clearest positive change (+2.60 percentage points; interval approximately 0.00 to +5.73 points), while the other positions were flat or mixed. The meta-ensemble did not produce a reliable ranking improvement; its FLEX top-12 result was worse by about 2.08 percentage points with a non-negative interval.
+
+This supports a separate ranking signal rather than combining rank and point accuracy into one score. Retain adaptive ranking as a challenger where it has demonstrated value, but continue to validate on untouched weeks.
+
+### Interpretation and decision
+
+- Do not promote the meta-ensemble.
+- Keep the position-specialist model as the point-estimation benchmark.
+- Keep point projection, player ranking, and interval calibration as separate outputs.
+- Treat the position champion as an experimental challenger, not a permanent selector.
+- Continue to collect out-of-time holdout weeks before considering model changes.
+
+The bootstrap resamples only 16 historical weeks, so its intervals are exploratory. The bootstrap fraction with a lower error is not a probability that a model will outperform in future seasons. These results do not validate missing historical injury, weather, depth-chart, market or waiver features.
+
 ## What was learned
 
 1. Current-season rolling performance is much more informative than a preseason prior alone for offensive positions.
@@ -111,7 +150,7 @@ The weighted meta-ensemble's intervals remain poorly calibrated in this replay a
 
 ## Artifacts
 
-The latest successful GitHub Actions run [52867743962](https://github.com/ejbm2001/Fantasy-System/actions/runs/52867743962) uploaded dna-2026-blind-backtest-meta-ensemble, containing:
+The latest successful GitHub Actions run [52869417974](https://github.com/ejbm2001/Fantasy-System/actions/runs/52869417974) uploaded dna-2026-blind-backtest-meta-ensemble, containing:
 - 2026-blind-input.json: source hashes, weekly player pools, preseason priors and actual results.
 - 2026-blind-report.json: immutable base-model ledgers, weekly scorecards and aggregate comparisons.
 - 2026-meta-ensemble-report.json: meta-ensemble and position-champion ledgers, model choices, and scorecards.

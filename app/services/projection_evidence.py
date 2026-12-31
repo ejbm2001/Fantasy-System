@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import EvidenceRow, PlayerCrosswalkRow, SourceRegistryRow
+from app.services.source_governance import evaluate_source_eligibility
 from app.services.decision_engine import PlayerProjection, ScoringFormat
 from app.services.integrity_firewall import (
     DEFAULT_FRESHNESS,
@@ -93,6 +94,17 @@ def load_verified_player_projection(
             or not source.enabled
             or EvidenceCategory.PROJECTION.value not in source.supported_categories
         ):
+            continue
+        source_policy = evaluate_source_eligibility(
+            session,
+            provider_key=provider_key,
+            category=EvidenceCategory.PROJECTION.value,
+            entity_type=row.entity_type,
+            observed_at=row.observed_at,
+            retrieved_at=row.retrieved_at,
+            now=checked_at,
+        )
+        if not source_policy.eligible:
             continue
         record = EvidenceRecord(
             entity_type=row.entity_type,

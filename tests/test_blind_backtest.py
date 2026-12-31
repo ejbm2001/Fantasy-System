@@ -266,3 +266,15 @@ def test_position_specialist_keeps_more_preseason_weight_for_defense():
     )[0]
     assert row.projected_points == pytest.approx(13.0)
     assert row.model_version == "dna-position-specialist-v1"
+
+
+def test_scorecard_reports_prediction_interval_coverage_and_width():
+    locked = lock_recommendations(
+        [projection("p1", "RB", 15)], week=1, kickoff_by_player={"p1": KICKOFF}
+    )
+    result = ActualResult(
+        "p1", "RB", 1, 20, "2026-09-12T01:00:00Z", "final-source"
+    )
+    report = score_locked_recommendations(locked, [result])["RB"]
+    assert report["prediction_interval_coverage"] == 0.0
+    assert report["mean_prediction_interval_width"] == 9.0

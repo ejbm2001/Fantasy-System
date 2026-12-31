@@ -350,5 +350,6 @@ def optimize_matchup_lineup(
             "Scenario quality and cross-player dependence are inherited from the supplied distribution model.",
             "Questionable and doubtful players require their availability risk to be reflected in scenario outcomes.",
             "This optimizer does not acquire waiver players or modify a live lineup.",
+            "IDP lineup slots are not supported by this optimizer version.",
         ],
     }

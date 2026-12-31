@@ -11,6 +11,7 @@
 - Injury-cascade roots require explicit source-observation timestamps; missing observation times are excluded.
 - Verified downstream cascade links require source identity and `observed_at`, and must be observed by the report cutoff.
 - Both the underlying event time and the system retrieval time must be no later than the requested `as_of` cutoff. An explicit source-observation timestamp is mandatory and must also be no later than the cutoff; retrieval time is never substituted for source observation time.
+- Player-game ingestion requires a provider-specific source-observation timestamp separate from `retrieved_at`; it is persisted with each historical fact. Missing source-observation time is rejected for new player-game ingestion, and legacy facts with a null `observed_at` remain excluded from usage summaries.
 - Historical usage is summarized over at most three games. Game event time, source-observation time and system retrieval time must all precede the cutoff. Facts without `observed_at` are excluded.
 - Multiple metrics for one player and NFL week must agree on the game event timestamp; inconsistent timestamps fail closed rather than splitting one game into multiple observations.
 - Conflicting duplicate values for the same player/game/metric fail closed. Non-finite and negative usage values are rejected.

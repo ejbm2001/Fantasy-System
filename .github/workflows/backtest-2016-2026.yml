@@ -57,6 +57,7 @@ jobs:
           path: |
             artifacts/dna-2016-2026-input.json
             artifacts/dna-2016-2026-report.json
-            artifacts/dna-2016-2026-evidence-audit.json\n            artifacts/dna-dst-parameter-sweep.json
+            artifacts/dna-2016-2026-evidence-audit.json
+            artifacts/dna-dst-parameter-sweep.json
           if-no-files-found: error
           retention-days: 90

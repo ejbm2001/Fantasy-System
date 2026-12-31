@@ -17,7 +17,8 @@ from pathlib import Path
 try:
     from .build_2026_backtest_input import (
         BASE, SCORING_FORMAT, SKILL_POSITIONS, POSITION_MAP,
-        fetch, csv_rows, number, kickoff_for, completed, canonical_team, team_id_for_target_season,
+        fetch, csv_rows, number, kickoff_for, completed, canonical_team,
+        team_id_for_target_season,
         load_long_td_counts, player_points, defense_points, index_games,
         season_scores,
     )
@@ -25,7 +26,8 @@ except ImportError:  # direct script execution puts scripts/ on sys.path
     from build_2026_backtest_input import (
         BASE, SCORING_FORMAT, SKILL_POSITIONS, POSITION_MAP,
         fetch, csv_rows, number, kickoff_for, completed, canonical_team,
-        load_long_td_counts, player_points, defense_points, index_games,
+        team_id_for_target_season, load_long_td_counts, player_points,
+        defense_points, index_games,
         season_scores,
     )
 

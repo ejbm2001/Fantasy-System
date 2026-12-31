@@ -9,7 +9,7 @@ The 2016-2026 replay now acquires and audits four additional nflverse evidence f
 | Source | Historical coverage | Allowed use |
 |---|---|---|
 | Weekly injuries | 2009+ | Use only records with `date_modified <= forecast cutoff`; 2025 onward has no `date_modified`, so fail closed |
-| Depth charts | 2001+ | Select latest per-team `dt <= forecast cutoff` |
+| Depth charts | 2001+ | 2016-2024 files are week-labelled but have no publication timestamp, so proxy only; 2025+ files have `dt` snapshots filtered to `dt <= forecast cutoff` |
 | Transactions | 1990+ | Date-only events strictly before forecast calendar day; incomplete source, never rebuild roster solely from it |
 | Snap counts | 2012+ | Postgame usage; prior-week lagged proxy only, not strict PIT until publication timestamps exist |
 | Participation | 2016+ | Prior-season only because data is released after season/postseason; never use target-season participation in same-season forecast |

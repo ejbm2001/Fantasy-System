@@ -356,3 +356,74 @@ def score_meta_ensemble(
     ledger: Sequence[Mapping], actual_results: Sequence[ActualResult]
 ) -> dict[str, dict]:
     return score_locked_recommendations(ledger, actual_results)
+
+
+def build_specialist_conformal_ledger(
+    specialist_ledger: Sequence[Mapping],
+    actual_results: Sequence[ActualResult],
+    week_entries: Sequence[Mapping],
+    *,
+    min_interval_samples: int = 30,
+    interval_coverage: float = 0.80,
+) -> list[dict]:
+    """Keep specialist point forecasts unchanged while conformal-calibrating intervals.
+
+    Only absolute errors from earlier specialist forecasts whose actual outcomes
+    were final by the target cutoff may determine the interval radius. This
+    isolates uncertainty calibration from point-model selection.
+    """
+    if min_interval_samples < 1 or not 0 < interval_coverage < 1:
+        raise ValueError("invalid interval sample gate or coverage")
+    indexed: dict[int, list[Mapping]] = {}
+    for row in specialist_ledger:
+        indexed.setdefault(int(row["week"]), []).append(row)
+    actuals = {
+        (row.player_id, row.week): row
+        for row in actual_results if row.final
+    }
+    output: list[dict] = []
+    for entry in sorted(week_entries, key=lambda item: int(item["week"])):
+        week = int(entry["week"])
+        cutoff = _timestamp(str(entry["issued_at"]))
+        radii: dict[str, float | None] = {}
+        counts: dict[str, int] = {}
+        for position in POSITIONS:
+            errors = []
+            for prior_week, forecasts in indexed.items():
+                if prior_week >= week:
+                    continue
+                for forecast in forecasts:
+                    if str(forecast["position"]) != position:
+                        continue
+                    actual = actuals.get((str(forecast["player_id"]), prior_week))
+                    if (
+                        actual is not None and actual.position == position
+                        and _timestamp(actual.finalized_at) <= cutoff
+                    ):
+                        errors.append(abs(
+                            float(forecast["projected_points"]) - actual.actual_points
+                        ))
+            counts[position] = len(errors)
+            radii[position] = (
+                _conformal_radius(errors, interval_coverage)
+                if len(errors) >= min_interval_samples else None
+            )
+        for original in indexed.get(week, ()):
+            row = dict(original)
+            position = str(row["position"])
+            radius = radii[position]
+            prediction = float(row["projected_points"])
+            if radius is not None:
+                row["lower_points"] = min(prediction, prediction - radius)
+                row["upper_points"] = max(prediction, prediction + radius)
+                row["interval_calibration"] = f"specialist_split_conformal_{interval_coverage:.0%}"
+            else:
+                row["interval_calibration"] = "uncalibrated_specialist_fallback"
+            row["interval_sample_count"] = counts[position]
+            row["model_version"] = "dna-position-specialist-conformal-v1"
+            row["prediction_key"] = (
+                f"{week}:{position}:{row['player_id']}:dna-position-specialist-conformal-v1"
+            )
+            row["locked"] = True
+            output.append(row)
+    return output

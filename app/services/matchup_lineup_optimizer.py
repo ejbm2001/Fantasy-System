@@ -41,12 +41,26 @@ class MatchupOutcomeScenario(BaseModel):
     probability: float = Field(gt=0, le=1)
     player_points: dict[str, float] = Field(min_length=1)
 
+    @field_validator("probability", mode="before")
+    @classmethod
+    def reject_boolean_probability(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("scenario probability must be numeric, not boolean")
+        return value
+
     @field_validator("probability")
     @classmethod
     def finite_probability(cls, value: float) -> float:
         if not isfinite(value):
             raise ValueError("scenario probability must be finite")
         return value
+
+    @field_validator("player_points", mode="before")
+    @classmethod
+    def reject_boolean_points(cls, values):
+        if not isinstance(values, dict) or any(isinstance(value, bool) for value in values.values()):
+            raise ValueError("scenario points must be numeric, not boolean")
+        return values
 
     @field_validator("player_points")
     @classmethod

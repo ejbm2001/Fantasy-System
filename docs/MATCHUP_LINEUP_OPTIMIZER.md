@@ -6,7 +6,7 @@
 
 ## Required inputs
 
-- Exact league ID and SHA-256 scoring-configuration hash.
+- Exact league ID, user team ID, opponent team ID, season, week, and SHA-256 scoring-configuration hash. User and opponent team identities must differ.
 - Verified league-truth flag and timezone-aware issue/lineup-lock timestamps.
 - Exact active roster-slot counts.
 - Every roster candidate with canonical player ID, verified eligible positions, and verified availability.

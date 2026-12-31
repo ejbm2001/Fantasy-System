@@ -83,6 +83,8 @@ class LineupOptimizationInput(BaseModel):
             raise ValueError("current lineup slot names must be unique")
         if any(slot not in slots for slot in self.current_lineup):
             raise ValueError("current lineup contains a slot not defined by slot_counts")
+        if len(self.locked_slots) != len(set(self.locked_slots)):
+            raise ValueError("locked slot names must be unique")
         if any(slot not in self.current_lineup for slot in self.locked_slots):
             raise ValueError("every locked slot must have a current assignment")
         locked_players = [self.current_lineup[slot] for slot in self.locked_slots]
@@ -94,11 +96,8 @@ class LineupOptimizationInput(BaseModel):
             player = player_by_id.get(player_id)
             if player is None:
                 raise ValueError(f"locked player {player_id} is not on the verified roster")
-            if not _is_eligible(player, slot.removesuffix(str(int(''.join(filter(str.isdigit, slot)) or '0')))):
-                # The explicit slot prefix is checked below without relying on player position order.
-                position = ''.join(character for character in slot if not character.isdigit())
-                if not _is_eligible(player, position):
-                    raise ValueError(f"locked player {player_id} is ineligible for {slot}")
+            if not _is_eligible(player, _slot_position(slot)):
+                raise ValueError(f"locked player {player_id} is ineligible for {slot}")
         return self
 
 
